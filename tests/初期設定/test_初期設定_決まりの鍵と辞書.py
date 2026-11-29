@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+import 始める入力の作り物 as 始める入力
+
 根 = Path(__file__).resolve().parents[2]
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
@@ -41,7 +43,7 @@ def _読む(名, 道):
 
 
 def _入力(**k):
-    return {"会社": "作り物の会社", "組": "作り物の組", "最初の支給月": "2099.04支給", "今日": "2099-03-01", "既にある": [], **k}
+    return 始める入力.入力(**k)
 
 
 def _回した(r) -> set:

@@ -10,6 +10,7 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 
 ## 2. レビューと main へ入れる
 - レビュー（誰が・何を確かめるか）と main へ入れる条件は、土台の核 §7 のとおり（ここに写さない）。判定の形は土台の skill `review-pr`（`plugins/checker/skills/review-pr`）。どちらのアカウントの PR も同じ。
+- green の後に commit を足したら、その green で main へ入れない（土台の skill `review-pr`: `見た先端` が今の先端と違う green は無効）。main へ入れる時は、green の `見た先端` と同じ先端を GitHub の合流に渡す（`merge_pull_request` の `sha`・`gh pr merge --match-head-commit`）。先端が動いていれば GitHub が合流を断る（この repo は無料のプランの非公開 repo で、必須の検査・必須のレビューを GitHub に持たせられない＝合流の時に先端を合わせるのが機械の止め。#483 は green の後に足した commit が見直し無しで入った）。
 - 給与のパックだけの足し: レビューは土台の skill `review-pr` で見る所に加えて、線の正本 `docs/設計/入れてよい物.md` に照らす（PR の「種類」が製品・顧客・移行なら赤）。
 
 ## 3. 置かない物
@@ -24,11 +25,13 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
   3. 答え合わせの道具の試験（`tests/答え合わせ/`。照らしの道具そのものの試験で、芯から呼ばれないことも見る）
 - 作り物の会社の一揃い（社員・マスタ・勤怠の束を丸ごと）は repo に置かない。各試験は要る行だけを作り物で持つ。会社ごとの確かめは各事務所の Drive の側で行う。
 - **過去の正解に合わせる答え合わせは開発の道具に置き、芯に入れない**（`道具/` か `tests/`。`芯/` の計算は答えを見ない）。芯が標準の道具と芯の中の外を import しないことは `tests/test_芯の境.py` が見る。
+- `*/型.json`（管理表・初期設定・有給…）の中身を変えたら（説明の字だけの直しも入る＝`docs/版の出し方.md`「型.json の文だけの直し」）、断片に `<型の名>の型の版 次` と書く（版は変えない・番号は版を出す PR が付ける＝`docs/版の出し方.md`）。断片の `次` も版の上げも無く中身を変える・版を下げると `scripts/型の版の検査.py`（入口が回す・PR は merge-base(origin/main, HEAD)・main への push は前の commit と比べる・比べる相手が取れなければ赤）が止める。
 - 確認ページの型と検査（土台の qa-html の `check.mjs`）は repo に写さず直に読む（窓は入った plugin docs-kit・CI は `QA_HTML_CHECK`）。試験は node と一緒に在れば当たる（手元で無ければ skip）。CI は ci.yml が土台の main の先端から取って渡し、無ければ赤（`tests/確認ページ/test_確認ページの検査の道具.py`）。
 
 ## 5. 版
 - 版の出し方と印（タグ）は土台の決まりに従い、この repo の版の名と CHANGELOG の形は `docs/版の出し方.md` に書く。
 - 記録は PR ごとに `CHANGELOG.d/<YYYYMMDD>-<話題>.txt` を 1 つ足して書く（`CHANGELOG.md` へは足さない・書き方は `CHANGELOG.d/README.md`）。殻が渡す形・呼び口・型の版が変わる PR は、その行の頭に `互換が切れる:` を書く（両側が latest を読むので、この印で気付く。見分け方は `docs/版の出し方.md`）。
+- 型の版の番号（`初期設定/型.json`・`管理表/型.json`・`有給/型.json` の `版`・`道具/寄せ/直し/直し_NNNN.json`）は PR で取らない。断片に型を名指しして `初期設定の型の版 次` のように書き、番号は版を出す PR の `scripts/changelog.py 版` が型ごとに main に入った順に付ける（書き方は `docs/版の出し方.md`）。
 
 ## 6. 設計の目次
 - `docs/設計/README.md` が設計書と部品の置き場の目次。file や dir を足したら、同じ PR で目次に行を足す（行の物が無いと骨の自己検査が赤になる）。

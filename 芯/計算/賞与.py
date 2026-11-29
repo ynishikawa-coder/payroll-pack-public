@@ -20,6 +20,7 @@ from decimal import ROUND_FLOOR, Decimal
 
 from .形 import 区分だけか, 形の誤り, 数, 理由, 日付
 from .支給控除 import 一人, 式が無い, 月額表の税額, 社保の項目
+from . import 要る値
 
 社保の計 = 社保の項目 + ("雇用保険",)
 
@@ -63,7 +64,7 @@ class 賞与の一人(一人):
         健 = max(Decimal(0), min(標準, Decimal(上健["上限"]) - Decimal(self.前の標準 or 0))) if 上健 else 標準
         厚 = min(標準, Decimal(上厚["上限"])) if 上厚 else 標準
         if a:
-            self.v = {**v, "社保.標準報酬": 健, "社保.厚年の標準報酬": 厚, "社保.徴収の月": "当月徴収"}
+            self.v = 要る値.写す(v, {"社保.標準報酬": 健, "社保.厚年の標準報酬": 厚, "社保.徴収の月": "当月徴収"})
             self.等級を照らす = False
             self._社保()
             self.v = v

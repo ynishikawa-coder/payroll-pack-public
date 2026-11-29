@@ -57,7 +57,7 @@ class 行:
     出所: str = ""
     状態: str = ""          # 書かなければ仮に数える（関所は `確定` だけを通す）
     見当: str = ""
-    見当の拠り所: str = ""
+    見当の拠り所: tuple[str, ...] = field(default_factory=tuple)   # 拠り所 1 つが 1 つ（字に繋がない・1 つが関所の理由 1 つ）
     問いの番号: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -67,6 +67,17 @@ class 行:
     @property
     def 鍵(self) -> tuple[str, str, str, str]:
         return (self.支給月, self.会社, self.NO, self.項目)
+
+
+def 拠り所の並び(x) -> tuple[str, ...]:
+    """見当の拠り所を並び（拠り所 1 つが 1 つ）にする。並びはそのまま、字は 1 つの拠り所（区切りの字で割らない＝拠り所の字は「・」「、」を含みうる）。"""
+    if x is None or x == "":
+        return ()
+    if isinstance(x, str):
+        return (x,)
+    if not isinstance(x, (list, tuple)):
+        raise TypeError(f"見当の拠り所 は字の並び（list・tuple）か字で渡す（{type(x).__name__} は受けない）: {x!r}")
+    return tuple(dict.fromkeys(str(v) for v in x if v is not None and str(v) != ""))
 
 
 def 行にする(d) -> 行:
@@ -90,7 +101,7 @@ def 行にする(d) -> 行:
         出所=str(d.get("出所") or ""),
         状態=str(d.get("状態") or ""),
         見当=str(d.get("見当") or ""),
-        見当の拠り所=str(d.get("見当の拠り所") or ""),
+        見当の拠り所=拠り所の並び(d.get("見当の拠り所")),
         問いの番号=tuple(問い),
     )
 

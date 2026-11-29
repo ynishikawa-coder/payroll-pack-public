@@ -24,6 +24,7 @@ from pathlib import Path
 根 = ここ.parent
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 
 def _読み込む(名: str, path: Path):
@@ -68,7 +69,7 @@ def _台帳の行(確認ページの行たち, 顧客ID: str, 確認ページ: s
         if c not in h:
             赤.append(f"管理表「確認ページ」に見出し {c} が無い")
             return []
-    行たち = [dict(zip(h, r)) for r in 格[1:] if r[h.index("顧客ID")] == 顧客ID and r[h.index("確認ページ")] == 確認ページ]
+    行たち = [dict(zip(h, r)) for r in 格[1:] if _社字(r[h.index("顧客ID")]) == _社字(顧客ID) and r[h.index("確認ページ")] == 確認ページ]
     if not 行たち:
         赤.append(f"管理表「確認ページ」に顧客ID「{顧客ID}」のその確認ページの行が無い＝受付を止めた印を書けない（配った版の URL を渡す）")
         return []

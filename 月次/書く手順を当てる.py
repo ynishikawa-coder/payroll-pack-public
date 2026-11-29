@@ -87,6 +87,7 @@ def _読み込む(名: str, path: Path):
 
 
 md口 = _読み込む("月次_決まりのmdを書き換える", ここ / "決まりのmdを書き換える.py")
+台帳の名口 = _読み込む("月次_台帳の名", ここ / "台帳の名.py")   # 役の名（例 読んだままの勤怠）→ 今在るタブの名（例 1_読んだままの勤怠）の正本
 台帳へ書く = _読み込む("月次_台帳へ書く", ここ / "台帳へ書く.py")
 
 当てるする = ("値を書く", "行を足す", "スプレッドシートを作る", "タブを足す", "ファイルを写す", "ファイルを作る",
@@ -277,6 +278,29 @@ def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = 
     return code, out
 
 
+def _タブへ結ぶ(口, 引く: "_引く", 手順: list) -> list:
+    """手順の `タブ`（役の名で組んでよい・例 読んだままの勤怠）→ その file に今在るタブの名（型の「名」・例 1_読んだままの勤怠）。
+    結ぶのはここ 1 か所（どの命令の手順もここを通る＝1 回目・2 回目で名が割れない）。作る file・引けない file・結べないタブは
+    そのまま（後の照らしが「タブが無い」で止める）。"""
+    在る: dict[str, list] = {}
+    出す = []
+    for x in 手順:
+        if not (isinstance(x, dict) and isinstance(x.get("タブ"), str) and x["タブ"].strip()):
+            出す.append(x)
+            continue
+        try:
+            fid = 引く.ファイル(x)
+        except _止める:
+            fid = None
+        if fid is None:
+            出す.append(x)
+            continue
+        if fid not in 在る:
+            在る[fid] = list(口.タブを並べる(fid))
+        出す.append({**x, "タブ": 台帳の名口.タブの名("", x["タブ"], 在る[fid])})
+    return 出す
+
+
 def _当てる(口, 置き場: dict, 入力, *, 支給月, 書かない) -> tuple[int, dict]:
     def 止める(赤, 当てた=(), 残り=()):
         return 2, {"当てた": list(当てた), "残りの手順": list(残り), "赤": list(赤)}
@@ -313,6 +337,10 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 書かない) -> tupl
                 out["赤"].append(str(e))
         return code, out
 
+    try:
+        手順 = _タブへ結ぶ(口, 引く, 手順)
+    except _止める as e:
+        return 止める([str(e)])
     計画: list[tuple] = []   # (手順, する, 中身)
     md手順 = [x for x in 手順 if x["する"] == "md を書き換える"]
     頭 = [x for x in 手順 if x["する"] == "形を照らす"]
@@ -472,6 +500,21 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 書かない) -> tupl
                     if 今の字 != _字(x["前"]):
                         raise _止める(f"手順 {i + 1}: {名}「{タブ}」{頭のセル} の今「{今の字}」が手順の 前「{_字(x['前'])}」と違う"
                                      "（人が直した・ほかの手が入った＝書かない。今を読んで手順を組み直す）")
+                if "前の行" in x:
+                    # 書く前に同じ行のほかの列も読んだ字のままかを照らす（書かない・照らすだけ＝字の型を書き換えない）
+                    p = x["前の行"]
+                    if fid is None or not isinstance(p, dict) or not isinstance(p.get("範囲"), str) \
+                            or not isinstance(p.get("値"), list) or not all(isinstance(r, list) for r in p["値"]):
+                        raise _止める(f"手順 {i + 1}: 前の行 は 在る file の {{範囲, 値（2 次元の並び）}}")
+                    今 = 口.表を読む(fid, drive口.範囲(タブ, p["範囲"]))
+                    for ri, r in enumerate(p["値"]):
+                        for ci, v in enumerate(r):
+                            if v is None:   # 照らさない列
+                                continue
+                            今の字 = _字(今[ri][ci]) if ri < len(今) and ci < len(今[ri]) else ""
+                            if 今の字 != _字(v):
+                                raise _止める(f"手順 {i + 1}: {名}「{タブ}」{p['範囲']} の今の {ci + 1} 列目「{今の字}」が"
+                                             f"手順の 前の行「{_字(v)}」と違う（行が並べ替わった・人が直した＝書かない。今を読んで組み直す）")
                 要 = drive口.要る格子(頭のセル.split(":")[0], 値)
                 計画.append((x, s, (fid, 名, タブ, 頭のセル, 値, 要)))
             else:

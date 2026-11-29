@@ -52,7 +52,7 @@ def test_試験の前に止まっても赤(tmp_path):
 # ---- 公開の検査の段（土台の public-guard を repo の中身の全部に当てる）----
 # 公開の写しへ版を運ぶ時に当たる字（例 メールの形）を、手元と CI の入口で赤にする。作り物の小さな repo を tmp に作り、
 # 入口の写しをその中で回す（本物の repo に当たる字を置かない）。当たる字そのものも字を分けて組む（この file が当たらない）。
-_入口の部品 = ("scripts/check_all.sh", ".github/workflows/土台の版.json")
+_入口の部品 = ("scripts/check_all.sh", "scripts/型の版の検査.py", ".github/workflows/土台の版.json")
 
 
 def _作り物のrepo(tmp_path: Path, 中身: str) -> Path:

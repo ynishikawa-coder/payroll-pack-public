@@ -46,6 +46,7 @@ def _読む(名: str, 場所: Path):
 from 芯 import 支給月の字  # noqa: E402
 from 出口 import 名と版  # noqa: E402
 from 芯.字 import 列の字  # noqa: E402
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 物 = "確定した勤怠"
 読むタブ = ("読んだままの勤怠", "読んだままの勤怠の区間", "確定した勤怠", "確定した勤怠の区間", "人ごとの月の数字")
@@ -59,7 +60,7 @@ class 勤怠のシートの誤り(ValueError):
 def _その月(表, タブ: str, 会社: str, 月: tuple) -> list[dict]:
     書く.今の見出しを照らす(タブ, 表)   # 見出しが型と違えば止める（読み違えた列で表を作らない）
     return [r for r in 形.行たち(表)
-            if 形.値の字(r.get("会社")).strip() == 会社 and 支給月の字.読む(r.get("支給月")) == 月]
+            if _社字(形.値の字(r.get("会社"))) == _社字(会社) and 支給月の字.読む(r.get("支給月")) == 月]
 
 
 def _格子(行たち: list[dict]) -> list[list[str]]:

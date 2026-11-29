@@ -14,6 +14,7 @@ _根 = Path(__file__).resolve().parents[1]
 if str(_根) not in sys.path:
     sys.path.insert(0, str(_根))
 from 芯 import 支給月の字  # noqa: E402
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 鍵 = "月の数字の口"
 読まない列 = ("氏名", "備考")   # 氏名は写し・備考は人の書き込み（芯へ渡さない）
@@ -50,7 +51,7 @@ def 読む(表, 会社: str, 支給月: str, 型の口) -> list[dict]:
                 raise 月の数字の口の誤り(f"{鍵}: {i} 行目の {c} が空")
         if not 支給月の字.その形か(d["支給月"], "殻"):
             raise 月の数字の口の誤り(f"{鍵}: {i} 行目の 支給月 {d['支給月']!r} が台帳の字（YYYY.MM支給）でない")
-        if d["会社"] != 会社 or 支給月の字.そろえる(d["支給月"], "中") != 中:
+        if _社字(d["会社"]) != _社字(会社) or 支給月の字.そろえる(d["支給月"], "中") != 中:
             continue   # 同じ年の台帳に並ぶ よその会社・よその支給月
         out.append({**{c: v for c, v in d.items() if c not in 読まない列}, "支給月": 中})
     return out

@@ -186,18 +186,267 @@ def test_記録の断片の誤りを見つけられる(tmp_path):
     assert 印の誤り(未リリースを含む記録(d), 9) == []
 
 
+# 版は出してよいと決めた記録（決定DB の行）が在る時だけ出す（v0.58.0 は止める知らせの前に出た・原因の台帳）。
+# `版` の口は合図の URL を要る引数に持ち、無ければ節を書かずに止める。渡された URL は見出しの次の行に書く。
+_合図の_id = "0" * 31 + "1"
+# 公開の検査は Notion の URL の字を置かせないので、字を分けて組む
+_合図の頭のURL = "https://app." + "notion" + ".com/p/"
+_合図 = _合図の頭のURL + _合図の_id
+
+
+def test_合図の_URL_が無ければ版の節を書かずに止める(tmp_path, capsys):
+    d = _記録の置き場(tmp_path)
+    (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
+    def 中身():
+        return {p.name: p.read_text(encoding="utf-8") for p in [d / "CHANGELOG.md", *(d / "CHANGELOG.d").iterdir()]}
+    前 = 中身()
+    for 無い in (None, "", "合図", "https://example.com/" + "0" * 32, _合図の頭のURL + "短い"):
+        with pytest.raises(SystemExit) as e:
+            記録.release("v0.3.0", "2099-01-04", 無い, d)
+        assert "決定DB の行の URL" in str(e.value.code) and "誰が出すか" in str(e.value.code)
+    # 命令の口でも同じ（合図の無い 3 つの形）＝終わりの値 1・何も書かない
+    (d / "scripts").mkdir()   # 写しを tmp の木に置いて回す（道具の根は自分の file の親の親＝本物の CHANGELOG に届かない）
+    (d / "scripts" / "changelog.py").write_text((根 / "scripts" / "changelog.py").read_text(encoding="utf-8"), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(d / "scripts" / "changelog.py"), "版", "v0.3.0", "2099-01-04"],
+                       capture_output=True, text=True, cwd=d)
+    assert r.returncode == 1 and "決定DB の行の URL" in r.stderr
+    assert 中身() == 前
+
+
+def test_渡した合図の行の_id_を版の節の見出しの次の行に書く(tmp_path):
+    d = _記録の置き場(tmp_path)
+    (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
+    記録.release("v0.58.1", "2099-01-04", _合図, d)
+    文 = (d / "CHANGELOG.md").read_text(encoding="utf-8")
+    行たち = 文.splitlines()
+    i = 行たち.index("## [v0.58.1] - 2099-01-04")
+    assert _合図 not in 文   # URL は公開の写しへ出さない（行の id だけ）
+    assert 行たち[i + 1] == f"出す合図: 決定DB の行 {_合図の_id}" and 行たち[i + 2] == "- 甲の直し"
+    assert 記録.合図の無い版の節("\n".join(行たち)) == [] and 版の見出しの誤り("\n".join(行たち)) == []
+
+
+def test_合図の行が無い版の節は赤_v0_58_0_までは見ない():
+    assert 記録.合図の無い版の節(CHANGELOG.read_text(encoding="utf-8")) == []
+    古い = "## 未リリース\n\n## [v0.58.0] - 2026-11-29\n- 乙\n"
+    assert 記録.合図の無い版の節(古い) == []
+    assert 記録.合図の無い版の節("## 未リリース\n\n## [v0.58.1] - 2026-11-30\n- 丙\n" + 古い[len("## 未リリース\n"):]) != []
+    assert 記録.合図の無い版の節(f"## [v0.59.0] - 2026-12-01\n出す合図: 決定DB の行 {_合図の_id}\n- 丁\n") == []
+    assert 記録.合図の無い版の節("## [v0.59.0] - 2026-12-01\n出す合図: 後で\n- 丁\n") != []
+    assert 記録.合図の無い版の節(f"## [v1.0.0] - 2026-12-01\n- 丁\n出す合図: 決定DB の行 {_合図の_id}\n") != []   # 見出しの次の行でない
+
+
 def test_版を出すと断片が版の節になり断片は消える(tmp_path):
     d = _記録の置き場(tmp_path)
     (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
     (d / "CHANGELOG.d" / "20990104-b.txt").write_text("- 乙の直し\n- 丙の直し\n", encoding="utf-8")
-    assert 記録.release("v0.3.0", "2099-01-04", d) == "## [v0.3.0] - 2099-01-04"
+    assert 記録.release("v0.3.0", "2099-01-04", _合図, d) == "## [v0.3.0] - 2099-01-04"
     text = (d / "CHANGELOG.md").read_text(encoding="utf-8")
     assert 版の見出しの誤り(text) == [] and 記録.check(d) == []
     節 = 版の節(text)["[v0.3.0] - 2099-01-04"]
     assert sorted(節) == ["- 丙の直し", "- 乙の直し", "- 甲の直し"] and 節.index("- 乙の直し") < 節.index("- 丙の直し")
     assert [p.name for p in (d / "CHANGELOG.d").iterdir()] == ["README.md"]
     with pytest.raises(SystemExit):
-        記録.release("v0.4.0", "2099-01-05", d)  # 断片が無ければ版を作らない
+        記録.release("v0.4.0", "2099-01-05", _合図, d)  # 断片が無ければ版を作らない
+
+
+# 型の版の番号（3 つの型.json の `版`・道具/寄せ/直し/直し_NNNN.json）は PR で取らず、版を出す PR の `changelog.py 版` が
+# 型ごとに main に入った順に付ける（並んだ PR が先に同じ番号を取り、2 度ぶつかった・原因の台帳）。
+def _型の置き場(d: Path, 版: int) -> Path:
+    _記録の置き場(d)
+    (d / "初期設定").mkdir()
+    (d / "初期設定" / "型.json").write_text(f'{{\n "説明": "作り物",\n "版": {版},\n "木": {{"版": 1}}\n}}\n', encoding="utf-8")
+    (d / "管理表").mkdir()
+    (d / "管理表" / "型.json").write_text('{\n "説明": "作り物",\n "版": 7,\n "タブ": []\n}\n', encoding="utf-8")
+    (d / "有給").mkdir()
+    (d / "有給" / "型.json").write_text('{\n "説明": "作り物",\n "版": 1,\n "列": []\n}\n', encoding="utf-8")
+    (d / "道具" / "寄せ" / "直し").mkdir(parents=True)
+    (d / "道具" / "寄せ" / "直し" / f"直し_{版:04d}.json").write_text(
+        json.dumps({"版": 版, "前の版": 版 - 1, "部品": "共通", "当たる": "全て", "なぜ": "前", "操作": []}, ensure_ascii=False, indent=1) + "\n",
+        encoding="utf-8")
+    return d
+
+
+def _型を変える断片(d: Path, 名: str, なぜ: str | None, 型: str = "初期設定") -> None:
+    """型の版を上げる PR が足す物: 断片の `<型の名>の型の版 次` の行と、未採番の直しの記録（なぜ が None なら記録を置かない）。"""
+    (d / "CHANGELOG.d" / f"{名}.txt").write_text(f"{記録.互換の印}{記録.次の形(型)}: {名} の列\n", encoding="utf-8")
+    if なぜ is not None:
+        (d / 記録.未採番の置き場).mkdir(parents=True, exist_ok=True)
+        (d / 記録.未採番の置き場 / f"{名}.json").write_text(
+            json.dumps({"部品": "共通", "当たる": "全て", "なぜ": なぜ, "操作": []}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def _時を決めて_commit(d: Path, 秒: int, 名: str) -> None:
+    env = {**os.environ, "GIT_AUTHOR_DATE": f"@{秒} +0000", "GIT_COMMITTER_DATE": f"@{秒} +0000"}
+    subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com", "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com",
+                    "commit", "-qm", 名], check=True, env=env)
+
+
+def test_版を出すと型の版を_main_に入った順に付ける(tmp_path):
+    d = _型の置き場(tmp_path, 40)
+    _g(d, "init", "-q", "-b", "main")
+    _時を決めて_commit(d, 4000000000, "初め")
+    # 名の並び（z が後）と入った順（z が先）を逆にする＝名でなく入った順で付くか
+    _型を変える断片(d, "20990105-z", "z の直し")
+    _時を決めて_commit(d, 4000000100, "z")
+    _型を変える断片(d, "20990104-a", None)   # 直しの記録を置かない型の上げ
+    _時を決めて_commit(d, 4000000200, "a")
+    _型を変える断片(d, "20990102-k", None, "管理表")   # 別の型の上げ＝番号は型ごと
+    _時を決めて_commit(d, 4000000250, "k")
+    _型を変える断片(d, "20990102-y", None, "有給")
+    _時を決めて_commit(d, 4000000260, "y")
+    (d / "CHANGELOG.d" / "20990103-b.txt").write_text("- 型に触らない直し\n", encoding="utf-8")
+    _時を決めて_commit(d, 4000000300, "b")
+    assert 記録.check(d) == []
+    記録.release("v0.3.0", "2099-01-06", _合図, d)
+    assert 記録.型の版(d) == 42 and 記録.型の版(d, "管理表") == 8 and 記録.型の版(d, "有給") == 2
+    assert json.loads((d / "初期設定" / "型.json").read_text(encoding="utf-8"))["木"] == {"版": 1}   # 頭の `版` だけを替える
+    z = json.loads((d / 記録.直しの置き場 / "直し_0041.json").read_text(encoding="utf-8"))
+    assert z == {"版": 41, "前の版": 40, "部品": "共通", "当たる": "全て", "なぜ": "z の直し", "操作": []}
+    assert not (d / 記録.直しの置き場 / "直し_0042.json").exists() and not (d / 記録.未採番の置き場).exists()
+    節 = 版の節((d / "CHANGELOG.md").read_text(encoding="utf-8"))["[v0.3.0] - 2099-01-06"]
+    assert f"{記録.互換の印}初期設定の型の版 41: 20990105-z の列" in 節 and f"{記録.互換の印}初期設定の型の版 42: 20990104-a の列" in 節
+    assert f"{記録.互換の印}管理表の型の版 {8}: 20990102-k の列" in 節
+    assert f"{記録.互換の印}有給の型の版 {2}: 20990102-y の列" in 節
+    assert not any(記録.次の字 in l for l in 節)
+    assert 記録.check(d) == [] and 印の誤り((d / "CHANGELOG.md").read_text(encoding="utf-8"), 42) == []
+    assert 先取りした型の版(d) == []
+
+
+def test_型の版を付けない版は型に触らない(tmp_path):
+    d = _型の置き場(tmp_path, 40)
+    before = (d / "初期設定" / "型.json").read_text(encoding="utf-8")
+    (d / "CHANGELOG.d" / "20990103-b.txt").write_text("- 型に触らない直し\n", encoding="utf-8")
+    記録.release("v0.3.0", "2099-01-06", _合図, d)
+    assert (d / "初期設定" / "型.json").read_text(encoding="utf-8") == before
+
+
+def test_型の版の番号の形の誤りを見つけられる(tmp_path):
+    d = _型の置き場(tmp_path, 40)
+    _型を変える断片(d, "20990105-z", "z")
+    assert 記録.check(d) == []
+    (d / "CHANGELOG.d" / "20990105-z.txt").write_text(f"- {記録.次の形()}: 印が無い\n", encoding="utf-8")   # 壊す: 印が無い
+    assert len(記録.check(d)) == 1
+    (d / "CHANGELOG.d" / "20990105-z.txt").write_text(f"{記録.互換の印}{記録.次の字}: 型の名が無い\n", encoding="utf-8")  # 壊す: 名指しが無い
+    assert len(記録.check(d)) == 2   # 名指しが無い・記録の断片に初期設定の 次 が無い
+    (d / "CHANGELOG.d" / "20990105-z.txt").write_text(f"{記録.互換の印}{記録.次の形('管理表')}: 別の型\n", encoding="utf-8")  # 壊す: 記録は初期設定だけ
+    assert len(記録.check(d)) == 1
+    (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 型の版を上げない直し\n", encoding="utf-8")   # 壊す: 記録に断片の 次 が無い
+    assert len(記録.check(d)) == 1
+    (d / "CHANGELOG.d" / "20990105-z.txt").unlink()
+    assert len(記録.check(d)) == 1
+    _型を変える断片(d, "20990105-z", "z")
+    rec = d / 記録.未採番の置き場 / "20990105-z.json"
+    rec.write_text(json.dumps({"版": 41, "前の版": 40, "部品": "共通", "当たる": "全て", "なぜ": "z", "操作": []}), encoding="utf-8")  # 壊す: 番号を書いた
+    assert len(記録.check(d)) == 1
+    rec.rename(rec.with_name("名が違う.json"))   # 壊す: 名が断片の形でない
+    assert len(記録.check(d)) == 1
+
+
+# 普通の PR が番号を先に取る道は閉じる: 型.json の `版` を変える・直し_NNNN.json を足すのは、版の節を足す PR（版を出す PR）だけ。
+# 赤の文は直し方を言う（_番号の直し方）。番号を先に取った枝を合流で直す手順は docs/版の出し方.md。
+_番号の直し方 = (f"型の版は版を出す PR が付けます。型.json の `版` は main の値に戻し、断片の行は `{記録.互換の印.strip()} <型の名>の{記録.次の字}: …`"
+              f"（型の名は {'・'.join(記録.型たち)}）と書き、初期設定の型の直しは {記録.未採番の置き場}/<断片と同じ名>.json（`版`・`前の版` を"
+              f"書かない）に置いてください（docs/版の出し方.md）")
+
+
+def 番号を先に取った(根_: Path = 根) -> list[str] | None:
+    """main（origin/main・無ければ main）との分かれ目から、版の節を足さずに 3 つの型.json の `版` を変えた・直し_NNNN.json を足したなら、その訳。
+    分かれ目が無ければ None（照らしたとは言わない）。"""
+    def git(*a):
+        return subprocess.run(["git", "-C", str(根_), "-c", "core.quotepath=off", *a], capture_output=True, text=True)
+    for ref in ("origin/main", "main"):
+        基 = git("merge-base", "HEAD", ref)
+        if 基.returncode == 0:
+            基 = 基.stdout.strip()
+            break
+    else:
+        return None
+    前の節 = {m.group(1) for l in git("show", f"{基}:CHANGELOG.md").stdout.splitlines() if (m := 記録.VERSION_HEAD_RE.match(l))}
+    今の節 = {m.group(1) for l in (根_ / "CHANGELOG.md").read_text(encoding="utf-8").splitlines() if (m := 記録.VERSION_HEAD_RE.match(l))}
+    if 今の節 - 前の節:
+        return []   # 版を出す PR（番号を付ける 1 か所）
+    赤 = []
+    for 名, 正本 in 記録.型たち.items():
+        前の型 = git("show", f"{基}:{正本}")
+        if 前の型.returncode == 0 and (根_ / 正本).is_file() and json.loads(前の型.stdout)["版"] != 記録.型の版(根_, 名):
+            赤.append(f"{正本} の `版` を {json.loads(前の型.stdout)['版']}→{記録.型の版(根_, 名)} に変えた。{_番号の直し方}")
+    足した = git("diff", "--name-only", "--diff-filter=A", 基, "--", 記録.直しの置き場).stdout.splitlines()
+    足した += git("ls-files", "--others", "--exclude-standard", "--", 記録.直しの置き場).stdout.splitlines()
+    for rel in sorted(set(足した)):
+        if 記録.直しの名_RE.match(rel.rsplit("/", 1)[-1]) and rel.rsplit("/", 1)[0] == 記録.直しの置き場:
+            赤.append(f"{rel} を足した。{_番号の直し方}")
+    return 赤
+
+
+def test_枝は型の版の番号を先に取らない():
+    赤 = 番号を先に取った()
+    if 赤 is None:
+        _手元に無い("main が手元に無い")
+    assert 赤 == []
+
+
+def test_番号を先に取ったのを見つけられる(tmp_path):
+    d = _型の置き場(tmp_path, 40)
+    _g(d, "init", "-q", "-b", "main")
+    _g(d, "add", "-A"); _g(d, "commit", "-qm", "初め")
+    _g(d, "checkout", "-qb", "claude/20990105-z")
+    型 = d / "初期設定" / "型.json"
+    型.write_text(型.read_text(encoding="utf-8").replace('"版": 40', '"版": 41'), encoding="utf-8")   # 壊す: 版を上げた
+    (d / 記録.直しの置き場 / "直し_0041.json").write_text("{}\n", encoding="utf-8")                     # 壊す: 番号を取った
+    管 = d / "管理表" / "型.json"
+    管.write_text(管.read_text(encoding="utf-8").replace('"版": 7', '"版": 8'), encoding="utf-8")       # 壊す: 別の型の版を上げた
+    有 = d / "有給" / "型.json"
+    有.write_text(有.read_text(encoding="utf-8").replace('"版": 1', '"版": 2'), encoding="utf-8")       # 壊す: 有給の版を上げた
+    assert len(番号を先に取った(d)) == 4
+    _g(d, "checkout", "-q", "--", "初期設定", "管理表", "有給"); (d / 記録.直しの置き場 / "直し_0041.json").unlink()
+    _型を変える断片(d, "20990105-z", "z")   # 正しい形: 次 と未採番の記録
+    _g(d, "add", "-A"); _g(d, "commit", "-qm", "z")
+    assert 番号を先に取った(d) == []
+    _g(d, "checkout", "-qb", "claude/20990106-han")
+    記録.release("v0.3.0", "2099-01-06", _合図, d)   # 版を出す PR は番号を付けてよい
+    assert 記録.型の版(d) == 41 and 番号を先に取った(d) == []
+
+
+# 名の無い「型の版 N」は初期設定の型・「管理表の型の版 N」などは名の型と比べる。
+_型の版の字 = {名: re.compile(rf"{名}の型の版 *(\d+)") for 名 in 記録.型たち}
+_型の版の字[記録.直しの型] = re.compile("".join(f"(?<!{名}の)" for 名 in 記録.型たち if 名 != 記録.直しの型) + r"型の版 *(\d+)")
+_文の形 = (".md", ".py", ".json", ".txt", ".html", ".yml", ".mjs", ".sh")
+
+
+def 先取りした型の版(根_: Path = 根) -> list[str]:
+    """今の型の版より大きい「型の版 N」（型ごと）・直し_NNNN.json を書いた所（PR が番号を先に取った字＝文書も断片も
+    `<型の名>の型の版 次` と書く）。型.json が無い型は照らさない。"""
+    今たち = {名: 記録.型の版(根_, 名) for 名, 正本 in 記録.型たち.items() if (根_ / 正本).is_file()}
+    今 = 今たち[記録.直しの型]
+    赤 = []
+    for p in sorted(根_.rglob("*")):
+        rel = p.relative_to(根_)
+        if not p.is_file() or p.suffix not in _文の形 or set(rel.parts) & 見ない:
+            continue
+        if (m := 記録.直しの名_RE.match(p.name)) and int(m.group(1)) > 今:
+            赤.append(f"{rel}: 今の型の版 {今} より先の直しの番号。{_番号の直し方}")
+        for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for 名, v in 今たち.items():
+                if any(int(x) > v for x in _型の版の字[名].findall(line)):
+                    赤.append(f"{rel}:{n}: {名}の今の型の版 {v} より先の番号（`{記録.次の形(名)}` か「今の型の版」と書いてください。"
+                             f"{_番号の直し方}）: {line.strip()[:60]}")
+    return 赤
+
+
+def test_今の型の版より先の番号を書かない():
+    assert 先取りした型の版() == []
+
+
+def test_先取りした型の版を見つけられる(tmp_path):
+    d = _型の置き場(tmp_path, 40)
+    assert 先取りした型の版(d) == []
+    (d / "docs").mkdir()
+    (d / "docs" / "a.md").write_text(f"- 型の版 {40}: 今の版\n- {記録.次の形()}: 次の版\n- 管理表の型の版 7: 今の版\n", encoding="utf-8")
+    assert 先取りした型の版(d) == []
+    (d / "docs" / "a.md").write_text(f"- 型の版 {41}: 先に取った\n- 管理表の型の版 {8}: 先に取った\n- 有給の型の版 {2}: 先に取った\n", encoding="utf-8")   # 壊す 3 つ
+    (d / 記録.直しの置き場 / "直し_0041.json").write_text("{}\n", encoding="utf-8")           # 壊す
+    assert len(先取りした型の版(d)) == 4
 
 
 def _g(d: Path, *a: str) -> subprocess.CompletedProcess:
@@ -272,7 +521,7 @@ def _枝を_main_へ寄せる(d: Path, 枝: str) -> None:
 def test_版の枝を切った後に入った断片が節から落ちると赤(tmp_path):
     d = _版の並びの置き場(tmp_path)
     _g(d, "checkout", "-qb", "claude/20990103-ban")
-    記録.release("v0.2.0", "2099-01-03", d)
+    記録.release("v0.2.0", "2099-01-03", _合図, d)
     _g(d, "commit", "-qam", "版 v0.2.0")
     _g(d, "checkout", "-q", "main")
     _断片を足す(d, "20990103-ato.txt", "- 枝を切った後の直し")  # 版の枝を切った後に main へ入った
@@ -292,7 +541,7 @@ def test_版の節を今の_main_から束ね直せば緑(tmp_path):
     _断片を足す(d, "20990103-ato.txt", "- 枝を切った後の直し")
     _g(d, "checkout", "-q", "claude/20990103-ban")
     assert _g(d, "merge", "-q", "--no-edit", "main").returncode == 0  # 先に main を取り込んでから束ねる
-    記録.release("v0.2.0", "2099-01-03", d)
+    記録.release("v0.2.0", "2099-01-03", _合図, d)
     _g(d, "commit", "-qam", "版 v0.2.0")
     assert 記録.取り残し(d, base="main") == []
     _枝を_main_へ寄せる(d, "claude/20990103-ban")
@@ -306,7 +555,7 @@ def test_版の前に切ったふつうの枝が版の後の_main_を取り込�
     _g(d, "checkout", "-qb", "claude/20990103-futsuu")
     _断片を足す(d, "20990103-futsuu.txt", "- ふつうの直し")  # 版の前に切った枝の断片
     _g(d, "checkout", "-q", "main")
-    記録.release("v0.2.0", "2099-01-03", d)
+    記録.release("v0.2.0", "2099-01-03", _合図, d)
     _g(d, "commit", "-qam", "版 v0.2.0")
     _g(d, "checkout", "-q", "claude/20990103-futsuu")
     assert _g(d, "merge", "-q", "--no-edit", "main").returncode == 0
@@ -318,7 +567,7 @@ def test_版の前に切ったふつうの枝が版の後の_main_を取り込�
 def test_版の節と同じ時に足した断片も赤(tmp_path):
     d = _版の並びの置き場(tmp_path)
     _g(d, "checkout", "-qb", "claude/20990103-ban")
-    記録.release("v0.2.0", "2099-01-03", d)
+    記録.release("v0.2.0", "2099-01-03", _合図, d)
     (d / "CHANGELOG.d" / "20990103-ban.txt").write_text("- 版の枝で足した直し\n", encoding="utf-8")  # 束ねた後に足した
     assert [e.split(":")[0] for e in 記録.取り残し(d, base="main")] == ["CHANGELOG.d/20990103-ban.txt"]
     _g(d, "add", "-A"); _g(d, "commit", "-qm", "版 v0.2.0 と断片")

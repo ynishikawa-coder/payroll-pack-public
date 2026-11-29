@@ -31,6 +31,7 @@ from 出口.名と版 import 出す支給月  # noqa: E402
 from 出口.行 import 支給月の並び  # noqa: E402
 from 初期設定 import 段の解決 as _段, 型の口 as _型  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 try:   # 試験は spec で 管理表.py を読む・窓は repo の根から 管理表.管理表 を読む＝どちらでも同じ 1 つの書く口
     from 管理表 import 管理表 as _表  # noqa: E402
@@ -104,7 +105,7 @@ def 書く手順(結果, *, 給与ソフトが違うで閉じた: int, 場面, �
                  "会社の一覧の顧客ID を書いてから当て直す）")
     記録たち: dict[str, dict] = {}
     for i, r in enumerate(今の行):
-        if str(r["顧客ID"]).strip() != 顧客ID:
+        if _社字(r["顧客ID"]) != _社字(顧客ID):
             continue
         x = {**_記録を読む(r, i + 2), "会社": 会社}   # 呼び名の変わる前の行も今の会社の記録として数える
         記録たち[x["支給月"]] = x

@@ -285,38 +285,21 @@ def 段の直し(*語: str) -> tuple[str, ...]:
     return tuple(n for n, e in 表().items() if e.get("段の直し") in 語)
 
 
-# ---- まとめる元（段の解決.解く が社員のいくつかの列を 1 つの鍵の {中の名: 値} にまとめ、芯/計算 が支給月で中の名を 1 つ選ぶ）----
+# ---- 年度つきの額（表の `年度つき`。値は {年度（YYYY）: 額}。段の解決.解く が 2_人ごとの支給控除 の行の 年度・額 から作る）----
 
-def 中の名(列: str) -> str:
-    """まとめる元の列の名 → まとめた鍵の中の名（列の名を「.」で割った後ろ。`住民税.6月分`→`6月分`）。"""
-    return 列.split(".", 1)[1]
-
-
-def _まとめる元(名: str) -> list[dict]:
-    """名 の `まとめる元`。列は「.」を持ち、支給月は 1〜12 の重ならない整数の並びか ほかの月（ちょうど 1 つ）でなければ止める。"""
-    元 = (名を確かめる(名) or {}).get("まとめる元")
-    並び = 元 if isinstance(元, list) else []
-    月たち = [m for x in 並び if isinstance(x, dict) and isinstance(x.get("支給月"), list) for m in x["支給月"]]
-    if not (並び and all(isinstance(x, dict) and "." in str(x.get("列", "")) for x in 並び)
-            and sum(1 for x in 並び if x.get("支給月") == "ほかの月") == 1
-            and all(x.get("支給月") == "ほかの月" or isinstance(x.get("支給月"), list) for x in 並び)
-            and all(type(m) is int and 1 <= m <= 12 for m in 月たち) and len(set(月たち)) == len(月たち)):
-        raise ValueError(f"芯/設定の表.json の {名} の まとめる元 は "
-                         f'[{{"列": "分野.名", "支給月": [月の数] か "ほかの月"}}, …]（ほかの月 はちょうど 1 つ）: {元!r}')
-    return 並び
+def 年度つき() -> tuple[str, ...]:
+    """値が {年度: 額} の名（表の `年度つき`）。名の順。段の解決・芯/計算 はここから引く（名を写さない）。"""
+    return tuple(sorted(n for n, e in 表().items() if e.get("年度つき")))
 
 
-def まとめる元() -> dict[str, tuple[str, ...]]:
-    """まとめて作る鍵 → 元の列の名の並び（表の行の `まとめる元` の 1 か所）。"""
-    return {n: tuple(x["列"] for x in _まとめる元(n)) for n, e in 表().items() if e.get("まとめる元")}
-
-
-def まとめた中の名(名: str, 月: int) -> str:
-    """まとめた鍵 名 の中の名のうち、支給月の月 月 に選ぶ物（月の並びに 月 が在る列、無ければ ほかの月 の列）。"""
-    元 = _まとめる元(名)
-    x = next((x for x in 元 if isinstance(x["支給月"], list) and 月 in x["支給月"]), None) or \
-        next(x for x in 元 if x["支給月"] == "ほかの月")
-    return 中の名(x["列"])
+def 年度の額(名: str, v, 年度: int):
+    """年度つきの名 名 の値 v から 年度 の額の字を引く（無い・年度の違う額だけなら None）。前の年度の額を流用しない。"""
+    if not (名を確かめる(名) or {}).get("年度つき"):
+        raise ValueError(f"「{名}」は 芯/設定の表.json の 年度つき でない")
+    if not isinstance(v, dict):
+        return None
+    x = v.get(str(年度))
+    return None if _空(x) else x
 
 
 def 選べる値の字か(名: str, v) -> bool:
@@ -327,16 +310,45 @@ def 選べる値の字か(名: str, v) -> bool:
     return _照らし[e["形"]](e, v) is not None
 
 
-# 芯が値の形を読める形（書き戻しが設定へ書いてよいのは、この形で読めた値だけ）。字・JSON は形を決めていない＝人が反映する
-読める形 = (*照らす形, "額", "数", "率", "時間", "日付", "時刻", "時間帯")
+# 芯が値の形を読める形（書き戻しが設定へ書いてよいのは、この形で読めた値だけ）。字・JSON は形を決めていない＝人が反映する。
+# 字の選び・JSON は 読み手（計算が読むのと同じ関数）か 選べる値 を持つ項目だけ読める（持たなければ形を決めていない＝人が反映する）
+読める形 = (*照らす形, "額", "数", "率", "時間", "日付", "時刻", "時間帯", "日数", "1行の字", "日の並び", "字の選び", "JSON")
+
+
+@lru_cache(maxsize=1)
+def 芯の外の形() -> dict:
+    """芯/計算・芯/集計 は読まないが、パックのほかの所（有給/・入口・出口・段の解決）が読む名の形
+    （`設定の表.json` の `芯の外で読む名の形`＝{名: {形, 読む所, …}}）。書き戻しが同じ形で照らす。名の正本は 型.json と 項目.json。"""
+    d = json.loads(表の置き場.read_text(encoding="utf-8")).get("芯の外で読む名の形", {})
+    return {n: e for n, e in d.items() if not n.startswith("_")}   # `_説明` は名でない
+
+
+def 読み手(e: dict):
+    """表の行の `読み手`（`芯.計算.X:関数`）→ その関数。値 → 読めた形か None。芯の中の関数だけ（計算が読むのと同じ 1 つを指す）。"""
+    from 芯.計算 import 形 as 計の形, 支給控除, 承知, 暦, 委託, 引く口   # 計算が先に 設定 を読むので、ここで読む
+    from 芯.集計 import 月
+    m, _, f = str(e["読み手"]).partition(":")
+    置き場 = {"芯.計算.形": 計の形, "芯.計算.支給控除": 支給控除, "芯.計算.承知": 承知, "芯.計算.暦": 暦,
+            "芯.計算.委託": 委託, "芯.計算.引く口": 引く口, "芯.集計.月": 月}
+    if m not in 置き場 or not callable(getattr(置き場[m], f, None)):
+        raise ValueError(f"{e['名']} の 読み手「{e['読み手']}」は 芯/設定.py の 読み手 が知る 芯.<module>:<関数> でない")
+    return getattr(置き場[m], f)
+
+
+def _JSONの字を読む(v):
+    if isinstance(v, str) and v.strip()[:1] in ("{", "["):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
 
 
 def 形で読めない訳(名: str, v) -> str:
     """名の値 v を、芯が決めているその項目の形で読めるか → 読めれば ""、読めなければ訳（人が反映する理由）。
-    既定は止める側: 表に無い名・内の鍵・形を決めていない形（字・JSON など）・空・形で読めない字は、どれも訳を返す
+    既定は止める側: 表に無い名・内の鍵・読み手の無い 字・JSON（形を決めていない）・空・形で読めない字は、どれも訳を返す。
+    読み手のある名は形（字 でも）によらず計算が読むのと同じ関数で照らす
     （答えの文をそのまま設定へ書くと、芯が古い値か読めない値で計算する道になる）。書き戻し（月次/答えの書き戻し.py）が呼ぶ。"""
-    from 芯.計算 import 形 as 計の形   # 芯/集計/形.py が この file を読む＝循環を避けて呼ぶ時に読む
-    from 芯.集計 import 形 as 集の形
     if 名 == "勤務の型":   # 社員の列（内の鍵）: 値は型の名の字 1 行。その顧客の型の名に在るかは書く側（マスタの 勤務の型 のタブ）が照らす
         if _空(v):
             return "値が空"
@@ -346,15 +358,72 @@ def 形で読めない訳(名: str, v) -> str:
         e = 名を確かめる(名)
     except 表に無い名:
         e = None
+    if e is None and 名 in 芯の外の形():
+        e = {"名": 名, **芯の外の形()[名]}
     if e is None:
-        return f"{名} は芯が形を決めていない項目"
+        return f"{名} は芯が形を決めていない項目（形を決めるなら 芯/設定の表.json にこの名の 形 を足す）"
     if _空(v):
         return "値が空"
     形 = e["形"]
-    if 形 not in 読める形:
-        return f"{名} は芯が形を決めていない（形 {形}）"
     if 形 in 照らす形:
         return "" if _照らし[形](e, v) is not None else f"選べる値（{e.get('選べる値', '')}）の外"
+    if e.get("読み手"):   # 計算が読むのと同じ関数で照らす（JSON の字は先に読む・形 字 でも読み手があれば読める）
+        try:
+            ok = 読み手(e)(_JSONの字を読む(v)) is not None
+        except (ValueError, TypeError, ArithmeticError, KeyError):
+            ok = False
+        return "" if ok else f"{名} の形（{e.get('見本') or _形の見本.get(形, 形)}）で読めない"
+    if 形 not in 読める形:
+        return f"{名} は芯が形を決めていない（形 {形}）"
+    if 形 == "字の選び":
+        if not e.get("選べる値"):
+            return f"{名} は芯が形を決めていない（形 {形} に 読み手 も 選べる値 も無い）"
+        return "" if 揃える(v) in [揃える(x) for x in e["選べる値"]] else f"選べる値（{'・'.join(e['選べる値'])}）の外"
+    if 形 == "JSON":
+        return f"{名} は芯が形を決めていない（形 JSON に 読み手 が無い）"
+    if 形 == "日数":
+        from 芯.計算 import 形 as 計の形
+        return "" if 計の形.日数にそろえる(v, bool(e.get("整数"))) is not None else (
+            f"日数の形（{'0 以上の整数' if e.get('整数') else '0 以上の数'}・`日` は付けてよい）で読めない")
+    return 形の値で読めない訳(形, v, 名)
+
+
+# ---- マスタの鍵・メタの列の形（顧客ID・社員ID・氏名・適用開始・効く月）----
+# 読む側（段の解決・照らす）はこの列を字の一致と支給月の字で引く。書く口（振り分けを書く・書き戻し）はこの 1 か所で照らす
+# （書く口ごとに照らすと、読めない効く月を支給月と読み替えるような違いが入る）。
+鍵の列の形 = {"顧客ID": "1行の字", "社員ID": "1行の字", "氏名": "1行の字", "適用開始": "支給月", "効く月": "支給月"}
+
+
+def 鍵の列で読めない訳(列: str, v, *, 空でよい: bool = False) -> str:
+    """鍵・メタの列 列 の値 v が形で読めるか → 読めれば ""・読めなければ訳。空は 空でよい の時だけ読める
+    （適用開始 の空＝一番古い行・効く月 の空＝支給月）。支給月の読みは正本の 芯/支給月の字.py。"""
+    形 = 鍵の列の形.get(列)
+    if 形 is None:
+        return f"{列} は鍵の列の形を決めていない（芯/設定.py の 鍵の列の形 に足す）"
+    if _空(v):
+        return "" if 空でよい else f"{列} が空"
+    if 形 == "支給月":
+        from 芯 import 支給月の字
+        return "" if 支給月の字.読む(v) is not None else f"{列}「{str(v).strip()}」は支給月の形（YYYY.MM支給・YYYY-MM など）で読めない"
+    t = 形の値で読めない訳("1行の字", v, 列)
+    return f"{列}「{v}」: {t}" if t else ""
+
+
+def 選べる値(名: str) -> tuple[str, ...]:
+    """形 字の選び の名の選べる値（芯/設定の表.json か 芯の外で読む名の形）。読む側はここから引く（語を写さない）。"""
+    e = 芯の外の形().get(名) or 名を確かめる(名) or {}
+    return tuple(e.get("選べる値", ()))
+
+
+def 形の値で読めない訳(形: str, v, 名: str = "") -> str:
+    """値 v が 形（額・数・率・時間・日付・時刻・時間帯）で読めるか → 読めれば ""・読めなければ訳。表の行を持たない名
+    （人ごとの支給控除の 支給控除の項目 の名＝額）の形を照らす 1 か所。形で読めない訳 の形の読みもこれ（形を写さない）。"""
+    from 芯.計算 import 形 as 計の形   # 芯/集計/形.py が この file を読む＝循環を避けて呼ぶ時に読む
+    from 芯.集計 import 形 as 集の形
+    if _空(v):
+        return "値が空"
+    if 形 not in 読める形 or 形 in 照らす形:
+        return f"{名} は芯が形を決めていない（形 {形}）"
     try:
         if 形 in ("額", "数", "率"):
             x = 計の形.数(v, 名)
@@ -366,6 +435,15 @@ def 形で読めない訳(名: str, v) -> str:
             ok = 計の形.日付(v, 名) is not None
         elif 形 == "時刻":
             ok = 集の形.分(v) is not None
+        elif 形 == "1行の字":
+            t = str(v)
+            ok = bool(t.strip()) and "\n" not in t and "\r" not in t
+        elif 形 == "日の並び":
+            ok = 計の形.日の並び(_JSONの字を読む(v)) is not None
+        elif 形 == "日数":
+            ok = 計の形.日数にそろえる(v) is not None
+        elif 形 in ("字の選び", "JSON"):
+            return f"{名} は芯が形を決めていない（形 {形} は表の行の 読み手 か 選べる値 で読む）"
         else:   # 時間帯
             ok = 集の形.時間帯(v) is not None
     except (ValueError, TypeError, ArithmeticError):
@@ -374,7 +452,9 @@ def 形で読めない訳(名: str, v) -> str:
 
 
 _形の見本 = {"額": "0 以上の数", "数": "0 以上の数", "率": "0 以上の数の倍（例 1.25）", "時間": "0 以上の時間の数か h:mm",
-          "日付": "YYYY-MM-DD", "時刻": "h:mm", "時間帯": "h:mm〜h:mm"}
+          "日付": "YYYY-MM-DD", "時刻": "h:mm", "時間帯": "h:mm〜h:mm", "日数": "0 以上の数（`日` は付けてよい）",
+          "1行の字": "改行の無い 1 行の字", "日の並び": "YYYY-MM-DD を 、 で並べるか {\"YYYY-MM-DD\": true/false}",
+          "字の選び": "選べる値の 1 つ", "JSON": "JSON"}
 
 
 # ---- 時間.休憩の表 の 3 つの形 ----

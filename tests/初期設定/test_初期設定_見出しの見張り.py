@@ -1,9 +1,5 @@
-"""見張り: 型から出す見出しの並びが黙って変わらない。
-
-型を直した時は、型.json の版を上げ、この写し（見出しの並び.json）も同じ PR で直す。
-"""
+"""見張り: 型から出す見出しの並びの形（1 列目の名など）。見出しの並びの正本は 初期設定/型.json 1 つ（試験の側に並びを写さない）。"""
 import importlib.util
-import json
 from pathlib import Path
 
 ここ = Path(__file__).resolve().parent
@@ -11,21 +7,6 @@ from pathlib import Path
 _spec = importlib.util.spec_from_file_location("初期設定_型の口_試験", 根 / "初期設定" / "型の口.py")
 口 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(口)
-
-
-def _写し(名):
-    return json.loads((ここ / 名).read_text(encoding="utf-8"))
-
-
-def test_シートの見出しの並びが写しと同じ():
-    写し = _写し("見出しの並び.json")
-    assert 口.版() == 写し["版"]
-    assert 口.全部の見出し() == 写し["見出し"]
-
-
-def test_md_の雛形の見出しが写しと同じ():
-    写し = _写し("md_の見出しの並び.json")
-    assert 口.全部の_md_の見出し() == 写し["md"]
 
 
 def test_組のシートの全タブの1列目は会社():
@@ -38,3 +19,17 @@ def test_組のシートの全タブの1列目は会社():
     for 鍵, 見出し in 口.全部の見出し().items():
         if 鍵.startswith("台帳_"):
             assert 見出し[1] == "支給月", 鍵
+
+
+def test_md_の雛形の見出しを口が全部返す():
+    """正本の 型.json の「md の雛形」を直に読み、各雛形の # の行を全部・並びのまま、口（全部の_md_の見出し）が返す事を見る。"""
+    import json
+    型 = json.loads((根 / "初期設定" / "型.json").read_text(encoding="utf-8"))
+    雛形たち = 型["md の雛形"]
+    assert 雛形たち, "型.json の「md の雛形」が空"
+    期待 = {}
+    for m in 雛形たち:
+        行 = (根 / "初期設定" / m["雛形"]).read_text(encoding="utf-8").splitlines()
+        期待[m["名"]] = [l for l in 行 if l.startswith("#")]
+        assert 期待[m["名"]], f'{m["名"]} の雛形に見出しが無い'
+    assert 口.全部の_md_の見出し() == 期待
