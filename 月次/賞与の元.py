@@ -22,6 +22,7 @@ import re
 from datetime import date
 
 from . import 台帳の形 as 形   # 月次/__init__.py が先に読んだ同じ物（月次_台帳の形）
+from 芯.字 import 同じ会社か as _同社  # 会社の照らしの正本
 
 鍵 = "賞与の支給一覧"
 前月の給与なし = "前月の給与なし"
@@ -59,7 +60,7 @@ def 読む(表, 会社名: str, 支給月: str) -> dict:
     行たち = []
     for i, r in enumerate(形.行たち(xs), 2):
         r = {k: 形.値の字(v).strip() for k, v in r.items()}
-        if r.get("会社") != 会社名:
+        if not _同社(r.get("会社"), 会社名):
             continue
         if not _支給月.fullmatch(r.get("支給月", "")):
             誤り.append(f"{i} 行目: 支給月「{r.get('支給月', '')}」が `YYYY.MM支給` でない")

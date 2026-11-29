@@ -18,6 +18,7 @@ if str(_根) not in sys.path:
     sys.path.insert(0, str(_根))
 
 from 芯.集計.日 import 休憩の出し方で数える日  # noqa: E402  (場面の日の線の正本は芯の数え方＝ここに写さない)
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 _網 = Path(__file__).resolve().parent / "型ごとの網.json"
 
@@ -58,10 +59,10 @@ def 当たる人(表A, 表B, 会社名: str | None = None) -> dict[str, set[str]
     if 表A is None or 表B is None:
         return None
     try:
-        A = {(_字(a["NO"]), _字(a["日付"])): a for a in 表A if 会社名 is None or _字(a.get("会社")) in ("", 会社名)}
+        A = {(_字(a["NO"]), _字(a["日付"])): a for a in 表A if 会社名 is None or _社字(a.get("会社")) in ("", _社字(会社名))}
         区間: dict[tuple, list] = {}
         for b in 表B:
-            if 会社名 is None or _字(b.get("会社")) in ("", 会社名):
+            if 会社名 is None or _社字(b.get("会社")) in ("", _社字(会社名)):
                 区間.setdefault((_字(b["NO"]), _字(b["日付"])), []).append(b)
     except (KeyError, TypeError, AttributeError):
         return None

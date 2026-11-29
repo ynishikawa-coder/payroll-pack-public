@@ -352,14 +352,13 @@ def _月のフォルダを照らす(口, fid, 会社, r: _結果, 台帳の支�
     return out
 
 
-def _徴収(c: str, NO: str, マスタの格子) -> str | None:
-    名 = "社保.徴収の月"
-    for x in マスタの格子.get("社員", ([], []))[1]:
-        if x.get(鍵) == c and x.get("社員ID") == NO and x.get(名):
-            return x[名]
-    会社 = sorted((x for x in マスタの格子.get("会社", ([], []))[1] if x.get(鍵) == c and x.get("項目") == 名),
-                key=lambda x: x.get("適用開始", ""))
-    return 会社[-1].get("今の値") if 会社 else None
+def _徴収(c: str, NO: str, 月: str, マスタの格子) -> str:
+    """その人の 社保.徴収の月 を支給月 月（YYYY-MM）に効いている値で読む。読みの正本は `質問と回答.徴収の月`
+    （照らす・書き戻しと同じ 1 か所＝置ける段は 会社 だけ・適用開始 は月で比べる）。決まらなければ ""。"""
+    from types import SimpleNamespace
+    from 初期設定 import 質問と回答
+    格子 = {t: [h, *[x["_生"] for x in 行]] for t in ("会社",) for h, 行 in [マスタの格子.get(t, ([], []))] if h}
+    return 質問と回答.徴収の月(SimpleNamespace(顧客ID=c, 対象=NO), 格子, 月=月)
 
 
 def _変更の記録を照らす(r: _結果, マスタの格子, 名から, 物) -> None:
@@ -386,7 +385,7 @@ def _変更の記録を照らす(r: _結果, マスタの格子, 名から, 物)
         if 項目 in 控.保険料の月で書く項目:
             if v and 控.保険料の月の字(v) is None:
                 ym = 支給月の字.読む(v)
-                徴 = _徴収(c, x.get("社員ID", ""), マスタの格子)
+                徴 = _徴収(c, x.get("社員ID", ""), "%04d-%02d" % ym, マスタの格子) if ym else ""
                 r.誤り(c, "適用支給月の字", f"{項目}: 「{v}」（保険料の月 YYYY.MM分 で書く）")
                 if ym and 徴 in 控.徴収の月の語:
                     y, m = 控.保険料の月(*ym, 徴)

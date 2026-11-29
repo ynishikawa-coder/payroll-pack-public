@@ -20,6 +20,7 @@ from .形 import 給与ソフトの形, 字にする, 欄の組たち, 形を組
 from .行 import 行, 賞与か, 支給月を確かめる
 from .関所 import 関所を通った, 通ったかを確かめる
 from 芯.字 import 列の字  # 列の字の正本（1 始まり）
+from 芯.字 import 同じ会社か as _同社  # 会社の照らしの正本
 
 
 @dataclass(frozen=True)
@@ -126,7 +127,7 @@ def _その月の人(通った: 関所を通った, 会社: str, 支給月: str)
     出さない = 出さない項目()
     人: dict[str, dict[str, 行]] = {}
     for r in 通ったかを確かめる(通った).行たち:
-        if r.支給月 == 支給月 and r.会社 == str(会社) and r.項目 not in 出さない:
+        if r.支給月 == 支給月 and _同社(r.会社, 会社) and r.項目 not in 出さない:
             人.setdefault(r.NO, {})[r.項目] = r
     return 人
 

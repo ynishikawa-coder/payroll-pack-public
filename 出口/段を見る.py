@@ -33,6 +33,7 @@ from 出口 import 出す as 出  # noqa: E402
 from 管理表 import 段 as 段の口  # noqa: E402
 from 管理表 import 管理表 as 表  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402
+from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 _来ていない = "この月の勤怠が来ていない"
 _出す物が無い = f"置き場: {出.出す置き} が無い＝前の版の番号が分からない"   # 出す.前の版の名 の字
@@ -81,7 +82,7 @@ def 管理表の行を読む(口, 会社の置き場: dict, 顧客ID: str, 支�
         事実["赤"] = [*(事実.get("赤") or ()), 出.伏せる(f"管理表: 「{名}」が読めない（{type(e).__name__}: {e}）")]
         return None
     年月 = (int(支給月[:4]), int(支給月[5:7])) if len(支給月) >= 7 and 支給月[:4].isdigit() and 支給月[5:7].isdigit() else None
-    return next((r for r in 行たち if 顧客ID and str(r.get("顧客ID") or "").strip() == 顧客ID
+    return next((r for r in 行たち if _社字(顧客ID) and _社字(r.get("顧客ID")) == _社字(顧客ID)
                  and 支給月の字.鍵の年月(r.get("支給月")) == 年月), None)
 
 
@@ -123,7 +124,7 @@ def 状態を読む(一覧: list[list], 顧客ID: str) -> str:
     """会社の一覧の格子 → その 顧客ID の 状態（無ければ空）。"""
     鍵 = 表.型の口.顧客IDの列()
     行たち, _ = 表.型の口.登録の表を読む(一覧, "会社の一覧")
-    return next((str(r.get("状態") or "") for r in 行たち if r.get(鍵) == 顧客ID), "")
+    return next((str(r.get("状態") or "") for r in 行たち if _社字(r.get(鍵)) == _社字(顧客ID)), "")
 
 
 def main(argv: list[str] | None = None) -> int:

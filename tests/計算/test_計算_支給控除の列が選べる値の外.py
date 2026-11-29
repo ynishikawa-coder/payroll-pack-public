@@ -56,12 +56,21 @@ def test_読まない列でも外の字は仮(tmp_path):
     assert r["人"][0]["状態"] == "仮"
 
 
-def _意味の選べる値(文: str) -> set[str]:
-    """型.json の「意味」の文から選べる値の並びを読む（最初の「（」の前・「: 」の後を「・」で割る）。"""
-    頭 = 文.split("（", 1)[0]
-    if ": " in 頭:
-        頭 = 頭.rsplit(": ", 1)[1]
-    return {x.strip() for x in 頭.split("・") if x.strip()}
+def _意味の選べる値(文: str, 選べる: set[str] = frozenset()) -> set[str]:
+    """型.json の「意味」の文から選べる値の並びを読む（「: 」の後を括弧の外の「・」で割る）。字の中に「（」を持つ値
+    （例 入らない（臨時））は選べる値にその字のままある時だけ値と読み、無ければ最初の「（」の前を値と読む（後ろの括弧は説明）。"""
+    if ": " in 文.split("（", 1)[0]:
+        文 = 文.split(": ", 1)[1]
+    片, 深さ, 今 = [], 0, ""
+    for c in 文:
+        深さ += (c == "（") - (c == "）")
+        if c == "・" and 深さ == 0:
+            片.append(今)
+            今 = ""
+        else:
+            今 += c
+    片.append(今)
+    return {(x if x in 選べる else x.split("（", 1)[0]).strip() for x in (y.strip() for y in 片) if x.split("（", 1)[0].strip()}
 
 
 def _意味と表の食い違い(意味: dict, 列たち: dict) -> list[str]:
@@ -70,7 +79,7 @@ def _意味と表の食い違い(意味: dict, 列たち: dict) -> list[str]:
         if 列 not in 意味:
             out.append(f"型.json の 支給控除の項目 に列 {列} が無い")
             continue
-        書いた, 選べる = _意味の選べる値(意味[列]), set(e["選べる値"])
+        書いた, 選べる = _意味の選べる値(意味[列], set(e["選べる値"])), set(e["選べる値"])
         if 書いた != 選べる:
             out.append(f"型.json の {列} の意味の値 {sorted(書いた)} と 芯/支給控除の列.json の選べる値 {sorted(選べる)} が食い違う")
     return out

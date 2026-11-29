@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .行 import 確定, 数にする, 行, 行たちにする
+from 芯.字 import 会社と番号の表, 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
 
 def 仮の値か(r: 行) -> bool:
@@ -51,24 +52,31 @@ class 関所を通った:
             raise TypeError("関所を通った は 出口.関所.通す だけが作る")
         外した = self.外した人の鍵()
         for r in self.行たち:
-            if not isinstance(r, 行) or 仮の値か(r) or r.人 in 外した:
+            if not isinstance(r, 行) or 仮の値か(r) or _人の鍵(r.人) in 外した:
                 raise ValueError(f"関所を通った に仮の行か外した人の行がある: {getattr(r, '鍵', r)}")
 
     def 人たち(self) -> list[tuple[str, str, str]]:
         return sorted({r.人 for r in self.行たち})
 
     def 外した人の鍵(self) -> set[tuple[str, str, str]]:
-        return {(x.支給月, x.会社, x.NO) for x in self.外した人たち}
+        """外した人の鍵（会社は 会社の照らし字）。引く側も 会社の照らし字 で照らす。"""
+        return {_人の鍵((x.支給月, x.会社, x.NO)) for x in self.外した人たち}
 
 
-def _行の訳(r: 行) -> str:
-    """仮の行 1 つの訳＝項目の名と拠り所（値は書かない）。"""
+def _人の鍵(k) -> tuple[str, str, str]:
+    """(支給月, 会社, NO) → 照らす人の鍵（会社は 会社の照らし字・ほかは字）。"""
+    月, 会社, NO = k
+    return (str(月), _社字(会社), str(NO))
+
+
+def _行の訳(r: 行) -> list[str]:
+    """仮の行 1 つの訳＝項目の名と拠り所（値は書かない）。拠り所 1 つが訳 1 つ（繋いで 1 つにしない）。"""
     if r.見当の拠り所:
-        return f"{r.項目}: {r.見当の拠り所}"
+        return [f"{r.項目}: {x}" for x in r.見当の拠り所]
     if r.値 is None:
-        return f"{r.項目}: 値が無い" + (f"（出所 {r.出所}）" if r.出所 else "")
+        return [f"{r.項目}: 値が無い" + (f"（出所 {r.出所}）" if r.出所 else "")]
     訳 = f"状態が「{r.状態}」" if r.状態 else "状態が書かれていない"
-    return f"{r.項目}: {訳}" + (f"（出所 {r.出所}）" if r.出所 else "")
+    return [f"{r.項目}: {訳}" + (f"（出所 {r.出所}）" if r.出所 else "")]
 
 
 def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を通った:
@@ -86,32 +94,40 @@ def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を
         raise TypeError(f"出口.関所.通す の 人の状態 は dict（{{(支給月, 会社, NO): 確認済|仮}}）を明示で渡す"
                         f"（無い時は {{}}）・{type(人の状態).__name__} は受けない")
     rs = 行たちにする(rows)
+    # 人の鍵は会社を 会社の照らし字 にして照らす（行と人の状態で会社の字が違っても同じ人＝仮の人の行を黙って通さない）
     仮の行: dict[tuple, list[行]] = {}
     for r in rs:
         if 仮の値か(r):
-            仮の行.setdefault(r.人, []).append(r)
-    人の状態の字 = {tuple(str(x) for x in k): v for k, v in 人の状態.items()}
+            仮の行.setdefault(_人の鍵(r.人), []).append(r)
+    人の状態の字: dict = {}
+    for k, v in 人の状態.items():
+        k = _人の鍵(k)
+        if 人の状態の字.get(k, 確認済) == 確認済:   # 字の違う同じ人が 2 つ在れば、確認済でない方を取る（仮を確認済で上書きしない）
+            人の状態の字[k] = v
     for k, v in 人の状態の字.items():
         if v != 確認済 and k not in 仮の行:
             仮の行[k] = []
-    人の訳 = {tuple(str(x) for x in k): list(v or ()) for k, v in (人の訳 or {}).items()}
+    人の訳の字: dict = {}
+    for k, v in (人の訳 or {}).items():
+        人の訳の字.setdefault(_人の鍵(k), []).extend(v or ())
     外す = []
     for k in sorted(仮の行):
         問い, 訳 = [], []
         def 足す(x):
             if x and x not in 訳:
                 訳.append(x)
-        for x in 人の訳.get(k, ()):
+        for x in 人の訳の字.get(k, ()):
             足す(str(x))
         for r in 仮の行[k]:
             for q in r.問いの番号:
                 if q not in 問い:
                     問い.append(q)
-            足す(_行の訳(r))
+            for x in _行の訳(r):
+                足す(x)
         if not 訳:
             足す(f"人の状態が「{人の状態の字.get(k)}」（行は確定でも人として仮）")
         外す.append(外した人(*k, 仮の数=len(仮の行[k]), 問いの番号=tuple(問い), 理由=tuple(訳)))
-    残す = tuple(r for r in rs if r.人 not in 仮の行)
+    残す = tuple(r for r in rs if _人の鍵(r.人) not in 仮の行)
     return 関所を通った(行たち=残す, 外した人たち=tuple(外す), 印=_関所の印)
 
 
@@ -129,9 +145,9 @@ def 勤怠の行を分ける(rows, 決まり: dict, 頭打ちの実働: list | N
     委託の併用の人の出勤日数が黙って置き換わらずに確定で出るので止める。決まりの無い会社・入力の無い月は {} を明示で渡す。
     頭打ちの実働 は None でもよい（所定 の人の総労働が仮になる＝黙って確定では出ない）。
     決まり: 段を解いた {(会社, NO): {分野.名: 値}}。頭打ちの実働: 芯/集計 の返す `所定で頭打ちの実働`（[{支給月, 会社, NO, 分}]）。
-    `出口.実働の上限`＝所定 の人は、総労働 の行の値を日ごとに所定で頭打ちにした実働の和で書く（出口の欄だけ・計算は変えない・型の版 18）。
+    `出口.実働の上限`＝所定 の人は、総労働 の行の値を日ごとに所定で頭打ちにした実働の和で書く（出口の欄だけ・計算は変えない）。
     入力: 段の解決の 入力（{(会社, NO): {名: 値}}）。`委託.雇用分の出勤日数` の在る人（委託の併用）は、出勤日数 の行の値をその日数で書く
-    （雇用分として給与ソフトへ渡す日数。出口の欄だけ・計算は変えない・型の版 19）。
+    （雇用分として給与ソフトへ渡す日数。出口の欄だけ・計算は変えない）。
     """
     for 名, v in (("決まり", 決まり), ("入力", 入力)):
         if not isinstance(v, dict):
@@ -160,13 +176,13 @@ def 勤怠の行を分ける(rows, 決まり: dict, 頭打ちの実働: list | N
 def _雇用分の出勤日数に(rows: list, 入力: dict) -> list:
     """委託の併用の人の 出勤日数 の行の値を、段の解決が引いた `委託.雇用分の出勤日数`（台帳「その月だけの指示」〔段の解決の中の名は 月の変動〕 > 会社の定数）で置き換える。
     実の出勤日数は委託分の日も含む＝給与ソフトの雇用分の出勤日数の欄には雇用分の日数を書く（状態・問いは集計の行のまま）。"""
-    日数 = {(str(k[0]), str(k[1])): v["委託.雇用分の出勤日数"] for k, v in 入力.items()
-          if isinstance(v, dict) and v.get("委託.雇用分の出勤日数") not in (None, "")}
+    日数 = 会社と番号の表({k: v["委託.雇用分の出勤日数"] for k, v in 入力.items()
+                     if isinstance(v, dict) and v.get("委託.雇用分の出勤日数") not in (None, "")})
     if not 日数:
         return rows
     out = []
     for r in rows:
-        x = 日数.get((str(r.get("会社")), str(r.get("NO"))))
+        x = 日数.get((_社字(r.get("会社")), str(r.get("NO"))))
         if r.get("項目") == "出勤日数" and x is not None:
             r = dict(r)
             r["値"] = 数にする(x)
@@ -186,20 +202,23 @@ def _実働を頭打ちに(rows: list, 決まり: dict, 頭打ちの実働: list
     for 鍵, d in 決まり.items():
         x = str((d or {}).get("出口.実働の上限") or "").strip()
         if x and x != "なし":
-            上限[(str(鍵[0]), str(鍵[1]))] = x
+            上限[鍵] = x
+    上限 = 会社と番号の表(上限)
     if not 上限:
         return rows
-    頭 = {(str(x["支給月"]), str(x["会社"]), str(x["NO"])): x["分"] for x in 頭打ちの実働}
+    from 芯 import 設定 as 芯の設定
+    選べる = 芯の設定.選べる値("出口.実働の上限")   # 選べる値の正本は 芯/設定の表.json（芯の外で読む名の形）
+    頭 = {(str(x["支給月"]), _社字(x["会社"]), str(x["NO"])): x["分"] for x in 頭打ちの実働}
     out = []
     for r in rows:
-        鍵 = (str(r.get("支給月")), str(r.get("会社")), str(r.get("NO")))
+        鍵 = (str(r.get("支給月")), _社字(r.get("会社")), str(r.get("NO")))
         x = 上限.get(鍵[1:])
         if r.get("項目") == "総労働" and x:
             r = dict(r)
-            if x != "所定":
-                r.update({"状態": "仮", "見当の拠り所": f"出口.実働の上限「{x}」は なし・所定 の外（総労働のまま）"})
+            if x != "所定" or x not in 選べる:
+                r.update({"状態": "仮", "見当の拠り所": [f"出口.実働の上限「{x}」は {'・'.join(選べる)} の外（総労働のまま）"]})
             elif 鍵 not in 頭:
-                r.update({"状態": "仮", "見当の拠り所": "出口.実働の上限＝所定 なのに日ごとに頭打ちにした実働が無い（総労働のまま）"})
+                r.update({"状態": "仮", "見当の拠り所": ["出口.実働の上限＝所定 なのに日ごとに頭打ちにした実働が無い（総労働のまま）"]})
             else:
                 r["値"] = 頭[鍵]
                 if r.get("状態") != "確定":

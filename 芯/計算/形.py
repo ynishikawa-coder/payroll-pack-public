@@ -75,6 +75,44 @@ def 日付(v, 名: str = "値") -> date | None:
         raise 形の誤り(f"{名}「{v}」が日付（YYYY-MM-DD）でない") from None
 
 
+def 日付にそろえる(v) -> str | None:
+    """日付の字（`2025-08-01`・`2025/8/1`・全角）→ `YYYY-MM-DD`。読めない・無い日は None（芯/設定 の形 日付 の字の読み方の正本）。"""
+    if isinstance(v, date):
+        return v.isoformat()
+    s = "".join(unicodedata.normalize("NFKC", str(v)).split())
+    m = re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
+    if not m:
+        return None
+    try:
+        return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+    except ValueError:
+        return None
+
+
+def 日数にそろえる(v, 整数: bool = False) -> str | None:
+    """日数の字（`8`・`8日`・`8.5`・`3.0`）→ 数の字（`8`・`8.5`・`3`）。負・読めない・整数が要る所の端数は None（形 日数 の正本）。"""
+    s = "".join(unicodedata.normalize("NFKC", str(v)).split()).removesuffix("日")
+    if not re.fullmatch(r"\d+(\.\d+)?", s):
+        return None
+    x = Decimal(s)
+    if 整数 and x != x.to_integral_value():
+        return None
+    return str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f")
+
+
+_日の字 = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def 日の並び(v):
+    """日付の並び（`YYYY-MM-DD` を 、 で並べた字・日付の並び・{日付: bool}）→ 日付の set か {日付: bool}。読めなければ None（形 日の並び の正本）。"""
+    if isinstance(v, dict):
+        return {str(k): bool(x) for k, x in v.items()} if all(_日の字.fullmatch(str(k)) for k in v) else None
+    if isinstance(v, (list, set, tuple)):
+        return {str(k) for k in v} if all(_日の字.fullmatch(str(k)) for k in v) else None
+    片 = [w for w in re.split(r"[、,\s]+", str(v)) if w]
+    return set(片) if 片 and all(_日の字.fullmatch(w) for w in 片) else None
+
+
 def 時間(v, 名: str = "値") -> Fraction | None:
     """時間の値（時間の数〔Decimal・int・数の字〕か h:mm の字）→ 時間の Fraction。空は None。float は受けない。
     h:mm は分数のまま持つ（`161:20`→161⅓ 時間。10 進に直すと循環小数で、割った単価が丸めで 1 円ずれうる）。"""

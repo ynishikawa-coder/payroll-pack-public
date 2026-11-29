@@ -61,8 +61,10 @@ _spec.loader.exec_module(段)
 
 from 芯.計算 import 暦  # noqa: E402  (期間・休みか・祝日の式を 1 か所に)
 from 芯.計算 import 引く口  # noqa: E402
+from 芯.字 import 会社と番号の表, 会社の照らし字 as _社字, 同じ会社か as _同社  # noqa: E402  (会社の照らしの正本)
 from 芯.計算 import 要る値  # noqa: E402  (会社の暦が無い時の問いの字を 芯/計算 と 1 つに)
 from 芯.計算.形 import 区分を読む, 区分の語, 勤怠が要るか, 所定が無いか  # noqa: E402
+from 芯.計算 import 形 as _芯の形  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
 from 入口.口 import 日またぎの余裕, 長すぎる日またぎ  # noqa: E402  (日またぎの線の既定と余裕は入口の 1 か所)
 from 入口.口 import 要確認の時刻の理由の形, 読みの型, 答えで置ける列, 日の答えの種類, 時刻, 分  # noqa: E402
@@ -89,7 +91,7 @@ def 締め日(会社名: str, 解いた: dict, 知らせ: list) -> str:
     `支払.支給日` は入口の文脈に要らない＝見ない（芯/計算 が見る）。"""
     締めたち, 無い = set(), False
     for (c, _), d in 解いた.get("決まり", {}).items():
-        if c != 会社名:
+        if not _同社(c, 会社名):
             continue
         x = _日の字(d.get("支払.締め日"))
         if x:
@@ -108,7 +110,7 @@ def 給与の期間(月: str, 会社名: str, 解いた: dict, 知らせ: list) 
     締め = 締め日(会社名, 解いた, 知らせ)
     支給の月 = "翌月"
     for (c, _), d in 解いた.get("決まり", {}).items():
-        if c == 会社名 and not 段.空(d.get("支払.支給の月")):
+        if _同社(c, 会社名) and not 段.空(d.get("支払.支給の月")):
             支給の月 = str(d["支払.支給の月"]).strip()
             break
     try:
@@ -175,7 +177,7 @@ def _要確認の時刻(会社名: str, 解いた: dict, 知らせ: list, 全員
     """段を解いた `時間.要確認の時刻`（事務所 → 会社。作業のルールの「手書きの退勤は要確認」など）→ {(欄, 時刻の出所)}。
     読めない字は使わず（黙って要確認を外さない）知らせ＋会社の全員を仮＋問い 1 つ。"""
     v = next((d.get("時間.要確認の時刻") for (c, _), d in 解いた.get("決まり", {}).items()
-              if c == 会社名 and not 段.空(d.get("時間.要確認の時刻"))), None)
+              if _同社(c, 会社名) and not 段.空(d.get("時間.要確認の時刻"))), None)
     if 段.空(v):
         return set()
     組, 読めない = set(), []
@@ -324,12 +326,12 @@ def 日の問いの行たち(質問と回答, 顧客ID: str, 会社名: str) -> 
         答えた[str(_属(a, "鍵")).strip()] = a   # 下の行が正（送り直しは新しい行）
     振り = {}
     for f in map(lambda x: 受ける("振り分け", x), 質問と回答.振り分けたち or ()):
-        if str(_属(f, "顧客ID")).strip() == 顧客ID:
+        if _社字(_属(f, "顧客ID")) == _社字(顧客ID):
             振り.setdefault(str(_属(f, "鍵")).strip(), []).append(f)
     out = []
     for q in map(lambda x: 受ける("問い", x), 質問と回答.問いたち or ()):
         鍵 = str(_属(q, "鍵")).strip()
-        if str(_属(q, "顧客ID")).strip() != 顧客ID or str(_属(q, "状態")).strip() == "取り下げ" or 鍵 not in 答えた:
+        if _社字(_属(q, "顧客ID")) != _社字(顧客ID) or str(_属(q, "状態")).strip() == "取り下げ" or 鍵 not in 答えた:
             continue
         fs = [f for f in 振り.get(鍵, []) if {_日の答えの先, _原本の先} & set(型の口.反映先の字たち(_属(f, "反映先")))]
         if not fs:
@@ -364,7 +366,7 @@ def _鍵ごとの下の行(行たち) -> list[dict]:
     今: dict = {}
     for i, q in enumerate(行たち or ()):
         番号 = _問いの番号(q)
-        今[(str(q.get("会社", "")).strip(), 番号) if 番号 else ("", "", i)] = q
+        今[(_社字(q.get("会社")), 番号) if 番号 else ("", "", i)] = q
     return list(今.values())
 
 
@@ -398,7 +400,7 @@ def 日の答えと止まった答え(会社名: str, 支給月: str, 質問と�
     out, 知らせ, 止まった = {}, [], []
     人の組 = {str(p) for p in 人たち} if 人たち is not None else None
     for q in _鍵ごとの下の行(段.行たち(質問と回答)):
-        if str(q.get("会社", "")).strip() != 会社名 or 段.月にそろえる(q.get("支給月")) != 月:
+        if not _同社(q.get("会社"), 会社名) or 段.月にそろえる(q.get("支給月")) != 月:
             continue
         何 = str(q.get("何が無いか", "")).strip()
         答え = 前の答え.答えの芯(q)
@@ -529,7 +531,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     段.タブを分ける(_ほかのタブ)
     月 = 段.月(支給月, "中")
     仮の値, 知らせ = [], []
-    人たち = sorted(NO for (c, NO) in 解いた.get("決まり", {}) if c == 会社名)
+    人たち = sorted(NO for (c, NO) in 解いた.get("決まり", {}) if _同社(c, 会社名))
 
     def 全員を仮に(項目: str, 値, 拠り所: str, 問い: str):
         for NO in 人たち:
@@ -554,7 +556,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
         return {d.isoformat(): 暦.休みか(d, 暦の値, 祝) for d in 日たち}
 
     # 会社の暦（会社の段 → 事務所の段 → 項目の既定）
-    会社の行 = [r for r in 段.行たち(会社) if str(r.get("会社", "")) == 会社名]
+    会社の行 = [r for r in 段.行たち(会社) if _同社(r.get("会社"), 会社名)]
     鍵 = lambda r: "時間.暦" if str(r.get("項目", "")).strip() == "時間.暦" else None  # noqa: E731
     会社の暦 = None
     for 行, 所 in ((会社の行, f"{段.マスタの名}/会社/{会社名}/時間.暦"), (段.行たち(事務所), "事務所の設定/既定/時間.暦")):
@@ -572,7 +574,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     # 勤務の型（型の段の 時間.暦 だけ型の休日へ。{"シフト": "勤務した日"} の型はシフトの型へ）
     型の休日, 型の名たち, シフトの型 = {}, [], set()
     for r in 段.行たち(勤務の型):
-        if str(r.get("会社", "")) != 会社名 or 段.空(r.get("型の名")):
+        if not _同社(r.get("会社"), 会社名) or 段.空(r.get("型の名")):
             continue
         型名 = str(r["型の名"]).strip()
         型の名たち.append(型名)
@@ -587,7 +589,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     # 人ごと
     社員の表, 人の型 = {}, {}
     for r in 段.行たち(社員):
-        if str(r.get("会社", "")) != 会社名 or 段.空(r.get("NO")):
+        if not _同社(r.get("会社"), 会社名) or 段.空(r.get("NO")):
             continue
         NO = str(r["NO"]).strip()
         if not 段.空(r.get("勤怠の表記")):
@@ -600,7 +602,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     人の区分, 出勤簿が無い, 勤怠を取らない人, 所定の無い人, 型の日またぎの線, 在籍 = {}, {}, set(), set(), {}, {}
     区分が読めない人: dict[str, str] = {}
     for (c, NO), d in 解いた.get("決まり", {}).items():
-        if c != 会社名:
+        if not _同社(c, 会社名):
             continue
         入, 退 = 日付にそろえる(d.get("人.入社日") or "") or "", 日付にそろえる(d.get("人.退職日") or "") or ""
         if 入 or 退:   # 読めない日付は渡さない（入口は在籍の外にしない＝今までどおり）
@@ -634,7 +636,7 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
             出勤簿が無い[NO] = _日の所定の分(d.get("時間.日の所定"))
             if 出勤簿が無い[NO] is None:
                 知らせ.append(f"{c}/{NO}: 出勤簿が無い人の 時間.日の所定 が 1 つの時間で無い（入口が空の勤務日を要確認にする）")
-    人の休日 = {NO: v for (c, NO), v in 解いた.get("人の休日", {}).items() if c == 会社名}
+    人の休日 = {NO: v for (c, NO), v in 解いた.get("人の休日", {}).items() if _同社(c, 会社名)}
     if 会社の暦が無い:
         # 暦の無い会社の休日を土日祝で見当した＝型の段に暦のある型の人の外（勤怠を取らない人も外）を仮＋問い（芯/計算 と同じ字＝問い 1 つ）
         for NO in 人たち:
@@ -667,7 +669,7 @@ def 期間の外の人(会社名: str, 解いた: dict, 期間の始め: str, �
     来た = {str(n) for n in 勤怠のある人}
     out = {}
     for (c, NO), d in 解いた.get("決まり", {}).items():
-        if c != 会社名 or str(NO) in 来た:
+        if not _同社(c, 会社名) or str(NO) in 来た:
             continue
         退, 入 = 日付にそろえる(d.get("人.退職日") or ""), 日付にそろえる(d.get("人.入社日") or "")
         if 退 and date.fromisoformat(退) < 始め:
@@ -681,10 +683,10 @@ def 期間の外の人(会社名: str, 解いた: dict, 期間の始め: str, �
 
 def 計算の入力(段の入力: dict, 集計の結果: dict) -> dict:
     """芯/計算 の 入力: 段の解決の 入力（委託.雇用分の出勤時間）に、芯/集計 の 日ごとの実働 を `委託.日ごとの実働` で足す。"""
-    out = {k: dict(v) for k, v in (段の入力 or {}).items()}
+    out = 会社と番号の表({k: dict(v) for k, v in (段の入力 or {}).items()})   # 鍵の会社は照らし字（芯/計算 も同じ形で引く）
     for x in 集計の結果.get("日ごとの実働") or []:
         if x.get("日ごと"):
-            out.setdefault((str(x["会社"]), str(x["NO"])), {})["委託.日ごとの実働"] = dict(x["日ごと"])
+            out.setdefault((_社字(x["会社"]), str(x["NO"])), {})["委託.日ごとの実働"] = dict(x["日ごと"])
     return out
 
 
@@ -694,27 +696,8 @@ def 計算の入力(段の入力: dict, 集計の結果: dict) -> dict:
 表Aの有給の列 = ("支給月", "NO", "日付", "休暇の種類", "休暇の単位", "休暇の時間")  # 有給.py が読む列だけ
 
 
-def 日付にそろえる(v) -> str | None:
-    """日付の字（`2025-08-01`・`2025/8/1`・全角）→ `YYYY-MM-DD`。読めない・無い日は None。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split())
-    m = re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
-    if not m:
-        return None
-    try:
-        return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
-    except ValueError:
-        return None
-
-
-def 日数にそろえる(v, 整数: bool = False) -> str | None:
-    """日数の字（`8`・`8日`・`8.5`・`3.0`）→ 数の字（`8`・`8.5`・`3`）。負・読めない・整数が要る所の端数は None。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split()).removesuffix("日")
-    if not re.fullmatch(r"\d+(\.\d+)?", s):
-        return None
-    x = Decimal(s)
-    if 整数 and x != x.to_integral_value():
-        return None
-    return str(int(x)) if x == x.to_integral_value() else format(x.normalize(), "f")
+# 日付・日数の字の読み方の正本は 芯/計算/形.py（芯/設定 の形 日付・日数 と同じ関数＝ここに写さない）
+日付にそろえる, 日数にそろえる = _芯の形.日付にそろえる, _芯の形.日数にそろえる
 
 
 def _表Aの行たち(表A) -> list[dict]:
@@ -748,7 +731,7 @@ def 有給の入力(支給月: str, 会社名: str, 解いた: dict, 表A=(), *,
     段.タブを分ける(_ほかのタブ)   # 知らない名は止める（入口の文脈 と同じ）
     仮の値, 知らせ = [], []
     _, 終わり, _, _ = 給与の期間(段.月(支給月, "中"), 会社名, 解いた, 知らせ)
-    決まり = {NO: d for (c, NO), d in 解いた.get("決まり", {}).items() if c == 会社名}
+    決まり = {NO: d for (c, NO), d in 解いた.get("決まり", {}).items() if _同社(c, 会社名)}
 
     会社の値 = {}
     for 名 in 有給の会社の値:
@@ -758,7 +741,7 @@ def 有給の入力(支給月: str, 会社名: str, 解いた: dict, 表A=(), *,
                 break
 
     社員の行 = {str(r["NO"]).strip(): r for r in 段.行たち(社員)
-             if str(r.get("会社", "")) == 会社名 and not 段.空(r.get("NO"))}
+             if _同社(r.get("会社"), 会社名) and not 段.空(r.get("NO"))}
     足りない = {str(k): list(v) for k, v in (出勤率が足りない付与日 or {}).items()}
     人たち = []
     for NO in sorted(決まり):
@@ -798,7 +781,7 @@ def 有給の入力(支給月: str, 会社名: str, 解いた: dict, 表A=(), *,
 
     勤怠, 要る = [], set()
     for a in _表Aの行たち(表A):
-        if str(a.get("会社", 会社名)) != 会社名 or a.get("休暇の種類") != "年休":
+        if not _同社(a.get("会社", 会社名), 会社名) or a.get("休暇の種類") != "年休":
             continue
         x = {k: a.get(k, "") for k in 表Aの有給の列}
         if not 段.空(x["支給月"]):
@@ -819,6 +802,11 @@ def 有給の入力(支給月: str, 会社名: str, 解いた: dict, 表A=(), *,
 有給の関所の頭 = "有給休暇管理表."  # 関所の行の 項目 の頭（芯の項目と混ざらない）
 
 
+def _仮の人の鍵(k) -> tuple[str, str]:
+    """(支給月, 会社, NO) → 仮の訳の鍵 (会社の照らし字, NO)＝字の違う同じ会社の仮の人を確定で出さない。"""
+    return (_社字(k[1]), str(k[2]))
+
+
 def _仮の値の訳(仮の値, 会社: str | None = None) -> dict[tuple[str, str], list[str]]:
     """仮の値（段の解決・入口の文脈の行）を人ごとの訳 {(会社, NO): ["項目: 拠り所"]} にする。値そのものは書かない（名と拠り所だけ）。
 
@@ -828,7 +816,7 @@ def _仮の値の訳(仮の値, 会社: str | None = None) -> dict[tuple[str, st
     for q in 仮の値 or ():
         x = f"{q.get('項目') or '?'}: {q.get('拠り所') or q.get('何が無いか') or '仮の値'}"
         社 = q["会社"] if 会社 is None else q.get("会社", 会社)
-        r = 訳.setdefault((str(社), str(q["NO"])), [])
+        r = 訳.setdefault((_社字(社), str(q["NO"])), [])  # 鍵の会社は照らし字（引く側も同じ字で引く）
         if x not in r:
             r.append(x)
     return 訳
@@ -850,11 +838,11 @@ def 有給の関所へ(有給の入力の結果: dict, 管理表の結果: dict,
     行たち, 人の状態, 人の訳 = [], {}, {}
     for a in 管理表の結果.get("行", ()):
         月, NO = 段.月(a["支給月"], "中"), str(a["NO"])
-        仮 = a.get("状態") != "確定" or (str(a["会社"]), NO) in 仮の人
+        仮 = a.get("状態") != "確定" or (_社字(a["会社"]), NO) in 仮の人
         人の状態[(月, str(a["会社"]), NO)] = "仮" if 仮 else "確認済"
         見当した = a.get("状態") != "確定"
         if 仮:
-            訳 = list(仮の訳.get((str(a["会社"]), NO), ()))
+            訳 = list(仮の訳.get((_社字(a["会社"]), NO), ()))
             if 見当した:
                 訳.append(f"有給の管理表: {a.get('見当の拠り所') or '有給/ が見当した（状態が確定でない）'}")
             人の訳[(月, str(a["会社"]), NO)] = 訳
@@ -869,7 +857,7 @@ def 有給の出す行(管理表の結果: dict, 通った) -> list[dict]:
     """関所を通った人の 有給.管理表 の行だけ（関所が外した人を除く）（2_出す物 の有給休暇管理表へ出す行）。`通った` は `出口.関所.通す` の返す物だけ受ける。"""
     from 出口 import 関所
     外した = 関所.通ったかを確かめる(通った).外した人の鍵()  # 数の値が 1 つも無い確定の人も出す（外した人だけを除く）
-    return [a for a in 管理表の結果.get("行", ()) if (段.月(a["支給月"], "中"), str(a["会社"]), str(a["NO"])) not in 外した]
+    return [a for a in 管理表の結果.get("行", ()) if (段.月(a["支給月"], "中"), _社字(a["会社"]), str(a["NO"])) not in 外した]
 
 def 給与の関所へ(計算の結果: dict, 段の仮の値=(), 文脈の仮の値=()) -> dict:
     """芯/計算 の結果を、段の解決と口の仮の人を 仮 にして、出口の関所（`出口.関所.通す(行, 人の状態)`）が読む形にする。関所の中身は今のまま。
@@ -889,12 +877,12 @@ def 給与の関所へ(計算の結果: dict, 段の仮の値=(), 文脈の仮�
     人の状態 = {}
     for k, v in (計算の結果.get("人の状態") or {}).items():
         k = tuple(str(x) for x in k)
-        人の状態[k] = "仮" if k[1:] in 仮の人 else v
+        人の状態[k] = "仮" if _仮の人の鍵(k) in 仮の人 else v
     for a in 行たち:  # 人の状態に居ない人の行も鍵を置く（行の値が空でも関所が外す）
         k = (str(a["支給月"]), str(a["会社"]), str(a["NO"]))
-        if k[1:] in 仮の人:
+        if _仮の人の鍵(k) in 仮の人:
             人の状態[k] = "仮"
-    人の訳 = {k: 仮の訳[k[1:]] for k in 人の状態 if k[1:] in 仮の人}
+    人の訳 = {k: 仮の訳[_仮の人の鍵(k)] for k in 人の状態 if _仮の人の鍵(k) in 仮の人}
     return {"行": 行たち, "人の状態": 人の状態, "人の訳": 人の訳}
 
 

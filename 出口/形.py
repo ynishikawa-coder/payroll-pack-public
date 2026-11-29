@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from .行 import 数にする
+from 芯.字 import 会社の照らし字 as _社字  # 会社の照らしの正本
 
 # 値の形（単位）。芯の値は 円＝整数・日＝数・分＝時間（勤怠の形.md §5 の単位）・回＝数。
 値の形たち = ("円", "日", "分", "回")
@@ -134,11 +135,11 @@ def 欄の対応を組む(会社: str, 道具: str | None = None, 支給控除�
     単位 = {k: v for k, v in 出す語 if v in 値の形たち}
     # 円の項目: 芯/計算 の作る項目（総支給額・時間外手当 …）とその会社の ④支給控除の項目（形は円）
     円の名 = set(芯の作る名) | {str(r.get("項目", "")).strip() for r in 支給控除の項目 or ()
-                            if str(r.get("会社", "")).strip() == str(会社)}
+                            if _社字(r.get("会社", "")) == _社字(会社)}
     月 = _比べる月(支給月, "支給月")
     新しい: dict[str, tuple[str, dict]] = {}
     for r in 支給控除の項目 or ():
-        if str(r.get("会社", "")).strip() != str(会社) or not str(r.get("給与ソフトの欄") or "").strip():
+        if _社字(r.get("会社", "")) != _社字(会社) or not str(r.get("給与ソフトの欄") or "").strip():
             continue
         始め = _比べる月(r.get("適用開始"), f"支給控除の項目 {str(r.get('項目', '')).strip()} の 適用開始")
         if 月 and 始め and 始め > 月:
@@ -152,7 +153,7 @@ def 欄の対応を組む(会社: str, 道具: str | None = None, 支給控除�
     引けない: list[str] = []
     for t in つなぎ or () if 道具 else ():
         番 = str(t.get("その道具での番号", "") or "").strip()
-        if (str(t.get("会社", "")).strip() != str(会社) or t.get("側") != "出口" or str(t.get("NO", "") or "").strip()
+        if (_社字(t.get("会社", "")) != _社字(会社) or t.get("側") != "出口" or str(t.get("NO", "") or "").strip()
                 or str(t.get("道具", "")).strip() != str(道具).strip()):
             continue
         印 = next((k for k in つなぎの印 if 番.startswith(k)), None)
@@ -195,7 +196,7 @@ def 渡さない人を組む(会社: str, 道具: str | None, つなぎ=()) -> t
     out = []
     for t in つなぎ or ():
         no = str(t.get("NO", "") or "").strip()
-        if (not no or str(t.get("会社", "")).strip() != str(会社) or t.get("側") != "出口"
+        if (not no or _社字(t.get("会社", "")) != _社字(会社) or t.get("側") != "出口"
                 or str(t.get("道具", "")).strip() != str(道具).strip()):
             continue
         番号 = str(t.get("その道具での番号", "") or "").strip()

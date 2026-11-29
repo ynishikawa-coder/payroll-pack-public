@@ -106,3 +106,23 @@ def 引く(名: str, 日: str | date | dict, *, 置き場=None, **鍵) -> 引い
             r = max(前, key=lambda r: r["効く終わり"])
             return 引いた(r["値"], f"仮: {_出典の字(名, r)} の値（{基準の日} は{訳}）", 仮=True)
     raise 欠け(名, 基準の日, 鍵, 訳)
+
+
+def _鍵に在る(名: str, 鍵の名: str, v) -> str | None:
+    """法の表「名」の行の鍵「鍵の名」に v（前後の空白を除く）があれば v・無ければ None（表が無い時も None）。
+    引く と同じ鍵の一致で照らす＝書き戻しが、計算が引ける値かを同じ表で確かめる。"""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    t = 表(名)
+    s = v.strip()
+    return s if t and any((r.get("鍵") or {}).get(鍵の名) == s for r in t["行"]) else None
+
+
+def 事業場の都道府県を読む(v) -> str | None:
+    """会社.事業場の都道府県 → 最低賃金の表の 都道府県 にある名か None（検査が最低賃金を引く鍵と同じ）。"""
+    return _鍵に在る("最低賃金", "都道府県", v)
+
+
+def 健保の支部を読む(v) -> str | None:
+    """社保.健保の支部 → 健保_協会けんぽ の表の 都道府県 にある名か None（支給控除が健康保険の率を引く鍵と同じ）。"""
+    return _鍵に在る("健保_協会けんぽ", "都道府県", v)

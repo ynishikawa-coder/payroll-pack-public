@@ -9,16 +9,35 @@ CHANGELOG.d/<YYYYMMDD>-<話題>.txt を 1 つ足し（枝の名と同じ＝2 本
 
   python3 scripts/changelog.py check                     # 形を照らす（赤なら 1）
   python3 scripts/changelog.py                           # 未リリースの断片を、main に入った順（新しい物が上）で見せる
-  python3 scripts/changelog.py 版 vX.Y.Z YYYY-MM-DD      # 断片を束ねて版の節を CHANGELOG.md に作り、断片を消す（版を出す PR）
+  python3 scripts/changelog.py 版 vX.Y.Z YYYY-MM-DD <合図の URL>
+                                                         # 断片を束ねて版の節を CHANGELOG.md に作り、断片を消す（版を出す PR）
+                                                         # 合図の URL＝出してよいと決めた決定DB の行（下の「出す合図」）。無ければ止める
+                                                         # 型の版の番号もここで付ける（下の「型の版の番号」）
   python3 scripts/changelog.py adopt <古い形の CHANGELOG.md|-> <断片の file> [<取り込む先・既定 origin/main>]
       # 古い形で「未リリース」に足した自分の行を断片へ移す（この形の前に枝を切った PR が main を取り込む時）。
       # すでに在る行は取り込む先の版から読む（作業中のぶつかった CHANGELOG.md からは読まない）
+
+型の版の番号（型.json の `版`＝初期設定/型.json・管理表/型.json・有給/型.json、と 道具/寄せ/直し/直し_NNNN.json の番号）: PR では
+付けない。型を変える PR は断片の行に、どの型かを名指しして `<型の名>の型の版 次`（例 `初期設定の型の版 次`・`管理表の型の版 次`）と書き
+（行の頭は `- 互換が切れる: `）、初期設定の型の直しの記録を置くなら 道具/寄せ/直し/未採番/<断片と同じ名>.json（`版`・`前の版` の鍵を
+持たない）に置く。版を出す PR の `版` の口が、型ごとに、その型の `次` を持つ断片を main に入った順（古い物から）に 1 つずつ数えて番号を
+付け、その型.json の `版` を上げ、未採番の記録を 直し_NNNN.json（`版`・`前の版` を書き込む）へ移し、節の `次` を番号に替える。
+PR ごとに番号を先に取ると、並んだ PR が同じ番号を取り、入った順で付け直しが要った（2 度、2 本の PR が同じ番号でぶつかった・
+原因の台帳）。番号は版を出す PR の 1 か所で、合流の順から決める。
+
+出す合図: 版は、出してよいと決めた記録（決定DB の行・「誰が出すか」の列に出す人 1 人）が在る時だけ出す。合図を
+持たずに版を出すと、止めた版が出て取り消せない（v0.58.0 は止める知らせの前に出た・原因の台帳）。`版` の口は合図の行の URL を
+要る引数に持ち、無い・形が違えば節を書かずに止め、誰に何を聞くかを言う。渡された URL の行の id（32 桁）を版の節の
+見出しの次の行に `出す合図: 決定DB の行 <id>` と書く（見出しの形は変えない＝印を打つ道具が今のまま読む）。URL そのものは
+書かない＝CHANGELOG は公開の写しへ出て、公開の検査は Notion の文書の URL を置かせない。v0.58.1 から後の節にこの行が
+無ければ骨の自己検査が赤（`合図の無い版の節`。v0.58.0 までの節は合図の決まりの前に出たので見ない）。
 
 終わりの値: 0 緑・済んだ／1 赤・止めた（形が赤・出す物が無い・節が既に在る・ぶつかった印が残る）／
 2 道具が働けない（使い方の誤り・取り込む先が読めない・道具そのものが壊れた）。2 は結果ではない（1 と混ぜない）。
 """
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -32,6 +51,22 @@ NAME_RE = re.compile(r"^\d{8}-[^\s/\\]+\.txt$")
 UNRELEASED_HEAD = "## 未リリース"
 UNRELEASED_TEXT = "記録は 1 PR に 1 つの file で `CHANGELOG.d/` に置く（書き方は `CHANGELOG.d/README.md`。ここには行を足さない）。版を出す時に `python3 scripts/changelog.py 版` が節にする。"
 VERSION_HEAD_RE = re.compile(r"^## \[(v\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$")
+# 型の版の番号（版を出す PR だけが付ける・上の「型の版の番号」）。
+# 型の名 → 型の正本。断片は `<型の名>の型の版 次` と名指しする（名の無い `型の版 次` は赤）。直し_NNNN を持つのは初期設定の型だけ。
+型たち = {"初期設定": "初期設定/型.json", "管理表": "管理表/型.json", "有給": "有給/型.json"}
+直しの型 = "初期設定"
+型の正本 = 型たち[直しの型]
+直しの置き場 = "道具/寄せ/直し"
+未採番の置き場 = f"{直しの置き場}/未採番"
+次の字 = "型の版 次"   # 見つける字（書く形は 次の形 の名指し）
+次の名_RE = re.compile("(" + "|".join(型たち) + r")の型の版 次")
+
+
+def 次の形(名: str = 直しの型) -> str:
+    return f"{名}の{次の字}"
+互換の印 = "- 互換が切れる: "
+直しの鍵 = ("部品", "当たる", "なぜ", "操作")   # 未採番の記録の鍵（`版`・`前の版` は版を出す時に頭へ書く）
+直しの名_RE = re.compile(r"^直し_(\d{4})\.json$")
 
 
 def fragments(root: Path = ROOT) -> list[Path]:
@@ -70,8 +105,102 @@ def check(root: Path = ROOT) -> list[str]:
         for n, line in enumerate(lines, 1):
             if not re.match(r"^- \S", line):
                 errs.append(f"{DIR_NAME}/{p.name}:{n}: 1 項を 1 行で `- ` から書く（続きの行・見出し・空白で始まる行は書かない）")
+    errs += 型の版の誤り(root)
     errs += 取り残し(root) or []
     return errs
+
+
+def 未採番の記録(root: Path = ROOT) -> list[Path]:
+    d = root / 未採番の置き場
+    return sorted(d.iterdir()) if d.is_dir() else []
+
+
+def 次を持つ行(p: Path) -> list[str]:
+    return [l for l in p.read_text(encoding="utf-8").splitlines() if 次の字 in l]
+
+
+def 次の型(p: Path) -> list[str]:
+    """断片が `次` を名指しした型の名（型たち の並び・1 つの断片で同じ型は 1 つ）。"""
+    名たち = {m for l in 次を持つ行(p) for m in 次の名_RE.findall(l)}
+    return [名 for 名 in 型たち if 名 in 名たち]
+
+
+def 型の版の誤り(root: Path = ROOT) -> list[str]:
+    """型の版の番号を PR で付けない形の誤り（空なら緑）。`型の版 次` の行は頭に印・どの型か名指し・未採番の記録は同じ名の断片に
+    `初期設定の型の版 次` が在る。"""
+    errs: list[str] = []
+    断片の名 = {p.stem for p in fragments(root) if NAME_RE.match(p.name)}
+    for p in fragments(root):
+        if not NAME_RE.match(p.name):
+            continue
+        for line in 次を持つ行(p):
+            if not line.startswith(互換の印):
+                errs.append(f"{DIR_NAME}/{p.name}: `{次の字}` の行の頭は `{互換の印.strip()}`（型の版の上げは殻の渡す形が変わる）: {line[:40]}")
+            if line.count(次の字) != len(次の名_RE.findall(line)):
+                errs.append(f"{DIR_NAME}/{p.name}: `{次の字}` はどの型かを名指しする（{'・'.join(f'`{次の形(名)}`' for 名 in 型たち)}）: {line[:40]}")
+    for p in 未採番の記録(root):
+        rel = f"{未採番の置き場}/{p.name}"
+        if p.suffix != ".json" or not NAME_RE.match(p.stem + ".txt"):
+            errs.append(f"{rel}: 名は自分の断片と同じ <YYYYMMDD>-<話題>.json")
+            continue
+        try:
+            obj = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError as e:
+            errs.append(f"{rel}: JSON として読めない: {e}")
+            continue
+        if not isinstance(obj, dict) or list(obj) != list(直しの鍵):
+            errs.append(f"{rel}: 鍵は {'・'.join(直しの鍵)} をこの順で（`版`・`前の版` は書かない＝版を出す PR が番号を付ける）")
+        if p.stem not in 断片の名 or 直しの型 not in 次の型(root / DIR_NAME / f"{p.stem}.txt"):
+            errs.append(f"{rel}: 同じ名の断片 {DIR_NAME}/{p.stem}.txt に `{次の形()}` の行が無い（初期設定の型の版を上げない直しは記録を置かない）")
+    return errs
+
+
+def 型の版(root: Path = ROOT, 名: str = 直しの型) -> int:
+    return json.loads((root / 型たち[名]).read_text(encoding="utf-8"))["版"]
+
+
+_型の版の行_RE = re.compile(r'^( "版": )(\d+)(,?)$', re.M)
+
+
+def 型の版を付ける(root: Path, 断片たち: list[Path]) -> dict[str, dict[str, int]]:
+    """型ごとに、その型の `次` を持つ断片を古い物から数え、断片の名 → {型の名: 付けた型の版}。その型.json の `版` を上げ、
+    初期設定の型は未採番の記録を直し_NNNN.json へ移す。付ける物が無ければ何も書かない（空の dict）。
+    書く前に全部の型を照らす（1 つの型が壊れていれば、どの型.json も書かない）。"""
+    古い順 = list(reversed(断片たち))   # 断片たち は新しい物が上＝古い物から数える
+    付く = {名: [p for p in 古い順 if 名 in 次の型(p)] for 名 in 型たち}
+    付く = {名: ps for 名, ps in 付く.items() if ps}
+    if not 付く:
+        return {}
+    前: dict[str, int] = {}
+    for 名 in 付く:
+        if not (root / 型たち[名]).is_file():
+            raise SystemExit(f"断片が `{次の形(名)}` と書いたが {型たち[名]} が無い")
+        前[名] = 型の版(root, 名)
+        文 = (root / 型たち[名]).read_text(encoding="utf-8")
+        if [int(m.group(2)) for m in _型の版の行_RE.finditer(文)] != [前[名]]:
+            raise SystemExit(f"{型たち[名]} の頭の `\"版\": {前[名]},` の行が 1 つに読めない（形を直してから版を出す）")
+    番号: dict[str, dict[str, int]] = {}
+    for 名, ps in 付く.items():
+        for i, p in enumerate(ps, 1):
+            番号.setdefault(p.stem, {})[名] = 前[名] + i
+    直し = root / 直しの置き場
+    直しの番号 = {stem: d[直しの型] for stem, d in 番号.items() if 直しの型 in d}
+    for n in 直しの番号.values():
+        if (直し / f"直し_{n:04d}.json").exists():
+            raise SystemExit(f"{直しの置き場}/直し_{n:04d}.json が既に在る（{型の正本} の `版` {前[直しの型]} と直しの番号が食い違う）")
+    for 名, n in 直しの番号.items():
+        rec = root / 未採番の置き場 / f"{名}.json"
+        if rec.is_file():
+            obj = {"版": n, "前の版": n - 1, **json.loads(rec.read_text(encoding="utf-8"))}
+            (直し / f"直し_{n:04d}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            rec.unlink()
+    d = root / 未採番の置き場
+    if d.is_dir() and not any(d.iterdir()):
+        d.rmdir()
+    for 名, ps in 付く.items():
+        文 = (root / 型たち[名]).read_text(encoding="utf-8")
+        (root / 型たち[名]).write_text(_型の版の行_RE.sub(lambda m: f"{m.group(1)}{前[名] + len(ps)}{m.group(3)}", 文, 1), encoding="utf-8")
+    return 番号
 
 
 def 取り残し(root: Path = ROOT, base: str = "origin/main") -> list[str] | None:
@@ -152,10 +281,38 @@ def with_unreleased(text: str, lines: list[str]) -> str:
     return text.replace(f"{UNRELEASED_HEAD}\n{UNRELEASED_TEXT}\n", f"{UNRELEASED_HEAD}\n" + "".join(l + "\n" for l in lines), 1)
 
 
-def release(version: str, date: str, root: Path = ROOT) -> str:
-    """断片を束ねて版の節を「未リリース」の下に作り、断片を消す。作った節の見出しを返す。"""
+合図の頭 = "出す合図: 決定DB の行 "
+合図のURLの形 = re.compile(r"https://(www\.|app\.)?notion\.(so|com)/[^\s]*?([0-9a-f]{32})(\?[^\s]*)?")
+合図のidの形 = re.compile(r"[0-9a-f]{32}")   # 節に書くのは行の id だけ（URL は公開の写しに置かない）
+合図の要る初めの版 = (0, 58, 1)   # これより前の節は合図の決まりの前に出た（書き足さない＝出した版の節は書き替えない）
+合図が無い時の訳 = ("版を出す合図の記録が無い（または URL の形でない）ので版の節を書かずに止めた。"
+              "版を出す持ち主（親の窓・オーナー）に「この版を出してよい」と決めた決定DB の行の URL"
+              "（「誰が出すか」の列に出す人が 1 人書いてある行）を聞き、"
+              "`python3 scripts/changelog.py 版 vX.Y.Z YYYY-MM-DD <その URL>` で回し直す")
+
+
+def 合図の無い版の節(text: str) -> list[str]:
+    """CHANGELOG の文 → 合図の要る版（v0.58.1 から）の節で、見出しの次の行が `出す合図: 決定DB の行 <32 桁の id>` でない物の赤。"""
+    赤, 行たち = [], text.splitlines()
+    for i, 行 in enumerate(行たち):
+        m = re.match(r"## \[v(\d+)\.(\d+)\.(\d+)\]", 行)
+        if not m or tuple(int(x) for x in m.groups()) < 合図の要る初めの版:
+            continue
+        次 = 行たち[i + 1].rstrip() if i + 1 < len(行たち) else ""
+        if not (次.startswith(合図の頭) and 合図のidの形.fullmatch(次[len(合図の頭):])):
+            赤.append(f"{行.strip()[3:]}: 見出しの次の行に `{合図の頭}<32 桁の id>` が無い（合図の無い版）")
+    return 赤
+
+
+def release(version: str, date: str, 合図: str | None, root: Path = ROOT) -> str:
+    """断片を束ねて版の節を「未リリース」の下に作り、断片を消す。作った節の見出しを返す。
+
+    合図＝出してよいと決めた決定DB の行の URL。無い・形が違えば何も書かずに止める（終わりの値 1）。"""
     if not re.fullmatch(r"v\d+\.\d+\.\d+", version) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
         _働けない("版は vX.Y.Z・日は YYYY-MM-DD")
+    合図の印 = 合図のURLの形.fullmatch(合図.strip()) if 合図 else None
+    if not 合図の印:
+        raise SystemExit(合図が無い時の訳)
     errs = check(root)
     if errs:
         raise SystemExit("形が赤のまま版を作らない:\n" + "\n".join(errs))
@@ -167,8 +324,17 @@ def release(version: str, date: str, root: Path = ROOT) -> str:
     head = f"## [{version}] - {date}"
     if head in text or f"## [{version}]" in text:
         raise SystemExit(f"{version} の節は既に在る")
+    断片たち = ordered(root)
+    番号 = 型の版を付ける(root, 断片たち)
+    lines = []
+    for p in 断片たち:
+        for l in p.read_text(encoding="utf-8").splitlines():
+            if l.strip():
+                for 名, n in 番号.get(p.stem, {}).items():
+                    l = l.replace(次の形(名), f"{名}の型の版 {n}")
+                lines.append(l.rstrip())
     old = f"{UNRELEASED_HEAD}\n{UNRELEASED_TEXT}\n"
-    new = f"{old}\n{head}\n" + "".join(l + "\n" for l in lines)
+    new = f"{old}\n{head}\n{合図の頭}{合図の印.group(3)}\n" + "".join(l + "\n" for l in lines)
     main.write_text(text.replace(old, new, 1), encoding="utf-8")
     for p in fragments(root):
         p.unlink()
@@ -204,7 +370,7 @@ def adopt(source_text: str, target: Path, root: Path = ROOT, base: str = "origin
     return new
 
 
-USAGE = "使い方: changelog.py ／ changelog.py check ／ changelog.py 版 vX.Y.Z YYYY-MM-DD ／ changelog.py adopt <古い形の CHANGELOG.md|-> <断片の file> [<取り込む先・既定 origin/main>]"
+USAGE = "使い方: changelog.py ／ changelog.py check ／ changelog.py 版 vX.Y.Z YYYY-MM-DD <合図の URL> ／ changelog.py adopt <古い形の CHANGELOG.md|-> <断片の file> [<取り込む先・既定 origin/main>]"
 
 
 def main(argv: list[str]) -> int:
@@ -219,8 +385,8 @@ def main(argv: list[str]) -> int:
             print(e)
         print("changelog: 赤" if errs else "changelog: 緑")
         return 1 if errs else 0
-    if len(a) == 3 and a[0] == "版":
-        print(f"changelog: {release(a[1], a[2])} を作り、断片を消した")
+    if len(a) in (3, 4) and a[0] == "版":   # 合図の URL が無い 3 つの形も受けて、誰に何を聞くかを言って止める
+        print(f"changelog: {release(a[1], a[2], a[3] if len(a) == 4 else None)} を作り、断片を消した")
         return 0
     if len(a) in (3, 4) and a[0] == "adopt":
         src = sys.stdin.read() if a[1] == "-" else Path(a[1]).read_text(encoding="utf-8")
