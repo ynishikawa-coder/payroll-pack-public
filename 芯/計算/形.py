@@ -23,19 +23,20 @@ class 形の誤り(ValueError):
 
 
 def 数(v, 名: str = "値") -> Decimal | None:
-    """Decimal・int・数の字を Decimal に。空は None。float は受けない。"""
+    """Decimal・int・数の字を Decimal に。空は None。float と有限でない数（Infinity・NaN）は受けない。"""
     if v is None or (isinstance(v, str) and not v.strip()):
         return None
     if isinstance(v, bool) or isinstance(v, float):
         raise 形の誤り(f"{名} は Decimal・int・字で渡す（{type(v).__name__} は受けない）: {v!r}")
-    if isinstance(v, Decimal):
-        return v
     if isinstance(v, int):
         return Decimal(v)
     try:
-        return Decimal(str(v).strip().replace(",", ""))
+        d = v if isinstance(v, Decimal) else Decimal(str(v).strip().replace(",", ""))
     except InvalidOperation:
         raise 形の誤り(f"{名} が数でない: {v!r}") from None
+    if not d.is_finite():   # Infinity・NaN は Decimal で読めるが金額・日数でない（割り算や比べで落ちる・黙って通さない）
+        raise 形の誤り(f"{名} が有限の数でない: {v!r}")
+    return d
 
 
 def 名の数(d, 名: str) -> tuple[Decimal | None, str]:
@@ -274,6 +275,9 @@ def 役員の扱いか(v) -> bool:
     """雇用の部品が無く役員報酬がある人（役員だけ・役員＋委託の併用）。兼務役員は使用人分が雇用＝偽。読めない区分は偽。"""
     品 = 給与の部品(v)
     return bool(品) and "役員報酬" in 品 and "雇用" not in 品
+
+
+丸めの語の並び = (*_丸めの語, "しない")   # 端数の語として読める語（人に書き方を言う時もこの並び＝写さない）
 
 
 def 丸めの語か(語) -> bool:

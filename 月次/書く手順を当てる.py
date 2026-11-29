@@ -176,24 +176,30 @@ class _引く:
             return self.置き場[名]
         raise _止める(f"置き場: 書く先「{名}」が会社の置き場に無い")
 
-    def ファイル(self, x: dict) -> str | None:
-        """手順の file の id（同じ命令で作る file は None＝② で作った id を使う）。"""
+    def 本の名(self, x: dict) -> str:
+        """手順の file を引く名（会社の置き場・作る・作ったの名）。型の中の名（例 2_マスタ＋役のタブ 会社）は
+        `型の口.タブの本` で Drive の本の名へ直す＝名の層を直すのはここ 1 か所（_タブへ結ぶ がこの名で手順を書き直す）。"""
         名 = x.get("ファイル")
         if not 名:
             名 = 型の口.Driveの名("管理表")
-        if 名 in self.作る名:
-            return None
-        if 名 in self.引いた:
-            return self.引いた[名]
-        if self.置き場.get(名):
-            return self.置き場[名]
+        if 名 in self.作る名 or 名 in self.引いた or self.置き場.get(名):
+            return 名
         try:
             本 = 型の口.タブの本(名, x.get("タブ"))
         except (KeyError, StopIteration, TypeError):
             本 = None
         if 本 and self.置き場.get(本):
-            return self.置き場[本]
+            return 本
         raise _止める(f"置き場: file「{名}」が会社の置き場に無い（型の本の名でも引けない）")
+
+    def ファイル(self, x: dict) -> str | None:
+        """手順の file の id（同じ命令で作る file は None＝② で作った id を使う）。"""
+        名 = self.本の名(x)
+        if 名 in self.作る名:
+            return None
+        if 名 in self.引いた:
+            return self.引いた[名]
+        return self.置き場[名]
 
 
 def _人が消す(口, 引く: "_引く", 手順: list) -> list[dict]:
@@ -280,15 +286,20 @@ def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = 
 
 def _タブへ結ぶ(口, 引く: "_引く", 手順: list) -> list:
     """手順の `タブ`（役の名で組んでよい・例 読んだままの勤怠）→ その file に今在るタブの名（型の「名」・例 1_読んだままの勤怠）。
+    `ファイル` も同じ所で引いた本の名（型の中の名 2_マスタ → Drive の本 マスタ）へ書き直す。
     結ぶのはここ 1 か所（どの命令の手順もここを通る＝1 回目・2 回目で名が割れない）。作る file・引けない file・結べないタブは
-    そのまま（後の照らしが「タブが無い」で止める）。"""
+    そのまま（後の照らしが「タブが無い」で止める）。同じ命令で作る file の手順は結ばない（作るのはその名のまま）。"""
     在る: dict[str, list] = {}
     出す = []
+    # 同じ命令で作る・作ったシートを引く file の名は、結ぶ前に手順から決める（① の後で埋まる 引く.作る名・引いた を待つと、
+    # 型の中の名のままの名〔例 2_マスタ〕で作るシートへの手順が、置き場に在る本〔マスタ〕へ書き直されて在る方へ向く）
+    作る = {y.get("名") for y in 手順 if isinstance(y, dict) and y.get("する") in ("スプレッドシートを作る", "作ったシートを引く")}
     for x in 手順:
-        if not (isinstance(x, dict) and isinstance(x.get("タブ"), str) and x["タブ"].strip()):
+        if not (isinstance(x, dict) and isinstance(x.get("タブ"), str) and x["タブ"].strip()) or x.get("ファイル") in 作る:
             出す.append(x)
             continue
         try:
+            本 = 引く.本の名(x)
             fid = 引く.ファイル(x)
         except _止める:
             fid = None
@@ -297,7 +308,9 @@ def _タブへ結ぶ(口, 引く: "_引く", 手順: list) -> list:
             continue
         if fid not in 在る:
             在る[fid] = list(口.タブを並べる(fid))
-        出す.append({**x, "タブ": 台帳の名口.タブの名("", x["タブ"], 在る[fid])})
+        # file とタブを一緒に Drive の名へ直す（タブだけ直すと 型の中の file の名＋Drive のタブの名 が割れて引けない）
+        出す.append({**x, **({"ファイル": 本} if x.get("ファイル") else {}),
+                     "タブ": 台帳の名口.タブの名("", x["タブ"], 在る[fid])})
     return 出す
 
 

@@ -4,6 +4,8 @@
 - `照らす(値たち, 読む所)`: 計算の最初に、表の形が 選ぶ・端数の語・区分・組・休憩の表 の項目を全部照らす。
   字の揺れ（空白・全角半角の ＋ ：）は吸って表の字にそろえ、選べる値の外の字は見当に替えて「外れ」を返す
   （呼ぶ側が仮＋問いにする＝既存の仮の線で出口の手前の関所が止める）。黙って違う形で計算する道を作らない。
+  形が 額・数・率・時間・日数 の項目は、値（年度つき・組の dict の中も）に有限でない数（NaN・Infinity）があれば同じく外れにする
+  （芯に有限でない数が入る道を入口の 1 か所で断つ。読む所ごとに確かめを足さない）。
 - `空を見当で埋める(値たち, 読む所)`: 空の決まりを表の見当で数え、埋めた名を返す（呼ぶ側が仮＋問いにする）。パックは既定を持たない
   ＝答えの無い値を黙って埋めて確定の額にしない（⟦鍵:給与計算/足りない時は仮で計算し出さない⟧）。答えは事務所の設定「既定」か会社のマスタに書く。
 - `選べる値の一覧()`: 殻がシートの欄をプルダウンにする材料（形が 選ぶ・区分・組 の項目の名・選べる値・見当）。
@@ -17,11 +19,16 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
 表の置き場 = Path(__file__).resolve().parent / "設定の表.json"
 照らす形 = ("選ぶ", "端数の語", "区分", "組", "休憩の表")
+# 数の形: 照らす が有限の数かだけを照らす（NaN・Infinity は Decimal の字として読めてしまい、比べると落ち・掛けると無限の額になる）。
+# 数として読めない字（末・無し など項目ごとの語）は読む所が 形の誤り→仮 にする＝ここでは照らさない
+数の形 = ("額", "数", "率", "時間", "日数")
+有限でない訳 = "有限の数でない（NaN・Infinity は数として扱わない）"   # 数の形の外れの訳（芯/計算の入力の数も同じ字で問う）
 # 段の解決.解く が 決まり・人 に作る内の鍵（芯/設定の表.json の名でない）。名の正本はここ 1 か所（段の解決・試験はここから引く）
 内の鍵 = ("勤務の型", "項目.人の額", "項目.行", "見当の値")
 # 芯が 決まり の `見当の値` から読む名（芯/集計/日.py＝定時扱いの日を仮にする）。段の解決.解く はこの名だけを 見当の値 に出し、
@@ -67,6 +74,7 @@ class 外れ:
     置いた: object      # 替えた値（既定か見当）。None なら値を外した（空として数える）
     型: str | None = None
     訳: str = "選べる値の外"
+    書き方: str = ""    # 人が書き直す時の言葉（空なら答え方は選べる値か形から作る）
 
     def 文(self) -> str:
         所 = f"勤務の型「{self.型}」の " if self.型 else ""
@@ -135,10 +143,105 @@ def _休憩の表(e: dict, v):
 _照らし = {"選ぶ": _選ぶ, "端数の語": _端数の語, "区分": _区分, "組": _組, "休憩の表": _休憩の表}
 
 
+def 有限でない数がある(x) -> bool:
+    """x（字・数・dict・list）の中に有限でない数（NaN・sNaN・Infinity の字か Decimal・float）が 1 つでもあるか。"""
+    if isinstance(x, dict):
+        return any(有限でない数がある(v) for v in x.values())
+    if isinstance(x, (list, tuple)):
+        return any(有限でない数がある(v) for v in x)
+    if isinstance(x, bool):
+        return False
+    if isinstance(x, float):
+        return x != x or x in (float("inf"), float("-inf"))
+    if isinstance(x, Decimal):
+        return not x.is_finite()
+    if isinstance(x, str):
+        try:
+            return not Decimal(x.strip().replace(",", "")).is_finite()
+        except InvalidOperation:
+            return False
+    return False
+
+
+_線の比べ = {"より大きい": (lambda x, b: x > b, "より大きく"), "以上": (lambda x, b: x >= b, "以上で"),
+          "以下": (lambda x, b: x <= b, "以下"), "未満": (lambda x, b: x < b, "未満")}
+
+
+def _範囲の訳(e: dict) -> str:
+    r = e["範囲"]
+    線 = " ".join(f"{r[k]} {_線の比べ[k][1]}" for k in _線の比べ if k in r).rstrip("で")
+    return f"範囲の外（{線}。{r['書き方']}）" if r.get("書き方") else f"範囲の外（{線}）"
+
+
+def 範囲の外(e: dict, x) -> str:
+    """表の行 e の `範囲`（芯/設定の表.json の 1 か所）の外の数が x（字・数・dict・list）の中に 1 つでもあれば外れの訳、無ければ ""。
+    数として読めない字は照らさない（読む所が 形の誤り→仮）。有限でない数は 照らす が先に 有限でない訳 で外す。"""
+    r = e.get("範囲")
+    if not r:
+        return ""
+    if isinstance(x, dict):
+        xs = list(x.values())
+    elif isinstance(x, (list, tuple)):
+        xs = list(x)
+    else:
+        xs = [x]
+    for v in xs:
+        if isinstance(v, (dict, list, tuple)):
+            if 範囲の外(e, v):
+                return _範囲の訳(e)
+            continue
+        if isinstance(v, bool):
+            continue
+        try:
+            n = Decimal(str(v).strip().replace(",", ""))
+        except InvalidOperation:
+            continue
+        if not n.is_finite():
+            continue
+        if not all(_線の比べ[k][0](n, Decimal(r[k])) for k in _線の比べ if k in r):
+            return _範囲の訳(e)
+    return ""
+
+
+_休憩の表の書き方 = ("休憩を 1 つずつ「、」で区切って、時間帯（例 12:00〜13:00）・働いた長さで決まる休憩（例 6:00超45分＝6 時間を超えたら 45 分）・"
+                  "退勤の時刻で決まる休憩（例 退勤18:00超30分）のどれかで書く（長さの書き方と、時間帯・退勤の書き方は混ぜない。"
+                  "曜日ごとに変えるなら 月〜日 を鍵にした {\"月\": \"12:00〜13:00\"} の形）")
+
+
+def 照らしの外れの言葉(e: dict, v) -> tuple[str, str]:
+    """照らす形の値 v が読めない時の (訳, 書き方)。選べる値の在る形は「選べる値の外」と選べる値を言い、
+    選べる値の無い形（端数の語・休憩の表・組）は形ごとに、事務所の人が初めて読んで分かる言葉で言う（「選べる値の外」と言わない）。"""
+    形 = e["形"]
+    if 形 == "組":
+        欄たち = e["欄"]
+        並び = "／".join(f"{k}: {'・'.join(c)} のどれか" for k, c in 欄たち.items())
+        if not isinstance(v, dict):
+            return "欄ごとの値として読めない", f"欄ごとに {{\"欄\": \"値\"}} の形で書く（{並び}）"
+        訳, 書き = [], []
+        for k, x in v.items():
+            if k not in 欄たち:
+                訳.append(f"欄「{k}」は無い欄")
+                書き.append(f"欄は {'・'.join(欄たち)} だけ（{並び}）")
+            elif _選ぶ({"選べる値": 欄たち[k]}, x) is None:
+                訳.append(f"{k} の「{x}」はその欄で選べない")
+                書き.append(f"{k} を {'・'.join(欄たち[k])} のどれかで書く")
+        return "・".join(訳), "・".join(書き)
+    if e.get("選べる値"):
+        return "選べる値の外", f"選べる値（{'・'.join(e['選べる値'])}）の 1 つで書く"
+    if 形 == "端数の語":
+        from 芯.計算.形 import 丸めの語の並び
+        return "端数の丸め方として読めない", f"端数の丸め方を {'・'.join(丸めの語の並び)} のどれかで書く"
+    if 形 == "休憩の表":
+        return "休憩の時間の書き方として読めない", _休憩の表の書き方
+    return "選べる値の外", ""
+
+
 def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
     """値たち（`分野.名` → 値・`勤務の型` → {型: {…}}）の、読む所（`集計`／`計算`）が読む項目を全部照らす。
 
     返す物: (直した値たち, 外れの並び)。選べる値に当たる字は表の字にそろえ、外の字は見当（無ければ値を外す）に替える。
+    数の形（額・数・率・時間・日数）の値は、中に有限でない数（NaN・Infinity）か表の `範囲` の外の数があれば同じく見当に替えるか外す
+    （黙って丸めない・読み替えない＝125 を 1.25 と読まない）。
     外れは呼ぶ側がその人の全部の値に効く仮にする（効く項目を絞らない＝絞った項目が行に無い時に仮が落ちて確認済に見える道を作らない）。"""
     out = dict(値たち or {})
     外 = []
@@ -146,9 +249,28 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
     def 照らす一つ(d: dict, 型):
         for 名, x in list(d.items()):
             e = 表().get(名)
-            if e is None or e["形"] not in 照らす形 or 読む所 not in e["読む所"] or _空(x):
+            if e is None or 読む所 not in e["読む所"] or _空(x):
                 continue
-            y = _照らし[e["形"]](e, x)
+            訳 = None
+            if e["形"] in 数の形:
+                訳 = 有限でない訳 if 有限でない数がある(x) else 範囲の外(e, x) or None
+                y = None if 訳 else x
+                if 訳 and 訳 != 有限でない訳 and isinstance(x, dict):
+                    # 組の率（dict）は外の鍵だけ外す（外れた鍵は 要る値 が「名」の鍵として問う・内の鍵はそのまま数える）
+                    悪い = [k for k, v in x.items() if 範囲の外(e, v)]
+                    残り = {k: v for k, v in x.items() if k not in 悪い}
+                    if 残り:
+                        d[名] = 残り
+                    else:
+                        d.pop(名)
+                    字 = json.dumps(x, ensure_ascii=False, default=str)
+                    外.append(外れ(名, 字, None, 型, f"{'・'.join(悪い)} が{訳}"))
+                    continue
+            elif e["形"] in 照らす形:
+                y = _照らし[e["形"]](e, x)
+                訳, 書き方 = 照らしの外れの言葉(e, x) if y is None else (None, "")
+            else:
+                continue
             if y is not None:
                 d[名] = y
                 continue
@@ -157,7 +279,8 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
                 d.pop(名)
             else:
                 d[名] = 置く
-            外.append(外れ(名, x if isinstance(x, str) else json.dumps(x, ensure_ascii=False), 置く, 型))
+            字 = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, default=str)
+            外.append(外れ(名, 字, 置く, 型, *((訳,) if 訳 else ()), **({"書き方": 書き方} if e["形"] in 照らす形 else {})))
 
     照らす一つ(out, None)
     if isinstance(out.get("勤務の型"), dict):
@@ -366,7 +489,10 @@ def 形で読めない訳(名: str, v) -> str:
         return "値が空"
     形 = e["形"]
     if 形 in 照らす形:
-        return "" if _照らし[形](e, v) is not None else f"選べる値（{e.get('選べる値', '')}）の外"
+        if _照らし[形](e, v) is not None:
+            return ""
+        訳, 書き方 = 照らしの外れの言葉(e, v)
+        return f"{訳}（{書き方}）" if 書き方 else 訳
     if e.get("読み手"):   # 計算が読むのと同じ関数で照らす（JSON の字は先に読む・形 字 でも読み手があれば読める）
         try:
             ok = 読み手(e)(_JSONの字を読む(v)) is not None
@@ -385,7 +511,7 @@ def 形で読めない訳(名: str, v) -> str:
         from 芯.計算 import 形 as 計の形
         return "" if 計の形.日数にそろえる(v, bool(e.get("整数"))) is not None else (
             f"日数の形（{'0 以上の整数' if e.get('整数') else '0 以上の数'}・`日` は付けてよい）で読めない")
-    return 形の値で読めない訳(形, v, 名)
+    return 形の値で読めない訳(形, v, 名) or 範囲の外(e, _JSONの字を読む(v))
 
 
 # ---- マスタの鍵・メタの列の形（顧客ID・社員ID・氏名・適用開始・効く月）----
