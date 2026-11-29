@@ -22,7 +22,7 @@ _spec = importlib.util.spec_from_file_location("初期設定_段の解決_委託
 _spec.loader.exec_module(段)
 
 C = "C1"
-所定の仮 = "時間.日の所定 が無い"
+所定の仮 = "「時間.日の所定」が無い"
 
 
 def _会社(**項目):

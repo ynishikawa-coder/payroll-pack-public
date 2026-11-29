@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import itertools
 
-from drive口 import 同じ行, 字にする, 新しいタブの格子, 版が違う
+from drive口 import 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -30,7 +30,7 @@ class 作り物のDrive:
 
     def _作る(self, 親id: str, 名: str, mime: str, **他) -> str:
         if 親id not in self.物:
-            raise KeyError(f"親が無い: {親id}")
+            raise 見つからない("親が無い")
         i = self._新しいid()
         self.物[i] = {"id": i, "name": 名, "mimeType": mime, "親": 親id, "版": 1, **他}
         return i
@@ -49,7 +49,7 @@ class 作り物のDrive:
     def _シート(self, シートid: str) -> dict[str, list[list[str]]]:
         x = self.物.get(シートid)
         if x is None or x["mimeType"] != シートのmime:
-            raise KeyError(f"シートが無い: {シートid}")
+            raise 見つからない("シートが無い")
         return x["タブ"]
 
     @staticmethod
@@ -83,18 +83,22 @@ class 作り物のDrive:
         タブ, 行, 列 = self._範囲を割る(範囲)
         表 = self._シート(シートid)
         if タブ not in 表:
-            raise KeyError(f"タブが無い: {タブ}")
+            raise 見つからない("タブが無い")
         out = [[str(c) for c in r[列:]] for r in 表[タブ][行:]]
         while out and not any(out[-1]):
             out.pop()
         return out
+
+    def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
+        self.まとめて読んだ = getattr(self, "まとめて読んだ", 0) + 1
+        return [self.表を読む(シートid, r) for r in 範囲たち]
 
     def _在るタブ(self, シートid: str, タブ: str) -> list[list[str]]:
         """書く先のタブ。本物の Drive は無いタブへの書きを範囲の読めない赤で止める＝作り物も黙って作らず止める
         （作り物がタブを作ると、タブの名を渡さずにシートを作る呼び方が試験で緑・本番だけ赤になる）。"""
         表 = self._シート(シートid)
         if タブ not in 表:
-            raise KeyError(f"タブが無い: {タブ}（在るのは {list(表)}）")
+            raise 見つからない(f"タブが無い（在るタブは {len(表)} 枚）")
         return 表[タブ]
 
     def _決めた格子(self, シートid: str, タブ: str) -> tuple[int, int] | None:
@@ -172,18 +176,18 @@ class 作り物のDrive:
     def ファイルを読む(self, file_id: str) -> bytes:
         x = self.物.get(file_id)
         if x is None or "中身" not in x:
-            raise KeyError(f"file が無い: {file_id}")
+            raise 見つからない("file が無い")
         return x["中身"]
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         return self._作る(親id, 名, mime, 中身=bytes(中身))
 
     def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None:
-        """実の口と同じ: 在る file の中身だけを置き換える（作らない・名・親・mime は触らない）。無い file は KeyError・
+        """実の口と同じ: 在る file の中身だけを置き換える（作らない・名・親・mime は触らない）。無い file は 見つからない・
         中身を持たない物（フォルダ・シート）は ValueError。読んだ版 が今の版と違えば 版が違う で書かない。"""
         x = self.物.get(file_id)
         if x is None:
-            raise KeyError(f"file が無い: {file_id}")
+            raise 見つからない("file が無い")
         if "中身" not in x:
             raise ValueError(f"中身を書き換えられない種類の file（{x.get('mimeType')}）")
         self._版を照らす(file_id, 読んだ版)
@@ -191,18 +195,71 @@ class 作り物のDrive:
         self._変えた(file_id)
 
     def シートを作る(self, 親id: str, 名: str, タブたち: list[str] | None = None) -> str:
-        タブ = list(タブたち or ["シート1"])
-        return self._作る(親id, 名, シートのmime, タブ={t: [] for t in タブ}, 格子={t: 格子の既定 for t in タブ})
+        """実の口と同じく、file を作ってから 作ったシートにタブを持たせる（2 つの打ちの間で落ちれば初めの 1 枚のシートが残る）。"""
+        i = self._作る(親id, 名, シートのmime, タブ={"シート1": []}, 格子={"シート1": 格子の既定})
+        if タブたち:
+            self.作ったシートにタブを持たせる(i, list(タブたち))
+        return i
+
+    def 作ったシートにタブを持たせる(self, シートid: str, タブたち: list[str]) -> None:
+        タブ = self._シート(シートid)
+        x = self.物[シートid]
+        足りない = [t for t in タブたち if t not in タブ]
+        if not 足りない:
+            return
+        格子 = x.setdefault("格子", {})
+        if len(タブ) == 1 and not any(t in タブ for t in タブたち):
+            (頭,) = タブ   # 実の口と同じく、在るタブがどれも並びに無い 1 枚だけなら最初の名へ改名する
+            タブ[足りない[0]] = タブ.pop(頭)
+            格子[足りない[0]] = 格子.pop(頭, 格子の既定)
+            足りない = 足りない[1:]
+        for t in 足りない:   # 実の addSheet と同じく後ろへ足す（1 回の batchUpdate は全部当たるか何も当たらない）
+            タブ[t] = []
+            格子[t] = 格子の既定
+        self._変えた(シートid)
+
+    def タブを足す(self, シートid: str, タブたち: list[str]) -> None:
+        """在るシートへ足りないタブだけを後ろへ足す（実の addSheet と同じ・改名しない・在るタブは触らない）。"""
+        タブ = self._シート(シートid)
+        足りない = [t for t in dict.fromkeys(タブたち) if t not in タブ]
+        if not 足りない:
+            return
+        格子 = self.物[シートid].setdefault("格子", {})
+        for t in 足りない:
+            タブ[t] = []
+            格子[t] = 格子の既定
+        self._変えた(シートid)
+
+    def 名を変える(self, file_id: str, 新しい名: str) -> None:
+        if file_id not in self.物:
+            raise 見つからない("file が無い")
+        if not isinstance(新しい名, str) or not 新しい名.strip():
+            raise ValueError("新しい名が空")
+        self.物[file_id]["name"] = 新しい名
+        self._変えた(file_id)
 
     def 移す(self, file_id: str, 新しい親id: str) -> None:
         if file_id not in self.物 or 新しい親id not in self.物:
-            raise KeyError(f"無い: {file_id} か {新しい親id}")
+            raise 見つからない("file か移す先が無い")
         self.物[file_id]["親"] = 新しい親id
         self._変えた(file_id)
 
+    def 印を書く(self, file_id: str, 鍵: str, 値: str) -> None:
+        if file_id not in self.物:
+            raise 見つからない("file が無い")
+        if not isinstance(鍵, str) or not 鍵.strip() or not isinstance(値, str):
+            raise ValueError("印の鍵・値は字（鍵は空でない）")
+        self.物[file_id].setdefault("印", {})[鍵] = 値
+        self._変えた(file_id)
+
+    def 印を読む(self, file_id: str) -> dict[str, str]:
+        if file_id not in self.物:
+            raise 見つからない("file が無い")
+        return dict(self.物[file_id].get("印") or {})
+
     def リンク(self, file_id: str) -> str:
         if file_id not in self.物:
-            raise KeyError(f"無い: {file_id}")
+            raise 見つからない("file が無い")
         return f"https://作り物.invalid/{file_id}"
 
     def フォルダを作る(self, 親id: str, 名: str) -> str:
@@ -210,13 +267,17 @@ class 作り物のDrive:
 
     def 版を読む(self, file_id: str) -> str:
         if file_id not in self.物:
-            raise KeyError(f"無い: {file_id}")
+            raise 見つからない("file が無い")
         return str(self.物[file_id].get("版", 1))
 
     def 字を読む(self, file_id: str) -> str:
         return 字にする(self.ファイルを読む(file_id))
 
     def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
+        消さない("行を消す")
+
+    def _行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
         """実の口と同じ: 今の行が読んだ行と違えば 版が違う で消さない。消した行より下は 1 つ上へ詰まる。"""
         if not isinstance(行番号, int) or 行番号 < 1:
             raise ValueError(f"行番号は 1 起点の数（{行番号!r}）")

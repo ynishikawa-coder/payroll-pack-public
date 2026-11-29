@@ -15,6 +15,7 @@ sys.path.insert(0, str(根))
 
 import 月次  # noqa: E402
 from drive口.作り物 import 作り物のDrive  # noqa: E402
+import 作り物の顧客ID as 顧客  # noqa: E402
 
 _s = importlib.util.spec_from_file_location("決まりのmd_試験の例", 根 / "tests" / "月次" / "月次_試験の例.py")
 例 = importlib.util.module_from_spec(_s)
@@ -24,7 +25,7 @@ _s = importlib.util.spec_from_file_location("月次_決まりのmdを書き換�
 当 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(当)
 
-顧, 月 = "C9001", "2099-02"
+顧, 月 = 顧客.自社, "2099-02"
 元 = "## 欠勤\n- 引く\n## 遅刻\n- 引く\n"
 
 
@@ -209,3 +210,38 @@ def test_元がCRLFやBOMで殻がその字のまま渡しても人の直しと�
 def 月次_字(d, fid):
     import drive口
     return drive口.字にする(d.ファイルを読む(fid))
+
+
+@pytest.mark.parametrize("落ち所", ["名で引く", "置き場"])
+def test_口は上限でない誤りでも生のtracebackを出さず_書く手順を当てると同じ形で2で終わる(monkeypatch, capsys, 落ち所):
+    import drive口
+    from drive口 import 置き場 as 置き場の口
+    d, 置, ids = _会社()
+    r = _手順(例.例の振り分け("Q-作-41", 顧, 反映先="給与のルール.md", 何を="欠勤", 値="半日は引かない"))
+    前 = _読む(d, ids["給与のルール.md"])
+
+    def 落ちる(*a, **k):
+        raise TypeError("作り物の崩れ 作り物-123456789012345678901234567890")
+    if 落ち所 == "名で引く":
+        monkeypatch.setattr(当, "_当てる", 落ちる)
+    else:
+        monkeypatch.setattr(置き場の口, "会社の置き場", 落ちる)
+    if 落ち所 == "名で引く":
+        monkeypatch.setattr(置き場の口, "会社の置き場", lambda 口, 根, 会社: 置)
+    monkeypatch.setattr(drive口, "開く", lambda **k: d)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps(r, ensure_ascii=False)))
+    assert 当.main(["--会社", 顧, "--根", "作り物の根"]) == 2
+    c = capsys.readouterr()
+    assert "Traceback" not in c.out + c.err
+    out = json.loads(c.out)
+    assert set(out) >= {"当てた", "残りの手順", "赤"} and out["当てた"] == [] and "TypeError" in out["赤"][0]
+    assert d.物[ids["給与のルール.md"]]["中身"].decode() == 前
+
+
+def test_返す形は当てたを持ち_既に当たっていたmdは印を付ける():
+    d, 置, ids = _会社()
+    r = _手順(例.例の振り分け("Q-作-41", 顧, 反映先="給与のルール.md", 何を="欠勤", 値="半日は引かない"))
+    code, out = 当.当てる(d, 置, r)
+    assert code == 0 and out["当てた"] == ["md を書き換える: 給与のルール.md"], out
+    code, out = 当.当てる(d, 置, r)
+    assert code == 0 and out["当てた"] == ["md を書き換える: 給与のルール.md（既に当たっていた）"], out

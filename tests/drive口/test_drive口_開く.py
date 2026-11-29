@@ -135,7 +135,7 @@ def test_Googleの口のリンクは開くURLを返す():
 def test_Googleの口のシートを作るは名のタブを並びどおりに持たせる():
     記録d, 記録s = [], []
     d = _呼び([{"id": "作り物-表"}], 記録d)
-    s = _呼び([{"sheets": [{"properties": {"sheetId": 0}}]}, {}], 記録s)
+    s = _呼び([{"sheets": [{"properties": {"sheetId": 0, "title": "シート1"}}]}, {}], 記録s)
     assert _google.Googleの口(d, s).シートを作る("作り物-親", "作り物の表", ["1_一", "2_二", "3_三"]) == "作り物-表"
     assert any(n == "create" and k["body"] == {"name": "作り物の表", "parents": ["作り物-親"], "mimeType": _google.シートのmime}
                for n, k in 記録d)
@@ -147,3 +147,16 @@ def test_Googleの口のシートを作るは名のタブを並びどおりに�
     記録s.clear()
     d = _呼び([{"id": "作り物-表2"}], [])
     assert _google.Googleの口(d, s).シートを作る("作り物-親", "作り物の表2") == "作り物-表2" and 記録s == []
+
+
+def test_Googleの口の作ったシートにタブを持たせるは足りないタブだけ足し_そろっていれば打たない():
+    # シートを作る の file を作った後で落ちた時の続き＝同じ並びで打ち直しても重ねて足さない・消さない
+    記録 = []
+    s = _呼び([{"sheets": [{"properties": {"sheetId": 0, "title": "1_一"}}, {"properties": {"sheetId": 7, "title": "外"}}]}, {}], 記録)
+    _google.Googleの口(None, s).作ったシートにタブを持たせる("作り物-表", ["1_一", "2_二"])
+    名, k = next((n, k) for n, k in 記録 if n == "batchUpdate")
+    assert k["body"]["requests"] == [{"addSheet": {"properties": {"title": "2_二"}}}]
+    記録.clear()
+    s = _呼び([{"sheets": [{"properties": {"sheetId": 0, "title": "1_一"}}, {"properties": {"sheetId": 3, "title": "2_二"}}]}], 記録)
+    _google.Googleの口(None, s).作ったシートにタブを持たせる("作り物-表", ["1_一", "2_二"])
+    assert [n for n, _ in 記録 if n == "batchUpdate"] == []

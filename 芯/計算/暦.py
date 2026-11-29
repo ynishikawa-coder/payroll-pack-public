@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import calendar
+import copy
 from datetime import date, timedelta
 
 from 芯 import 設定, 支給月の字
@@ -16,7 +17,8 @@ from . import 引く口 as 口
 曜日 = "月火水木金土日"
 祝日の扱い = ("休み", "出勤")   # 時間.暦 の 祝日 の選べる値（正本はここ。初期設定/段の解決.py が引いて照らす）
 シフトの語 = "勤務した日"   # 時間.暦 の {"シフト": "勤務した日"}＝勤務した日が所定の日（正本はここ）
-既定の暦 = {"休みの曜日": ["土", "日"], "祝日": 祝日の扱い[0], "会社の休み": []}
+既定の暦 = copy.deepcopy(設定.表()["時間.暦"]["見当"])   # 暦が無い時の見当（正本は 芯/設定の表.json。要る人だけ＝仮と問いは 要る値 と入口の文脈が出す）
+assert 設定.表()["時間.暦"].get("要る人だけ") and 既定の暦["祝日"] in 祝日の扱い
 
 
 def 月を足す(年: int, 月: int, n: int) -> tuple[int, int]:

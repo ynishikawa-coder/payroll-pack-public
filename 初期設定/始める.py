@@ -29,10 +29,7 @@ _spec.loader.exec_module(仕分け)
 _spec = importlib.util.spec_from_file_location("初期設定_読みの一覧", ここ / "読みの一覧.py")
 読み = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(読み)
-_spec = importlib.util.spec_from_file_location("初期設定_質問と回答", ここ / "質問と回答.py")
-問答 = importlib.util.module_from_spec(_spec)
-sys.modules["初期設定_質問と回答"] = 問答   # dataclass は読み込む間に sys.modules の名で引く
-_spec.loader.exec_module(問答)
+from 初期設定 import 質問と回答 as 問答  # noqa: E402  （普通の import＝手で sys.modules に載せない）
 _spec = importlib.util.spec_from_file_location("初期設定_決まりを集める", ここ / "決まりを集める.py")
 集め = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(集め)

@@ -243,3 +243,9 @@ def 重なり(区間: list[tuple[int, int]], a: int, b: int) -> int:
 
 def 長さ(区間: list[tuple[int, int]]) -> int:
     return sum(e - s for s, e in 区間)
+
+
+def 名と引く(決, 名: str, 型=None):
+    """決まりを引き、(名, 値) で返す。仮の理由に名を使う所はこの名を渡す（名の字を引く口の 1 か所にだけ置く＝
+    月次/例の確かめ が芯/集計の引き方を字から読める）。"""
+    return 名, 決.引く(名, 型)
