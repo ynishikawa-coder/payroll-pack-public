@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 開けない
+from drive口 import 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
 
 範囲の許し = ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/spreadsheets"]
 読む形 = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "FORMATTED_STRING"}
@@ -20,21 +20,117 @@ _書き出し = {  # Google の物は中身を持たない＝書き出して読�
 }
 _全部のドライブ = {"supportsAllDrives": True}
 _待って打ち直す状態 = (429, 500, 502, 503, 504)   # 打ちすぎ（429）と Google 側の一時の落ち（5xx）
-_打つ回数 = 6
-_待つ上限 = 32   # 秒。1・2・4・8・16 と倍に延ばし、上限で頭打ち
+_枠の戻る秒 = 60   # Sheets の 1 分の枠が戻るまでの秒。打ち直しは、最初の赤からこの秒を待った後の 1 回で終える
+_待つ上限 = 32   # 秒。1・2・4・8・16・32 と倍に延ばし、上限で頭打ち（倍の待ちが枠の残りを越える時は、枠の残りを待つ）
+_一分の枠 = 50   # Sheets の頼みを同じ鍵で 1 分に打つ数の上限（Google の 60 から 10 を残す。数えるのは同じ機械で同じ鍵を使う口の打ち全部＝並ぶ窓・助手の打ちも共有の記録で数える。別の機械の打ちは数えない）
 
 
-def _実行(req, *, 眠る=None, 二つできる=False, 書く=False):
+class _分の枠:
+    """Sheets の頼みの 1 分の枠を数える（直前の 60 秒に 数 を超えないよう前で待たせる）。
+    429 を打ち直しで吸う前に、枠に当たらない打ち方にする（並ぶ窓の打ち直しが重なって尽きる穴＝2026-11-29）。
+    共有の記録（file の道）を渡せば、打った時刻をその file に錠をかけて書き、同じ file を見るほかの口・ほかの
+    process の打ちも合わせて数える（Google の枠は鍵ごと＝窓ごとに数えると、並ぶ窓の和が 60 を越える穴＝2026-11-29）。
+    時計と眠るは差し替えられる（試験は本物の時を待たない）。共有の時は時計は壁の時計（process をまたいで比べる）。"""
+
+    def __init__(self, 数: int = _一分の枠, *, 時計=None, 眠る=None, 共有の記録: str | None = None) -> None:
+        import time
+        self.数 = 数
+        self._共有 = 共有の記録
+        self._時計 = 時計 or (time.time if 共有の記録 else time.monotonic)
+        self._眠る = 眠る or time.sleep
+        self._打った: list[float] = []
+
+    def 待つ(self) -> None:
+        if self._共有:
+            self._共有で待つ()
+            return
+        今 = self._時計()
+        self._打った = [t for t in self._打った if 今 - t < 60]
+        if len(self._打った) >= self.数:
+            待ち = 60 - (今 - self._打った[0])
+            if 待ち > 0:
+                self._眠る(待ち)
+            今 = self._時計()
+            self._打った = [t for t in self._打った if 今 - t < 60]
+        self._打った.append(今)
+
+    def _共有で待つ(self) -> None:
+        """錠の中で読み・数え・書く（錠の中では眠らない＝待つ間にほかの口が数を読める）。枠が空けば打った時刻を足して戻る。"""
+        import fcntl
+        while True:
+            with open(self._共有, "a+", encoding="utf-8") as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                try:
+                    f.seek(0)
+                    今 = self._時計()
+                    打った = []
+                    for 行 in f.read().split():
+                        try:
+                            t = float(行)
+                        except ValueError:   # 壊れた行は時刻でない＝数えない（記録は数えるためだけの物）
+                            continue
+                        if 0 <= 今 - t < 60:
+                            打った.append(t)
+                    打った.sort()
+                    if len(打った) < self.数:
+                        打った.append(今)
+                        f.seek(0)
+                        f.truncate()
+                        f.write("".join(f"{t!r}\n" for t in 打った))
+                        return
+                    待ち = 60 - (今 - 打った[len(打った) - self.数])
+                finally:
+                    fcntl.flock(f, fcntl.LOCK_UN)
+            self._眠る(max(待ち, 0.01))
+
+
+def 共有の記録の道(鍵: dict) -> str:
+    """同じ鍵の口が分け合う 1 分の枠の記録の file の道。名は鍵の持ち主（client_email）の hash＝鍵の値も持ち主の名も出さない。
+    置き場は機械の一時の場所（同じ機械の process・窓が見る）。"""
+    import hashlib
+    import tempfile
+    持ち主 = str(鍵.get("client_email") or 鍵.get("client_id") or "")
+    if not 持ち主:
+        raise 開けない("鍵に持ち主（client_email）が無い＝枠を分け合う記録が決まらない（値は出さない）")
+    名 = hashlib.sha256(持ち主.encode("utf-8")).hexdigest()[:16]
+    置き場 = os.path.join(tempfile.gettempdir(), "payroll-pack-sheets-waku")
+    try:
+        os.makedirs(置き場, exist_ok=True)
+    except OSError as e:
+        raise 開けない(f"枠を分け合う記録の置き場が作れない（{type(e).__name__}）") from None
+    return os.path.join(置き場, f"{名}.log")
+
+
+def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分の枠 | None = None, 乱=None, 数える=None):
     """Google の頼み 1 つを打つ（打ち直しはここ 1 か所だけ＝読む道も書く道もこの関数を通る）。
-    429・5xx は待って打ち直す（1, 2, 4, 8, 16 秒・上限 32 秒・6 回まで）。
+    枠（Sheets の 1 分の枠）を渡せば、打つ前に毎回 枠.待つ（打ち直しも 1 回と数える）。
+    429・5xx は待って打ち直す。待ちは 1, 2, 4, 8, 16, 32 秒の 0.5〜1.5 倍のゆらぎで延ばし、倍の待ちが 1 分の枠の残り
+    （最初の赤から _枠の戻る秒 − 待った秒）を越える時は、枠の残り＋0〜1 秒を待つ＝最後の打ちは必ず枠が戻った後
+    （待ちの和は数の組み合わせでなく枠の残りから決まる）。枠が戻った後の打ちも赤なら止める。ゆらぎ＝並ぶ窓の打ち直しが
+    同じ時に重ならない（乱 は 0〜1 の数を返す・試験で差し替える）。
+    赤に Retry-After（Google が言う待つ秒）があれば、倍の待ちとその秒の大きい方を待つ（0・小さい秒でも倍の待ちより短くしない）（別の容器の窓どうしは枠の記録を
+    分け合えない＝Google の言う秒に従って額を外さない）。言われた秒が 1 分の枠（_枠の戻る秒）を越える時は待たずに止める
+    （429 は 上限／上限で書けない で言われた秒を訳に書く・5xx は元の赤）。秒の数でない Retry-After（日付の形など）は無い物として
+    倍の待ちを使う。
     二つできる（2 回届けば 2 つできる・2 行消える頼み＝values.append・files.create・行を消す）は 429 だけ打ち直す（429 は
     当たっていない）。5xx は Google 側で当たったか分からないので打ち直さず上げる（行やファイルが 2 つできる道を作らない）。
-    429 の打ち直しが尽きたら、読む頼みは 上限、書く頼み（書く=True）は 上限で書けない（上限の子）で止める。どちらも
-    ふつうの Exception＝書く流れの中の読み（リンク・読み直し）で尽きても、使う側の `except Exception` が書く途中の知らせを残せる。ほかの赤（403・404 など）と 5xx の尽きた赤はそのまま上げる（黙って空にしない）。"""
+    429 の打ち直しが尽きたら、読む頼みは 上限、書く頼み（書く=True）は 上限で書けない（上限の子）で止める＝使う側は止めた訳
+    （赤）として返す。どちらもふつうの Exception＝書く流れの中の読み（リンク・読み直し）で尽きても、使う側の `except Exception`
+    が書く途中の知らせを残せる。404（無い file・シート・タブ）は drive口.見つからない（KeyError の子・訳に id を入れない）で上げる。
+    ほかの赤（403 など）と 5xx の尽きた赤はそのまま上げる（黙って空にしない）。
+    数える を渡せば、打つたびに（打ち直し・続きの頁も 1 回と）呼ぶ＝Google へ打った実の数（Googleの口.打った数）の正本はここ。"""
+    import random
     import time
     眠る = 眠る or time.sleep
+    乱 = 乱 or random.random
     打ち直す = (429,) if 二つできる else _待って打ち直す状態
-    for i in range(_打つ回数):
+    待った = 0.0   # 最初の赤からこの関数が眠った秒（枠の残りを数える）
+    i = 0
+    while True:
+        if 枠 is not None:
+            枠.待つ()
+        if 数える is not None:
+            数える()
         try:
             return req.execute()
         except Exception as e:  # noqa: BLE001  googleapiclient の HttpError（resp.status を持つ）
@@ -42,14 +138,47 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False):
                 状態 = int(getattr(getattr(e, "resp", None), "status", None))
             except (TypeError, ValueError):
                 状態 = 0   # 状態の無い赤（つながらない等）は打ち直さず上げる
+            if 状態 == 404:
+                raise 見つからない("Google が 404 を返した（無い file・シート・タブ・訳に id を入れない）") from None
             if 状態 not in 打ち直す:
                 raise
-            if i == _打つ回数 - 1:
+            残り = _枠の戻る秒 - 待った
+            言われた秒 = _待てと言われた秒(e)
+            if 残り <= 0 or (言われた秒 is not None and 言われた秒 > _枠の戻る秒):
+                # 1 分の枠が戻った後の打ちも赤＝待っても通らない／Google が枠より長く待てと言った＝この命令の中では待たない
                 if 状態 == 429:
-                    何 = f"{_打つ回数} 回打った"
+                    何 = (f"429 が 1 分の枠が戻った後も続いた（{i + 1} 回打った）" if 残り <= 0 else
+                         f"429 で Google が {言われた秒:g} 秒待てと言った（1 分の枠より長い）")
+                    何 += ("・同じ鍵で並ぶほかの窓の打ちが止んでから同じ命令を打ち直す" if 残り <= 0 else
+                          f"・{言われた秒:g} 秒の後に同じ命令を打ち直す")
                     raise (上限で書けない(何) if 書く else 上限(何)) from None
                 raise
-            眠る(min(2 ** i, _待つ上限))
+            # 待ちは 1 つの式: 倍の待ち（下限 0.5 秒・枠の残りを越えれば残り＋ゆらぎ）と Google の言う秒の大きい方。
+            # 言われた秒が 0・小さい秒でも倍の待ちより短くならない＝待ちの和は必ず枠の戻る秒へ進み、枠の後の 1 回で止まる
+            待ち = min(2 ** i, _待つ上限) * (0.5 + 乱())
+            if 待ち >= 残り:
+                待ち = 残り + 乱()
+            待ち = max(待ち, 言われた秒 or 0)
+            眠る(待ち)
+            待った += 待ち
+            i += 1
+
+
+def _待てと言われた秒(e) -> float | None:
+    """赤の Retry-After（秒の数）を読む。無い・秒の数でない（日付の形・負）なら None＝倍の待ちを使う。
+    googleapiclient の赤の resp は見出しを小文字の名で持つ dict（大文字の名も見る）。"""
+    resp = getattr(e, "resp", None)
+    取る = getattr(resp, "get", None)
+    if not callable(取る):
+        return None
+    v = 取る("retry-after")
+    if v is None:
+        v = 取る("Retry-After")
+    try:
+        秒 = float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return 秒 if 秒 >= 0 and 秒 == 秒 and 秒 != float("inf") else None
 
 
 def セルの字(v) -> str:
@@ -109,18 +238,32 @@ def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人
     if 代理:
         資格 = 資格.with_subject(代理)
     return Googleの口(build("drive", "v3", credentials=資格, cache_discovery=False),
-                     build("sheets", "v4", credentials=資格, cache_discovery=False))
+                     build("sheets", "v4", credentials=資格, cache_discovery=False),
+                     枠=_分の枠(共有の記録=共有の記録の道(鍵)))
 
 
 class Googleの口:
-    def __init__(self, drive, sheets) -> None:
+    def __init__(self, drive, sheets, *, 枠: _分の枠 | None = None) -> None:
         self._d = drive
         self._s = sheets
+        self._枠 = 枠 or _分の枠()
+        self.打った数 = 0   # Google へ打った頼みの実の数（打ち直し・続きの頁も数える＝_実行 が打つたびに足す）
+
+    def _数える(self) -> None:
+        self.打った数 += 1
+
+    def _打つ(self, req, **kw):
+        """Drive の頼み（1 分の枠は Sheets と別＝枠を数えない）。打った数は数える。"""
+        return _実行(req, 数える=self._数える, **kw)
+
+    def _表(self, req, **kw):
+        """Sheets の頼みは 1 分の枠を数えて打つ（Drive の頼みは枠が別＝数えない）。"""
+        return _実行(req, 枠=self._枠, 数える=self._数える, **kw)
 
     def 子を並べる(self, フォルダid: str) -> list[dict]:
         out, token = [], None
         while True:
-            r = _実行(self._d.files().list(
+            r = self._打つ(self._d.files().list(
                 q=f"'{_引用(フォルダid)}' in parents and trashed = false",
                 fields="nextPageToken, files(id, name, mimeType)", pageSize=1000, pageToken=token,
                 includeItemsFromAllDrives=True, **_全部のドライブ))
@@ -130,7 +273,7 @@ class Googleの口:
                 return out
 
     def 名で引く(self, 親id: str, 名: str) -> dict | None:
-        r = _実行(self._d.files().list(
+        r = self._打つ(self._d.files().list(
             q=f"name = '{_引用(名)}' and '{_引用(親id)}' in parents and trashed = false",
             fields="files(id, name, mimeType)", pageSize=10,
             includeItemsFromAllDrives=True, **_全部のドライブ))
@@ -140,32 +283,42 @@ class Googleの口:
         return {"id": fs[0]["id"], "name": fs[0]["name"], "mimeType": fs[0]["mimeType"]} if fs else None
 
     def 表を読む(self, シートid: str, 範囲: str, *, _書く: bool = False) -> list[list[str]]:
-        r = _実行(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **読む形), 書く=_書く)
+        r = self._表(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **読む形), 書く=_書く)
         return [[セルの字(v) for v in row] for row in r.get("values", [])]
 
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None:
         self._版を照らす(シートid, 読んだ版)
-        _実行(self._s.spreadsheets().values().update(
+        self._表(self._s.spreadsheets().values().update(
             spreadsheetId=シートid, range=範囲, valueInputOption="RAW", body={"values": 値}), 書く=True)
 
     def 表へ足す(self, シートid: str, 範囲: str, 値: list[list]) -> None:
-        _実行(self._s.spreadsheets().values().append(
+        self._表(self._s.spreadsheets().values().append(
             spreadsheetId=シートid, range=範囲, valueInputOption="RAW", insertDataOption="INSERT_ROWS",
             body={"values": 値}), 二つできる=True, 書く=True)
 
+    def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
+        """同じシートの範囲たちを 1 回の頼み（values.batchGet）で読む＝範囲の数だけ 1 分の枠を使わない。並びは範囲たちのまま。"""
+        if not 範囲たち:
+            return []
+        r = self._表(self._s.spreadsheets().values().batchGet(spreadsheetId=シートid, ranges=list(範囲たち), **読む形))
+        vs = r.get("valueRanges", [])
+        if len(vs) != len(範囲たち):
+            raise RuntimeError(f"まとめて読んだ範囲の数が違う（頼んだ {len(範囲たち)}・返った {len(vs)}）")
+        return [[[セルの字(v) for v in row] for row in x.get("values", [])] for x in vs]
+
     def タブを並べる(self, シートid: str) -> list[str]:
-        r = _実行(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties.title"))
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties.title"))
         return [s["properties"]["title"] for s in r.get("sheets", [])]
 
     def ファイルを読む(self, file_id: str) -> bytes:
-        m = _実行(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ))["mimeType"]
+        m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ))["mimeType"]
         if m in _書き出し:
-            return _実行(self._d.files().export(fileId=file_id, mimeType=_書き出し[m]))
-        return _実行(self._d.files().get_media(fileId=file_id, **_全部のドライブ))
+            return self._打つ(self._d.files().export(fileId=file_id, mimeType=_書き出し[m]))
+        return self._打つ(self._d.files().get_media(fileId=file_id, **_全部のドライブ))
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         from googleapiclient.http import MediaInMemoryUpload
-        f = _実行(self._d.files().create(body={"name": 名, "parents": [親id]},
+        f = self._打つ(self._d.files().create(body={"name": 名, "parents": [親id]},
                                    media_body=MediaInMemoryUpload(中身, mimetype=mime, resumable=False),
                                    fields="id", **_全部のドライブ), 二つできる=True, 書く=True)
         return f["id"]
@@ -176,45 +329,82 @@ class Googleの口:
         同じ中身を 2 回届けても 1 つ＝二つできる頼みでない（429・5xx を打ち直してよい）。
         読んだ版 を渡すと、今の版が違えば（読んだ後にほかが書いた）版が違う で書かずに止める。"""
         self._版を照らす(file_id, 読んだ版)
-        m = _実行(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ), 書く=True)["mimeType"]
+        m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ), 書く=True)["mimeType"]
         if m in _書き出し or m.startswith("application/vnd.google-apps."):
             raise ValueError(f"中身を書き換えられない種類の file（{m}）")
         from googleapiclient.http import MediaInMemoryUpload
-        _実行(self._d.files().update(fileId=file_id,
+        self._打つ(self._d.files().update(fileId=file_id,
                                     media_body=MediaInMemoryUpload(bytes(中身), mimetype=m, resumable=False),
                                     fields="id", **_全部のドライブ), 書く=True)
 
     def _作る(self, 親id: str, 名: str, mime: str) -> str:
-        return _実行(self._d.files().create(body={"name": 名, "parents": [親id], "mimeType": mime},
+        return self._打つ(self._d.files().create(body={"name": 名, "parents": [親id], "mimeType": mime},
                                       fields="id", **_全部のドライブ), 二つできる=True, 書く=True)["id"]
 
     def シートを作る(self, 親id: str, 名: str, タブたち: list[str] | None = None) -> str:
-        """シートを作り、タブたちを渡せばその名のタブを並びどおりに持たせる（最初のタブは改名・残りは足す）。"""
+        """シートを作り、タブたちを渡せばその名のタブを並びどおりに持たせる（file を作る打ちとタブの打ちは別＝間で落ちれば
+        初めの 1 枚のシートが残る。続きは 作ったシートにタブを持たせる を同じ並びで打ち直す）。"""
         i = self._作る(親id, 名, シートのmime)
         if タブたち:
-            r = _実行(self._s.spreadsheets().get(spreadsheetId=i, fields="sheets.properties.sheetId"), 書く=True)
-            頭 = r["sheets"][0]["properties"]["sheetId"]
-            頼み = [{"updateSheetProperties": {"properties": {"sheetId": 頭, "title": タブたち[0]}, "fields": "title"}}]
-            頼み += [{"addSheet": {"properties": {"title": t}}} for t in タブたち[1:]]
-            _実行(self._s.spreadsheets().batchUpdate(spreadsheetId=i, body={"requests": 頼み}), 書く=True)
+            self.作ったシートにタブを持たせる(i, list(タブたち))
         return i
+
+    def 作ったシートにタブを持たせる(self, シートid: str, タブたち: list[str]) -> None:
+        """作ったばかりのシートにだけ打つ（人の作ったシートへ打たない＝在る 1 枚のタブを改名する）。足りないタブを足し（何度打っても
+        同じ・消さない）、在るタブがどれも並びに無い 1 枚だけ（作った時の初めの 1 枚）なら、それを最初の名へ改名する。"""
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
+        在る = [(x["properties"]["sheetId"], x["properties"]["title"]) for x in r.get("sheets", [])]
+        名たち = [t for _, t in 在る]
+        足りない = [t for t in タブたち if t not in 名たち]
+        if not 足りない:
+            return
+        頼み = []
+        if len(在る) == 1 and not any(t in 名たち for t in タブたち):
+            頼み.append({"updateSheetProperties": {"properties": {"sheetId": 在る[0][0], "title": 足りない[0]}, "fields": "title"}})
+            足りない = 足りない[1:]
+        頼み += [{"addSheet": {"properties": {"title": t}}} for t in 足りない]
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": 頼み}), 書く=True)
+
+    def タブを足す(self, シートid: str, タブたち: list[str]) -> None:
+        """在るシートへ足りないタブだけを後ろへ足す（addSheet・改名しない・在るタブは触らない・何度打っても同じ）。"""
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties.title"), 書く=True)
+        在る = {x["properties"]["title"] for x in r.get("sheets", [])}
+        足りない = [t for t in dict.fromkeys(タブたち) if t not in 在る]
+        if not 足りない:
+            return
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"addSheet": {"properties": {"title": t}}} for t in 足りない]}), 書く=True)
+
+    def 名を変える(self, file_id: str, 新しい名: str) -> None:
+        """file の名だけを変える（中身・親はそのまま・共有ドライブ込み）。"""
+        self._打つ(self._d.files().update(fileId=file_id, body={"name": 新しい名}, fields="id, name", **_全部のドライブ), 書く=True)
 
     def 移す(self, file_id: str, 新しい親id: str) -> None:
         """file を別のフォルダへ移す（今の親を全部外して新しい親だけにする・共有ドライブ込み）。"""
-        親 = _実行(self._d.files().get(fileId=file_id, fields="parents", **_全部のドライブ), 書く=True).get("parents", [])
-        _実行(self._d.files().update(fileId=file_id, addParents=新しい親id, removeParents=",".join(親),
+        親 = self._打つ(self._d.files().get(fileId=file_id, fields="parents", **_全部のドライブ), 書く=True).get("parents", [])
+        self._打つ(self._d.files().update(fileId=file_id, addParents=新しい親id, removeParents=",".join(親),
                                fields="id, parents", **_全部のドライブ), 書く=True)
+
+    def 印を書く(self, file_id: str, 鍵: str, 値: str) -> None:
+        """file に見えない印を 1 つ書く（appProperties＝この口の app だけが読む。中身・名・親はそのまま・同じ鍵は上書き）。"""
+        self._打つ(self._d.files().update(fileId=file_id, body={"appProperties": {鍵: 値}}, fields="id",
+                               **_全部のドライブ), 書く=True)
+
+    def 印を読む(self, file_id: str) -> dict[str, str]:
+        """file の印たち（appProperties・無ければ {}）。"""
+        return dict(self._打つ(self._d.files().get(fileId=file_id, fields="appProperties", **_全部のドライブ))
+                    .get("appProperties") or {})
 
     def リンク(self, file_id: str) -> str:
         """file を開く URL（表へは id でなくこの URL を書く）。"""
-        return _実行(self._d.files().get(fileId=file_id, fields="webViewLink", **_全部のドライブ))["webViewLink"]
+        return self._打つ(self._d.files().get(fileId=file_id, fields="webViewLink", **_全部のドライブ))["webViewLink"]
 
     def フォルダを作る(self, 親id: str, 名: str) -> str:
         return self._作る(親id, 名, フォルダのmime)
 
     def 版を読む(self, file_id: str, *, _書く: bool = False) -> str:
         """今の版（Drive の version＝中身・表が変わるたびに増える）。書く前に照らすために読んで持つ。"""
-        return str(_実行(self._d.files().get(fileId=file_id, fields="version", **_全部のドライブ), 書く=_書く)["version"])
+        return str(self._打つ(self._d.files().get(fileId=file_id, fields="version", **_全部のドライブ), 書く=_書く)["version"])
 
     def _版を照らす(self, file_id: str, 読んだ版: str | None) -> None:
         if 読んだ版 is None:
@@ -227,6 +417,10 @@ class Googleの口:
         return 字にする(self.ファイルを読む(file_id))
 
     def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
+        消さない("行を消す")
+
+    def _行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
         """タブの 行番号（1 起点）の行を消す。消す前に今の行を読み、読んだ行と違えば（ほかが書いた・行がずれた）
         版が違う で消さない。2 回届けば 2 行消える＝二つできる頼み（5xx は打ち直さない）。"""
         if not isinstance(行番号, int) or 行番号 < 1:
@@ -234,17 +428,17 @@ class Googleの口:
         今 = self.表を読む(シートid, 範囲(タブ, f"{行番号}:{行番号}"), _書く=True)
         if not 同じ行(今[0] if 今 else [], 読んだ行):
             raise 版が違う(f"「{タブ}」の {行番号} 行目が読んだ時と違う＝消さない。読み直して組み直す")
-        r = _実行(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
         ids = [s["properties"]["sheetId"] for s in r.get("sheets", []) if s["properties"]["title"] == タブ]
         if len(ids) != 1:
-            raise KeyError(f"タブが無い: {タブ}")
-        _実行(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
             "range": {"sheetId": ids[0], "dimension": "ROWS", "startIndex": 行番号 - 1, "endIndex": 行番号}}}]}),
             二つできる=True, 書く=True)
 
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]:
         """タブ → (行の数, 列の数)。格子の外のセルへの 表へ書く は Google が 400（exceeds grid limits）で拒む。"""
-        r = _実行(self._s.spreadsheets().get(
+        r = self._表(self._s.spreadsheets().get(
             spreadsheetId=シートid, fields="sheets.properties(title,gridProperties(rowCount,columnCount))"))
         return {s["properties"]["title"]: (int(s["properties"].get("gridProperties", {}).get("rowCount", 0)),
                                            int(s["properties"].get("gridProperties", {}).get("columnCount", 0)))
@@ -253,15 +447,15 @@ class Googleの口:
     def 格子を広げる(self, シートid: str, タブ: str, 行の数: int, 列の数: int) -> None:
         """タブの格子を少なくとも 行の数 × 列の数 にする（今より狭めない）。大きさを決めて渡す頼み（足す頼みでない）＝
         2 度届けても同じ大きさ・打ち直してよい。今で足りれば何も書かない。"""
-        r = _実行(self._s.spreadsheets().get(
+        r = self._表(self._s.spreadsheets().get(
             spreadsheetId=シートid, fields="sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))"), 書く=True)
         ps = [s["properties"] for s in r.get("sheets", []) if s["properties"]["title"] == タブ]
         if len(ps) != 1:
-            raise KeyError(f"タブが無い: {タブ}")
+            raise 見つからない("タブが無い（訳に名を入れない）")
         今 = ps[0].get("gridProperties", {})
         行, 列 = max(int(今.get("rowCount", 0)), 行の数), max(int(今.get("columnCount", 0)), 列の数)
         if (行, 列) == (int(今.get("rowCount", 0)), int(今.get("columnCount", 0))):
             return
-        _実行(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"updateSheetProperties": {
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"updateSheetProperties": {
             "properties": {"sheetId": ps[0]["sheetId"], "gridProperties": {"rowCount": 行, "columnCount": 列}},
             "fields": "gridProperties.rowCount,gridProperties.columnCount"}}]}), 書く=True)

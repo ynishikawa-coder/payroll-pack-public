@@ -22,16 +22,22 @@ class Drive口(Protocol):
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None: ...  # 読んだ版＝版を読む の返り（違えば 版が違う で書かずに止める）
     def 表へ足す(self, シートid: str, 範囲: str, 値: list[list]) -> None: ...
     def タブを並べる(self, シートid: str) -> list[str]: ...
+    def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]: ...  # 同じシートの範囲たちを 1 回の頼みで（並びは範囲たちのまま。使う側は まとめて読む を通す）
+    def タブを足す(self, シートid: str, タブたち: list[str]) -> None: ...  # 在るシートへ足りないタブだけを後ろへ足す（改名しない・消さない・何度打っても同じ）
+    def 名を変える(self, file_id: str, 新しい名: str) -> None: ...  # file の名だけを変える（中身・親はそのまま）
     def ファイルを読む(self, file_id: str) -> bytes: ...
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str: ...  # 新しい file id
-    def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None: ...  # 在る file の中身だけを置き換える（作らない・名と親と mime はそのまま・Google の物は拒む・無ければ KeyError）
+    def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None: ...  # 在る file の中身だけを置き換える（作らない・名と親と mime はそのまま・Google の物は拒む・無ければ 見つからない）
     def シートを作る(self, 親id: str, 名: str, タブたち: list[str] | None = None) -> str: ...  # タブたち＝その名のタブを並びどおりに
+    def 作ったシートにタブを持たせる(self, シートid: str, タブたち: list[str]) -> None: ...  # 作ったばかりのシートにだけ打つ: 足りないタブを足し、在るタブがどれも並びに無い 1 枚だけ（作った時の初めの 1 枚）なら最初の名へ改名（何度打っても同じ・消さない）
     def 移す(self, file_id: str, 新しい親id: str) -> None: ...  # 今の親を外して新しい親へ
+    def 印を書く(self, file_id: str, 鍵: str, 値: str) -> None: ...  # file に見えない印を 1 つ書く（中身・名・親はそのまま・同じ鍵は上書き・何度打っても同じ。file を移す が移す前に移す元を書く）
+    def 印を読む(self, file_id: str) -> dict[str, str]: ...  # file の印たち（無ければ {}）
     def リンク(self, file_id: str) -> str: ...  # 開く URL（表へ書く時は id でなく URL）
     def フォルダを作る(self, 親id: str, 名: str) -> str: ...
     def 版を読む(self, file_id: str) -> str: ...  # 今の版（file かシートが変わるたびに増える・Drive の version）
     def 字を読む(self, file_id: str) -> str: ...  # 中身を字で（BOM を落とし改行を LF にそろえる＝字にする）
-    def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None: ...  # 1 起点。今の行が読んだ行と違えば 版が違う で消さない
+    def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None: ...  # 既定の口（開く・作り物）では 消せない で止まる。消しを開く で開けた口だけが消す（1 起点。今の行が読んだ行と違えば 版が違う で消さない）
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]: ...  # タブ → (行の数, 列の数)＝タブの格子（その外のセルへは書けない）
     def 格子を広げる(self, シートid: str, タブ: str, 行の数: int, 列の数: int) -> None: ...  # 格子を少なくともこの大きさへ（狭めない・同じ頼みを 2 度届けても同じ）
 
@@ -59,8 +65,36 @@ class 上限で書けない(上限):
         RuntimeError.__init__(self, f"{_上限の訳}（{何}）＝書けていない・時を置いて打ち直す" if 何 else f"{_上限の訳}＝書けていない・時を置いて打ち直す")
 
 
+class 見つからない(KeyError):
+    """頼んだ file・シート・タブが無い（実の口は Google の 404 を、作り物は無い id を、この型で上げる）。訳に id・名を入れない。
+    KeyError の子＝無い物を KeyError で拾う使う側はそのまま拾える。"""
+
+    def __str__(self) -> str:   # KeyError は訳を repr で出す（'…' で囲う）＝ほかの赤と同じに字のまま
+        return str(self.args[0]) if self.args else "頼んだ物が無い"
+
+
+# 使う側が出す字にそのまま入れてよい赤（パックが組む訳＝id・鍵・URL を入れない決まり）。ほかの物は 訳 が型の名と状態だけにする。
+_訳を出してよい赤: tuple[type[BaseException], ...] = ()
+
+
+def 訳(e: BaseException, 通す: tuple[type[BaseException], ...] = ()) -> str:
+    """赤 → 出す字。パックの型の赤（開けない・上限・版が違う・見つからない・消せない）と 通す の型は「型の名: 訳」、
+    ほかの物（Google の HttpError は訳に URL とシート・ファイルの id を持つ）は型の名と状態の番号だけ。出す字の訳はここ 1 か所で組む。"""
+    if isinstance(e, _訳を出してよい赤 + tuple(通す)):
+        return f"{type(e).__name__}: {e}"
+    状態 = getattr(getattr(e, "resp", None), "status", None)
+    return type(e).__name__ + (f"（状態 {状態}）" if 状態 else "")
+
+
+class 消せない(PermissionError):
+    """既定の口で消しを呼んだ・名指しの表に無い命令が消しを開こうとした。消さずに止める。"""
+
+
 class 版が違う(RuntimeError):
     """読んだ後にほかの人・ほかの窓が書いた（版か行が読んだ時と違う）。上書き・消しをせず止める。"""
+
+
+_訳を出してよい赤 = (開けない, 上限, 版が違う, 見つからない, 消せない)
 
 
 def 字にする(中身: bytes | str) -> str:
@@ -88,6 +122,16 @@ def 範囲(タブ: str, セル: str = "A1:ZZ") -> str:
     """タブの名とセル → Sheets の範囲の字（'タブ'!セル）。タブの名の ' は '' にする（そのままだと範囲が読めない・別のタブを指す）。
     範囲は使う側で f"'{タブ}'!…" と組まず、ここ 1 か所で組む。"""
     return "'" + タブ.replace("'", "''") + "'!" + セル
+
+
+def まとめて読む(口, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
+    """同じシートの範囲たちを読む。口が 表をまとめて読む を持てば 1 回の頼み（Sheets の 1 分の枠を範囲の数だけ使わない）・
+    持たない口（古い作り物）は 1 つずつ 表を読む。読む道はここ 1 か所（使う側で回さない）。"""
+    範囲たち = list(範囲たち)
+    f = getattr(口, "表をまとめて読む", None)
+    if f is not None:
+        return f(シートid, 範囲たち)
+    return [口.表を読む(シートid, r) for r in 範囲たち]
 
 
 新しいタブの格子 = (1000, 26)   # Google が新しいタブに付ける格子（行の数, 列の数）＝これを超えて書く時は先に 格子を広げる
@@ -119,3 +163,42 @@ def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイ�
     開けない で止める（訳に鍵の値を入れない）。"""
     from drive口 import _google
     return _google.開く(鍵の変数名=鍵の変数名, 鍵のファイル=鍵のファイル, 代理の人の変数名=代理の人の変数名)
+
+
+# 消しは既定で閉じる。開いてよい命令（repo の根からの path）と、その命令が開く消しの口の名の表＝正本はここ 1 か所。
+# 足すのはオーナーの同意を取った時だけ（消しは戻せない操作＝核 §1）。tests/test_骨.py が呼ぶ所と表を照らす。
+消してよい命令: dict[str, frozenset[str]] = {
+    "道具/移しを当てる.py": frozenset({"行を消す"}),   # 移しの点検の 消す物（前の形の写しの行）を、人が印を照らして当てる時だけ
+}
+
+
+def 消さない(名: str) -> None:
+    """既定の口の消しの口の中身: 消さずに 消せない で止める。"""
+    raise 消せない(f"既定の Drive の口では {名} を呼べない（消しは既定で閉じる）。"
+                   f"消すのは drive口.消してよい命令 の表に在る命令が drive口.消しを開く で名指しで開けた時だけ")
+
+
+class _消せる口:
+    """消しを開く の返り: 包んだ口の呼び出しをそのまま渡し、表で開けた消しの口だけを包んだ口の隠れた消し（_行を消す）へつなぐ。"""
+
+    def __init__(self, 口, 命令: str, 開ける: frozenset[str]) -> None:
+        self._口, self.命令, self._開ける = 口, 命令, 開ける
+
+    def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
+        if "行を消す" not in self._開ける:
+            消さない("行を消す")
+        self._口._行を消す(シートid, タブ, 行番号, 読んだ行)
+
+    def __getattr__(self, 名):
+        return getattr(self._口, 名)
+
+
+def 消しを開く(口: Drive口, 命令: str) -> Drive口:
+    """名指しの命令だけが、口の消しを開ける。命令＝呼ぶ file の repo の根からの path（例 "道具/移しを当てる.py"）。
+    表（消してよい命令）に無い命令は 消せない で止める。返す口は、表でその命令に開けた消しの口だけを消せ、ほかは元の口のまま。"""
+    開ける = 消してよい命令.get(命令)
+    if 開ける is None:
+        raise 消せない(f"消しを開いてよい命令の表（drive口.消してよい命令）に「{命令}」が無い＝消しを開かない")
+    if isinstance(口, _消せる口):
+        口 = 口._口
+    return _消せる口(口, 命令, 開ける)

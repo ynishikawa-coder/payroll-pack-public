@@ -14,11 +14,26 @@
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 from .行 import 支給月を確かめる
 
+_根 = Path(__file__).resolve().parent.parent
+
+
+def _名の字():
+    """名を照らす前に揃える 1 か所（月次/台帳の形.py の 名の字＝NFC）。月次/__init__.py・届いた物.py と同じ名で読む
+    （同じ物を 2 つ持たない・写さない）。Drive から NFD（濁点が分かれた形）で渡る名も、付けた名と同じ字の並びで照らす。"""
+    名 = "月次_台帳の形"
+    if 名 not in sys.modules:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(名, _根 / "月次" / "台帳の形.py")
+        m = importlib.util.module_from_spec(spec)
+        sys.modules[名] = m
+        spec.loader.exec_module(m)
+    return sys.modules[名].名の字
 
 
 def _型の口():
@@ -37,7 +52,6 @@ def _型の口():
 
 
 回たち = ("月", "賞与")
-_根 = Path(__file__).resolve().parent.parent
 
 
 def パックの版() -> str:
@@ -102,7 +116,26 @@ def 出す名か(名, 物: str, 会社: str, 支給月: str) -> bool:
         頭 = 名の頭(物, 会社, 支給月)
     except ValueError:
         return False
-    return isinstance(名, str) and re.fullmatch(re.escape(頭) + r"\d+", 名) is not None
+    字 = _名の字()   # Drive から NFD で渡る名も同じ名と照らす
+    return isinstance(名, str) and re.fullmatch(re.escape(字(頭)) + r"\d+", 字(名)) is not None
+
+
+def 置き場の名の外(名たち, 会社: str, 支給月: str) -> list[str]:
+    """2_出す物/ の直下の名のうち、その会社・支給月の置き場の名の形（出す物・渡す物の `<物>_<会社>_<支給月>_v<n>`・
+    回は 月・賞与・拡張子つきも）のどれでもない名（並びの順のまま）。名の形の外の物（前の仕組みの確認ページの写し・
+    前の月の字の名・「(1)」の写しなど）が置き場に残ると、前の版の番号と出した物が人に見分けられない＝出す前に止める。
+    支給月が読めなければ全部を外として返す（黙って通さない）。"""
+    頭たち = []
+    for 回 in 回たち:
+        try:
+            字 = 出す支給月(支給月, 回)
+        except ValueError:
+            continue
+        頭たち += [名の頭(物, 会社, 字) for 物 in (*出す物の置き場, *渡す物の置き場)]
+    字 = _名の字()   # 照らすのは NFC の字・返すのは渡された字のまま
+    頭たち = [字(頭) for 頭 in 頭たち]
+    return [n for n in 名たち
+            if not (isinstance(n, str) and any(re.fullmatch(re.escape(頭) + r"\d+(\.[^./]*)?", 字(n)) for 頭 in 頭たち))]
 
 
 @dataclass(frozen=True)
@@ -141,13 +174,14 @@ def _名を付ける(物: str, 会社: str, 支給月: str, 今ある名, 履歴
     if not str(会社).strip() or str(会社) != str(会社).strip() or re.search(r'[/\\\x00-\x1f]', str(会社)):
         raise ValueError(f"会社は会社の呼び名（型の列「会社」と同じ字・前後の空白と / \\ と制御の字の無い字）で渡す: {会社!r}")
     頭 = 名の頭(物, 会社, 支給月)
-    pat = re.compile(re.escape(頭) + r"(\d+)(\.[^./]*)?$")
+    字 = _名の字()   # Drive の名は NFD で渡る事がある＝NFC に揃えて照らす（照らさずに v1 を付け直さない）。移す名は渡された字のまま
+    pat = re.compile(re.escape(字(頭)) + r"(\d+)(\.[^./]*)?$")
     前 = []
     for n in 今ある名:
-        m = pat.match(str(n))
+        m = pat.match(字(n))
         if m:
             前.append((int(m.group(1)), str(n)))
-    古い = [int(m.group(1)) for m in map(pat.match, map(str, 履歴にある名)) if m]
+    古い = [int(m.group(1)) for m in map(pat.match, map(字, 履歴にある名)) if m]
     版 = max([v for v, _ in 前] + 古い, default=0) + 1
     return 出す名(フォルダ=置き場の表[物], 名=f"{頭}{版}", 版=版,
                  履歴へ移す=tuple(n for _, n in sorted(前)))

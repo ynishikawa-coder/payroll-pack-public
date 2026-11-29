@@ -21,7 +21,7 @@ Drive へは書かない・消さない（読む口 子を並べる・タブを�
   答えに振り分け    … 質問と回答「答え」の 回答 が同じ問いの「振り分け」の 値 の写し（答えの原本へのリンクの無い行を消す物に）
   聞いた支給月     … 質問と回答「問い」の 聞いた支給月 が空か `YYYY-MM` でない（聞いた日 の年月を書く物に）
 
-使い方: python 道具/移しの点検.py [--根 <事務所の根の id>] [--間 1.1]
+使い方: python 道具/移しの点検.py [--根 <事務所の根の id>]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。
   終わりの値: 0＝誤り無し・1＝誤りが在る・2＝道具が読めない（根・鍵・型のタブが無い）。
 """
@@ -32,7 +32,6 @@ import importlib.util
 import json
 import re
 import sys
-import time
 import unicodedata
 from pathlib import Path
 
@@ -56,25 +55,27 @@ _spec.loader.exec_module(管理表)
 
 
 class 読む口:
-    """Drive口 を読むだけに絞る（書く口を持たない）。呼ぶたびに 間 秒あける（1 分 60 回の上限の内）。"""
+    """Drive口 を読むだけに絞る（書く口を持たない）。間は実の口が決める（drive口/_google.py の 1 分の枠・429 の打ち直し）＝ここでは数えも待ちもしない。"""
 
-    def __init__(self, 口, 間: float = 0.0, 眠る=time.sleep) -> None:
-        self._口, self._間, self._眠る, self.回数 = 口, 間, 眠る, 0
+    def __init__(self, 口) -> None:
+        self._口 = 口
 
-    def _打つ(self, f, *a):
-        if self.回数 and self._間:
-            self._眠る(self._間)
-        self.回数 += 1
-        return f(*a)
+    @property
+    def 打った数(self):
+        """実の口が Google へ打った数（打ち直し・続きの頁も含む）。数えない口（作り物など）は None。"""
+        return getattr(self._口, "打った数", None)
 
     def 子を並べる(self, i):
-        return self._打つ(self._口.子を並べる, i)
+        return self._口.子を並べる(i)
 
     def タブを並べる(self, i):
-        return self._打つ(self._口.タブを並べる, i)
+        return self._口.タブを並べる(i)
 
     def 表を読む(self, i, 範囲):
-        return self._打つ(self._口.表を読む, i, 範囲)
+        return self._口.表を読む(i, 範囲)
+
+
+月のフォルダの道 = "月のフォルダはその月の勤怠を置く人が作る（移しは中身の無い月の空のフォルダを作らない）"   # 移しを当てる.py もこれを読む（1 か所）
 
 
 def _字(v) -> str:
@@ -241,7 +242,7 @@ def 点検(口, 根id: str, *, 当てる用: bool = False) -> dict:
                      _セルの当て(設定id, s["タブ"], s["セル"], 一覧の格子))
             else:
                 v = dict(zip(管理表.今の見出し("月の状況", 管["月の状況"]), s["値"]))
-                c = 名から.get(v.get("会社"), 事務所)
+                c = v.get(鍵) or 事務所   # 行は顧客ID で引く（会社の呼び名では探さない）
                 r.誤り(c, "月の状況の行が無い", v.get("支給月"))
                 r.案(c, "書く物", {"本": "管理表", "タブ": 管理表.Driveのタブ("月の状況"), "する": "行を足す",
                                   "支給月": v.get("支給月"), "道": "管理表.py 月の段"},
@@ -346,8 +347,8 @@ def _月のフォルダを照らす(口, fid, 会社, r: _結果, 台帳の支�
             名 = _月の名(*k, ずれ(k))
             r.誤り(c, "月のフォルダが無い", 名)
             r.案(c, "書く物", {"本": 型の口.名("月ごと"), "する": "フォルダを作る", "フォルダ": 名,
-                              "道": "drive口/置き場.py 月の置き場（作る=True）"}, {"親": fid, "名": 名})
-        out.append({"会社": 会社["会社"], "支給月": _月の名(*k, 月.get(k, ずれ(k)))})
+                              "道": 月のフォルダの道}, {"親": fid, "名": 名})
+        out.append({鍵: c, "会社": 会社["会社"], "支給月": _月の名(*k, 月.get(k, ずれ(k)))})
     return out
 
 
@@ -465,17 +466,17 @@ def 誤りの数(結果: dict) -> int:
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="移しの誤りを読むだけで照らす（Drive へは書かない）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
-    p.add_argument("--間", type=float, default=1.1, help="Drive を呼ぶ間の秒（1 分 60 回の上限の内）")
     a = p.parse_args(argv)
     try:
         import drive口
         根id = 置き場の口.根を受け取る(a.根)
-        口 = 読む口(drive口.開く(), a.間)
+        口 = 読む口(drive口.開く())
         結果 = 点検(口, 根id)
-    except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない（型の名と訳だけ）
-        print(f"読めない: {type(e).__name__}: {e}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 — 訳は drive口.訳 の 1 か所（Google の赤の字は出さず型の名と状態だけ）
+        import drive口
+        print(f"読めない: {drive口.訳(e, (置き場の口.引けない,))}", file=sys.stderr)
         return 2
-    print(json.dumps({"Drive を呼んだ回数": 口.回数, "会社": 結果}, ensure_ascii=False, indent=1))
+    print(json.dumps({"Google へ打った頼みの数": 口.打った数, "会社": 結果}, ensure_ascii=False, indent=1))
     n = 誤りの数(結果)
     print(f"誤り {n} 件（書く物 {sum(len(v['書く物']) for v in 結果.values())}・消す物 "
           f"{sum(len(v['消す物']) for v in 結果.values())}・問う物 {sum(len(v['問う物']) for v in 結果.values())}）",

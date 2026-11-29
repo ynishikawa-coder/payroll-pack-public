@@ -17,6 +17,9 @@
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
 exit: 0＝当てた（か試しで通る・当てる md 手順が無い）／2＝止めた（1 つも書いていない。書く途中で落ちた時だけ 書いた に
 当てた md が残る＝打ち直せば当たった md は飛ばす）。止めた時は 残りの手順 を返さない（書き戻しは全部か無しか）。
+返す形は〔口: 書く手順を当てる〕と同じ {当てた, 残りの手順, 赤}（当てた＝「md を書き換える: <先>」・既に当たっていた md は
+「（既に当たっていた）」付き）に、書いた・既に当たっていた（md の名だけの並び）を添える。どこで落ちても生の traceback を
+出さず、伏せた訳の 赤 と exit 2 で返す。
 """
 from __future__ import annotations
 
@@ -68,9 +71,19 @@ def _手順を読む(入力) -> list:
 def 当てる(口, 会社の置き場: dict, 入力, *, 書かない: bool = False) -> tuple[int, dict]:
     """md を書き換える 手順を 1_決まり の md へ当てる。返り: (exit, stdout に出す JSON)。止める時は何も書かない。"""
     code, out = _当てる(口, 会社の置き場, 入力, 書かない=書かない)
+    return code, _形(out)
+
+
+def _形(out: dict) -> dict:
+    """返す形を〔口: 書く手順を当てる〕にそろえる（当てた・残りの手順・赤）。赤の訳から id の形を伏せる。"""
+    out.setdefault("書いた", [])
+    out.setdefault("既に当たっていた", [])
+    out.setdefault("残りの手順", [])
+    out["当てた"] = ([f"{_する}: {n}" for n in out["書いた"]]
+                    + [f"{_する}: {n}（既に当たっていた）" for n in out["既に当たっていた"]])
     if out.get("赤"):
         out["赤"] = 伏せる(out["赤"])
-    return code, out
+    return out
 
 
 def _当てる(口, 会社の置き場: dict, 入力, *, 書かない: bool) -> tuple[int, dict]:
@@ -163,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     def 出す(code, out):
-        print(json.dumps(out, ensure_ascii=False, indent=1))
+        print(json.dumps(_形(out), ensure_ascii=False, indent=1))
         return code
 
     try:
@@ -182,7 +195,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return 出す(*当てる(口, 置き場, 入力, 書かない=a.試しに書かない))
     except drive口.上限 as e:   # 読む・引く所の上限＝まだ何も書いていない（書く途中の上限は 当てる が書いた物と返す）
-        return 出す(2, {"書いた": [], "残りの手順": [], "赤": 伏せる([str(e)])})
+        return 出す(2, {"書いた": [], "残りの手順": [], "赤": [str(e)]})
+    except Exception as e:  # noqa: BLE001  ほかの誤り＝生の traceback を出さず伏せた訳で止める（書く途中は 当てる が書いた物と返す）
+        return 出す(2, {"書いた": [], "残りの手順": [], "赤": [f"Drive: {type(e).__name__}: {e}"]})
 
 
 if __name__ == "__main__":

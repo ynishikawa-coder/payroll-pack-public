@@ -138,7 +138,7 @@ def test_委託の出張日数が仮でも出張日額を同じ回に問う(tmp_
 def test_委託の式が無ければ値なしの仮(tmp_path):
     r = _回す(tmp_path, 決まり(), _委託())
     assert _値(r)["委託分の差引支給額"] is None and _値(r)["委託分の課税計"] is None and r["人"][0]["状態"] == "仮"
-    assert any(q["何が無いか"] == "委託.式 が無い" for q in r["問い"])
+    assert any(q["何が無いか"] == "「委託.式」が無い" for q in r["問い"])
 
 
 # ---- 委託の源泉（法の表/源泉_報酬）

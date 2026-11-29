@@ -40,4 +40,4 @@ def test_会社の暦が無ければその人の所定日数で比べて仮(tmp_
     r = ひなた紙工(tmp_path, 皆勤の会社の暦, 19, 会社の暦=None)
     assert 値たち(r)["皆勤手当"] == 7000
     assert r["人"][0]["状態"] == "仮"
-    assert any("会社の段の 時間.暦 が無い" in q["何が無いか"] for q in r["問い"])
+    assert any("会社の段の暦が無い" in q["何が無いか"] for q in r["問い"])

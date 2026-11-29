@@ -13,13 +13,14 @@ import 月次  # noqa: E402
 from drive口 import 置き場 as 置  # noqa: E402
 from drive口.作り物 import 作り物のDrive  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
+import 作り物の顧客ID as 顧客  # noqa: E402
 
 _s = importlib.util.spec_from_file_location("社員IDと前の番号_試験の例", 根 / "tests" / "月次" / "月次_試験の例.py")
 例 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(例)
 
 マ = 型の口.名("マスタ")
-顧, 月 = "C9001", "2099-02"
+顧, 月 = 顧客.自社, "2099-02"
 前の番号の列 = 型の口.Driveの列の読み替え(マ)["旧NO"]
 
 
