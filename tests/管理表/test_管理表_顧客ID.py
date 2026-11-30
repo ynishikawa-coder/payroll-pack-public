@@ -36,7 +36,8 @@ def _当てる(値: list[list], 手順: list[dict]) -> list[list]:
     値 = [list(r) for r in 値]
     for x in 手順:
         if x["する"] == "行を足す":
-            値.append(list(x["値"]))
+            assert all(isinstance(r, dict) for r in x["値"])
+            値 += [[r.get(c, "") for c in 値[0]] for r in x["値"]]
             continue
         assert x["する"] == "値を書く"
         列 = 値[0].index(x["列"])
@@ -217,7 +218,9 @@ def test_一周_立ち上げは今の型の見出しを足し_もう一度当て
     今のタブ = {管理表.Driveのタブ(n): [] for n in 管理表.全部の見出し()}
     手順 = 管理表.立ち上げ({"今のタブ": 今のタブ})
     for s in 手順:
-        今のタブ[s["タブ"]] = [s.get("見出し") or s["値"]]
+        if s["する"] == "値を書く":
+            assert s["範囲"].startswith("A1:") and s["範囲"].endswith("1")
+            今のタブ[s["タブ"]] = [list(r) for r in s["値"]]
     assert all(v[0][0] == "顧客ID" for v in 今のタブ.values())
     assert 管理表.立ち上げ({"今のタブ": 今のタブ}) == []
 
