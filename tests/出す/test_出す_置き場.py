@@ -309,7 +309,7 @@ def test_会社は顧客IDで渡しても呼び名で渡しても同じ人と出
     b = _回して読む(monkeypatch, capsys, 手.会社)
     assert a[0] == b[0] == 手.会社   # 月を回す は呼び名を受ける（顧客ID を受けない）
     assert len(a[2]) > 1 and a[2] == b[2]   # 出す人と出した表が同じ（0 人でない）
-    assert a[1] == b[1] and a[1]["会社"] == 手.会社
+    assert a[1] == b[1] and a[1]["顧客ID"] == 顧客.自社 and "会社" not in a[1]   # 出す の返りは顧客ID だけ（会社名を出さない）
     assert a[3] == b[3] and [r[0] for r in a[3][1:]] == [手.会社]   # 管理表の行は呼び名の 1 行（顧客ID の行を足さない）
 
 
