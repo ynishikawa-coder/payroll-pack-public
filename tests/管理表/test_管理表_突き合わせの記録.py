@@ -53,7 +53,8 @@ def _当てる(値, 手順, タブ):
         if s["タブ"] != 表.Driveのタブ(タブ):
             continue
         if s["する"] == "行を足す":
-            値.append(list(s["値"]))
+            assert all(isinstance(r, dict) for r in s["値"])
+            値 += [[r.get(c, "") for c in 値[0]] for r in s["値"]]
         else:
             列 = s["セル"].rstrip("0123456789")
             i = int(s["セル"][len(列):]) - 1
