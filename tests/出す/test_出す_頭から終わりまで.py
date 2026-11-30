@@ -133,7 +133,8 @@ def test_有給の始めの日の問いは設問と確認ページを通って�
     格子 = {}
     for x in 足す手:
         if x["する"] == "行を足す":
-            格子.setdefault(x["タブ"], [問答.見出し(問答._タブの役(x["タブ"]))]).extend(x["値"])
+            g = 格子.setdefault(x["タブ"], [問答.見出し(問答._タブの役(x["タブ"]))])
+            g.extend(問答.足す行を置く(問答.ファイル(), x["タブ"], g, x["値"]))   # 名で持つ行を見出しの位置へ
     表 = 問答.読む(格子)
     鍵 = q.鍵
     [振] = [f for v in 表.問いたち[0].選択肢の振り分け.values() for f in v]
@@ -283,7 +284,12 @@ def _出す(monkeypatch, capsys, 会社の値, 壊す=None):
 
 
 def _除いた(out):
-    return {str(x["NO"]): str(x["理由"]) for x in out["除いた人"]}
+    """NO → その人の訳たち（出す は訳ごとに NO を束ねて返す＝人ごとに読み戻す）。"""
+    訳 = {str(n): [] for n in out["除いた人"]}
+    for x in out["除いた訳"]:
+        for n in x["NO"]:
+            訳[str(n)].append(x["理由"])
+    return {n: str(v) for n, v in 訳.items()}
 
 
 @pytest.mark.parametrize("状態, 訳", [("まだ", "締めの記録が「まだ」"), (None, "締めの記録に行が無い")])
