@@ -49,7 +49,9 @@ def test_名の形の外が在れば何も出さず訳と名を言う(外の名)
     code, out = 出す.出す(口, 置き場, "2099-01", "月")
     assert code == 2 and out["出した"] is False
     赤 = [r for r in out["赤"] if "置き場の名の形" in r]
-    assert len(赤) == 1 and 外の名 in 赤[0] and "9_履歴" in 赤[0], out
+    伏せた名 = 外の名.replace(会, 置き場["顧客ID"])   # 出す の返りは会社名を出さず顧客ID で言う（file の名の中も）
+    assert len(赤) == 1 and 伏せた名 in 赤[0] and "9_履歴" in 赤[0], out
+    assert 会 not in str(out), out
     assert 元._中身(口) == 前   # 出す物も履歴も動かさない（管理表の止まりの 1 行だけ）
 
 
