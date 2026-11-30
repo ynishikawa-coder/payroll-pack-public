@@ -5,12 +5,18 @@
 多くの試験は「決まりは答え済み」の前提で 1 つの決まりの振る舞いを見る＝ここでその答えを 1 か所で渡す（試験ごとに 58 の名を書かない）。
 答えの無い決まりが仮になる事を見る試験は `@pytest.mark.既定の答え無し` を付けて、この答えを外す（tests/計算/test_計算_黙って埋めない.py）。
 """
+import os
+import tempfile
+
 import pytest
 
 from 芯 import 設定
 
 
 def pytest_configure(config):
+    # 書く口の証の鍵（初期設定/_書く口の証.py）は試験だけの置き場に作る＝手元の本当の鍵を読まない・作らない
+    #（試験の file が読み込みの時に証を組むので、集める前に置き場を決める）
+    os.environ["XDG_STATE_HOME"] = tempfile.mkdtemp(prefix="証の鍵-")
     config.addinivalue_line("markers", "既定の答え無し: 作り物の事務所の「既定」の答えを外す（空の決まりを仮＋問いにする事を見る）")
 
 

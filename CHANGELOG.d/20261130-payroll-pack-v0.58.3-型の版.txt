@@ -1,0 +1,1 @@
+- 直し: 版 v0.58.3 の PR が `python3 scripts/changelog.py 版` の上げた 初期設定/型.json の `版`（55→56）を commit に入れずに main へ入ったので、型.json を節の書く 56 へ上げた。`版` の口は書いた後に、版の PR へ入れる file の全部（CHANGELOG の外の 型.json・直し_NNNN.json も）を挙げる。枝が型の版を先に取ったかの照らし（tests/test_骨.py）は、main の CHANGELOG の節がもう書いた番号まで型を上げる枝を通す（越えれば今までどおり止める）。
