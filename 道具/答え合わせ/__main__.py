@@ -6,6 +6,8 @@ JSON を受けて JSON を返す。Drive を開かない。
   照らす --芯 芯.json --答え 答え.json --つなぎ つなぎ.json [--前の記録 記録.json] [--N <数・省くと項目の辞書の既定>] --出す 差.json
   出所を見る --変更の記録 記録.json --答え 答え.json [--答えの資料 名...] [--質問と回答 問い.json] [--会社 名]
             [--事務所の質問と回答 問い.json] [--md md.json] [--台帳 台帳.json] [--照らし 差.json] [--例 例.json] --出す 出所.json
+  逆算   --候補 候補.json --答え 答え.json --つなぎ つなぎ.json --今日 YYYY-MM-DD --出す 逆算.json
+  戻す   --変更の記録 記録.json [--突き合わせの差 差.json] [--直し 直し.json] --今日 YYYY-MM-DD --支給月 YYYY.MM支給 --出す 戻し.json
 
 つなぎ.json: {"欄": [{"項目", "欄", "形"}...], "読まない見出し": [...], "鍵の見出し": [...], "氏名の見出し": [...]}（欄の並びだけでもよい）
 芯.json: {"行": [人×項目の行...], "人の状態": [{"支給月", "会社", "NO", "状態"}...]}（行の並びだけでもよい）
@@ -14,7 +16,12 @@ JSON を受けて JSON を返す。Drive を開かない。
 記録.json: マスタ「変更の記録」の行（列名の dict の並び）。問い.json: 質問と回答 のタブの名 → 格子（1_問い・2_答え・3_振り分け の
 2 次元の並び。前の 1 枚の表の行の並びは使い方の誤りで 2）。
 終わりの値: 読む＝要確認 0 で 0・あれば 1／照らす＝差の行 0 かつ要確認 0 で 0・ほかは 1／
-出所を見る＝照らしで確かめていない過去の結果を出所とする値（と出所の無い値）が 0 で 0・あれば 1（毎月へ進まない）。
+出所を見る＝照らしで確かめていない過去の結果を出所とする値（と出所の無い値）が 0 で 0・あれば 1（毎月へ進まない）／
+逆算＝全部が型3（聞く種が無い）で 0・型4/型5 があれば 1／戻す＝足す行 0 で 0・あれば 1。
+候補.json: [{"種", "会社", "項目", "適用支給月", "NO"?, "型の名"?, "候補": [{"値", "拠り所", "芯の行", "人の状態"?, "仮の人の行"?}...]}...]
+  （足りない値ごと。芯の行・人の状態 は 照らす の 芯.json と同じ形。殻が候補ごとに芯を回して渡す・パックは候補を置かない）。
+逆算.json: {"決めた": [逆算.候補を決める の返し...], "記録の行": [...], "候補の額": {...}}（種の差し替えは 逆算.種を差し替える）。
+戻す: 差.json＝毎月の突き合わせの差の行（会社・NO・項目・差・差の見立て の dict の並び）、直し.json＝事務所の直し [{会社, 項目, NO?, 値}]。
 どの口も、道具そのものが壊れた（読めない file・形の違う JSON・使い方の誤りなど）時は 2＝結果ではない（出す file は書かれない・毎月へ進まない）。
 過去の結果の照らし（過去の結果の照らしの字（書き方の正本は `月次/例の確かめ.py` の `過去の結果の書き方`））を出所にした値は --照らし の差の表で差 0 の時だけ通す。
 """
@@ -25,7 +32,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import 出所を見る as 出所, 答えの読み口, 照合の段
+from . import 出所を見る as 出所, 答えの読み口, 照合の段, 逆算 as _逆算
 from .表 import 表にする
 
 
@@ -97,6 +104,41 @@ def 出所を見る(a) -> int:
     return 1 if r.止める else 0
 
 
+def _状態(xs) -> dict:
+    return {(x["支給月"], x["会社"], x["NO"]): x["状態"] for x in xs or ()}
+
+
+def 逆算(a) -> int:
+    _j = _読む_json(a.答え)
+
+    class 答え:   # 照らす の呼び口と同じ形（答えの 要確認 を落とさない）
+        行たち = _j["行"]
+        要確認 = tuple(_j.get("要確認", ()))
+    つなぎ = _つなぎ(a.つなぎ)["欄"]
+    決めた = []
+    for d in _読む_json(a.候補):
+        候補 = [{**c, "人の状態": _状態(c.get("人の状態"))} for c in d["候補"]]
+        決めた.append(_逆算.候補を決める(d["種"], 候補, 答え, つなぎ, 会社=d["会社"], 項目=d["項目"],
+                                    適用支給月=d["適用支給月"], 今日=a.今日, NO=d.get("NO", ""), 型の名=d.get("型の名", ""),
+                                    人の事実=d.get("人の事実")))
+    額 = {}
+    for x in 決めた:
+        額.update(x["候補の額"])
+    _書く(a.出す, {"決めた": 決めた, "記録の行": [x["記録の行"] for x in 決めた if x["記録の行"]],
+                "種": [x["種"] for x in 決めた if x["種"]], "候補の額": 額})
+    聞く = [x for x in 決めた if x["種"]]
+    print(f"{a.出す}: {len(決めた)} 件・型3 {len(決めた) - len(聞く)}・聞く {len(聞く)}", file=sys.stderr)
+    return 1 if 聞く else 0
+
+
+def 戻す(a) -> int:
+    r = _逆算.戻す(_読む_json(a.変更の記録), _読む_json(a.突き合わせの差) if a.突き合わせの差 else (),
+                 _読む_json(a.直し) if a.直し else (), 今日=a.今日, 支給月=a.支給月)
+    _書く(a.出す, r)
+    print(f"{a.出す}: 見た {r['見た']} 行・足す {len(r['足す行'])} 行", file=sys.stderr)
+    return 1 if r["足す行"] else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m 道具.答え合わせ", description="初期設定の照らし（過去の結果と人×項目で照らす本番の 0 段の手順）")
     sub = ap.add_subparsers(dest="口", required=True)
@@ -129,8 +171,21 @@ def main(argv=None) -> int:
     o.add_argument("--照らし", help="照らす の出す 差.json（過去の結果の照らしを出所にした値の人×項目の一致を見る）")
     o.add_argument("--例", help="例の行の JSON（確かめた人 の過去の結果の照らしを見る。md の給与のルールの例も読む）")
     o.add_argument("--出す", required=True)
+    g = sub.add_parser("逆算")
+    g.add_argument("--候補", required=True)
+    g.add_argument("--答え", required=True)
+    g.add_argument("--つなぎ", required=True)
+    g.add_argument("--今日", required=True)
+    g.add_argument("--出す", required=True)
+    b = sub.add_parser("戻す")
+    b.add_argument("--変更の記録", required=True)
+    b.add_argument("--突き合わせの差")
+    b.add_argument("--直し")
+    b.add_argument("--今日", required=True)
+    b.add_argument("--支給月", required=True)
+    b.add_argument("--出す", required=True)
     a = ap.parse_args(argv)
-    return {"読む": 読む, "照らす": 照らす, "出所を見る": 出所を見る}[a.口](a)
+    return {"読む": 読む, "照らす": 照らす, "出所を見る": 出所を見る, "逆算": 逆算, "戻す": 戻す}[a.口](a)
 
 
 if __name__ == "__main__":
