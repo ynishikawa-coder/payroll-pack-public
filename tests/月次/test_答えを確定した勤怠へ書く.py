@@ -214,6 +214,22 @@ def test_無い物と合わない物は名を挙げて止め何も書かない(�
     assert out["当てた"] == [] and d.物 == 前
 
 
+def test_組んだ原本がGoogleの物で置かれていればJSONの崩れと言わずに止める():
+    """組んだ原本が Google の物（ドキュメントなど）に変わって置かれた時、「JSON として読めない」と取り違えず、Google の物で
+    読めない訳と、作り直して Google の物を外す直し方を出す（Googleの物は読めない は ValueError の一種＝広い受けに飲まれない）。"""
+    d, 置き場, 入, ids = _会社()
+    _一回目(d, 置き場, 入, 原本だけ=True)
+    x = d.名で引く(ids[届いた物], _原本たち(d, ids)[0])
+    d.物[x["id"]]["mimeType"] = "application/vnd.google-apps.document"
+    前 = copy.deepcopy(d.物)
+    code, out = 書.書く(d, 置き場, 月)
+    assert code == 2, out
+    赤 = [s for s in out["赤"] if x["name"] in s]
+    assert len(赤) == 1 and "JSON として読めない" not in 赤[0], out["赤"]
+    assert "Google のドキュメント" in 赤[0] and "1 回目" in 赤[0] and "から外して" in 赤[0], 赤
+    assert out["当てた"] == [] and d.物 == 前
+
+
 @pytest.mark.parametrize("支給月", ["2027-13", "", "二月"])
 def test_読めない支給月は止める(支給月):
     d, 置き場, _, _ = _会社()
