@@ -25,7 +25,8 @@ class Drive口(Protocol):
     def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]: ...  # 同じシートの範囲たちを 1 回の頼みで（並びは範囲たちのまま。使う側は まとめて読む を通す）
     def タブを足す(self, シートid: str, タブたち: list[str]) -> None: ...  # 在るシートへ足りないタブだけを後ろへ足す（改名しない・消さない・何度打っても同じ）
     def 名を変える(self, file_id: str, 新しい名: str) -> None: ...  # file の名だけを変える（中身・親はそのまま）
-    def ファイルを読む(self, file_id: str) -> bytes: ...
+    def ファイルを読む(self, file_id: str) -> bytes: ...  # 中身を持つ file だけ（Google の物は拒む＝書き出しは 1 枚目のタブしか出ない。タブは 表を読む・写しは ファイルを複製する）
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str: ...  # file を丸ごと写した新しい file id（シートは全部のタブ・中身・mime をそのまま＝元は変えない）
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str: ...  # 新しい file id
     def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None: ...  # 在る file の中身だけを置き換える（作らない・名と親と mime はそのまま・Google の物は拒む・無ければ 見つからない）
     def シートを作る(self, 親id: str, 名: str, タブたち: list[str] | None = None) -> str: ...  # タブたち＝その名のタブを並びどおりに
@@ -94,7 +95,37 @@ class 版が違う(RuntimeError):
     """読んだ後にほかの人・ほかの窓が書いた（版か行が読んだ時と違う）。上書き・消しをせず止める。"""
 
 
-_訳を出してよい赤 = (開けない, 上限, 版が違う, 見つからない, 消せない)
+class Googleの物は読めない(ValueError):
+    """ファイルを読む に Google の物（application/vnd.google-apps.*＝ドキュメント・シート・スライドなど）を渡した。
+    Google の物は中身の bytes を持たず、書き出し（files.export）はタブのある物の 1 枚目のタブしか出さない＝黙ってほかのタブを
+    落とす。書き出さずに止める。決まりの md は .md の file で置く（型.json の md の雛形）。
+    人に見せる字の正本はここ: わけ（何が起きたか）と 直し方（事務所の人が何をどこへ置き直すか）。置き直し方がほかの所
+    （例 1 回目が作る組んだ原本）は、受けた側が わけ に自分の直し方を付ける。"""
+
+    _種類 = {"document": "ドキュメント", "spreadsheet": "スプレッドシート", "presentation": "スライド", "form": "フォーム"}
+    直し方 = "中身をファイルに保存し（決まりは .md のファイル）、同じフォルダに同じ名で置き直してください（Google の物はそのフォルダから外す）"
+
+    def __init__(self, mime: str = "", 何: str = "") -> None:
+        self.mime = mime
+        super().__init__(self.わけ(mime) + "＝" + self.直し方 + (f"（{何}）" if 何 else ""))
+
+    @classmethod
+    def わけ(cls, mime: str = "") -> str:
+        種類 = cls._種類.get(mime.rsplit(".", 1)[-1], "物") if mime.startswith("application/vnd.google-apps.") else "物"
+        return (f"Google の{種類}（{mime or '種類が分からない'}）はそのまま読めない"
+                "（Google の書き出しは 1 枚目のタブしか出さず、2 枚目から黙って落ちる）")
+
+
+class シートは読めない(Googleの物は読めない):
+    """ファイルを読む にシートを渡した（書き出しは 1 枚目のタブしか出ない＝黙ってほかのタブを落とす）。読まずに止める。
+    コードの直し: タブを読むのは 表を読む（タブの名は 月次/台帳の名 で引く）、丸ごと写すのは ファイルを複製する。
+    人に見せる字は Googleの物は読めない と同じ（決まりなどの置き場にシートが置かれた時、事務所の人の直し方になる）。"""
+
+    def __init__(self, 何: str = "") -> None:
+        super().__init__("application/vnd.google-apps.spreadsheet", 何)
+
+
+_訳を出してよい赤 = (開けない, 上限, 版が違う, 見つからない, 消せない, Googleの物は読めない)
 
 
 def 字にする(中身: bytes | str) -> str:
@@ -169,6 +200,7 @@ def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイ�
 # 足すのはオーナーの同意を取った時だけ（消しは戻せない操作＝核 §1）。tests/test_骨.py が呼ぶ所と表を照らす。
 消してよい命令: dict[str, frozenset[str]] = {
     "道具/移しを当てる.py": frozenset({"行を消す"}),   # 移しの点検の 消す物（前の形の写しの行）を、人が印を照らして当てる時だけ
+    "道具/マスタの行を消す.py": frozenset({"行を消す"}),   # マスタの要らない行（と指す変更の記録）を、控えを 9_履歴 に置いて読み戻せた時だけ
 }
 
 

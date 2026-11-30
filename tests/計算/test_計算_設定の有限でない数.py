@@ -12,6 +12,7 @@ from 作る_計算 import 回す, 決まり
 
 from 芯 import 設定
 
+有限でない = "有限の数でない（NaN・Infinity は数として扱わない）"   # 期待の字は試験の側で書く（芯/設定.py の 有限でない訳 を読まない＝字が誤って変わると赤）
 有限でない字 = ("NaN", "nan", "sNaN", "Infinity", "-Infinity", "inf", " Infinity ")
 数の項目 = sorted((n, 所) for n, e in 設定.表().items() if e["形"] in 設定.数の形 for 所 in e["読む所"])
 
@@ -23,7 +24,7 @@ def test_数の形の有限でない字は外れ(名, 所, 字):
     assert [x.名 for x in 外] == [名]
     見当 = 設定.表()[名].get("見当")
     assert v.get(名) == 見当   # 見当の在る名は見当・無い名は外す（空として数え、見当で埋めるか止める）
-    assert 設定.有限でない訳 in 外[0].文()
+    assert f"」は{有限でない}（" in 外[0].文()
 
 
 @pytest.mark.parametrize("値", [Decimal("NaN"), Decimal("Infinity"), float("nan"), float("inf")])
@@ -56,4 +57,4 @@ def test_有限の数と項目の語はそのまま(名, 値):
 def test_計算は落ちずにその人を仮にして問う(tmp_path, 名, 字):
     r = 回す(tmp_path, 決=決まり(**{名: 字}))
     assert r["人"][0]["状態"] == "仮"
-    assert [q for q in r["問い"] if q["何が無いか"].startswith(f"{名}「{字}」は{設定.有限でない訳}")], r["問い"]
+    assert [q for q in r["問い"] if q["何が無いか"].startswith(f"{名}「{字}」は{有限でない}（")], r["問い"]
