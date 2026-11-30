@@ -1,9 +1,10 @@
 """作り物のDrive — 記憶の中だけで Drive口 を満たす（試験用。実の id・鍵を持たない）。"""
 from __future__ import annotations
 
+import copy
 import itertools
 
-from drive口 import 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -175,9 +176,21 @@ class 作り物のDrive:
 
     def ファイルを読む(self, file_id: str) -> bytes:
         x = self.物.get(file_id)
+        if x is not None and x["mimeType"] == シートのmime:
+            raise シートは読めない()   # 実の口と同じ（書き出しは 1 枚目のタブしか出ない＝読まずに止める）
+        if x is not None and x["mimeType"].startswith("application/vnd.google-apps."):
+            raise Googleの物は読めない(x["mimeType"])   # 実の口と同じ（ドキュメントも書き出さない）
         if x is None or "中身" not in x:
             raise 見つからない("file が無い")
         return x["中身"]
+
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str:
+        """実の files.copy と同じく丸ごと写す（シートは全部のタブ・格子・中身・mime。印と版は写さない＝新しい file）。"""
+        x = self.物.get(file_id)
+        if x is None or x["mimeType"] == フォルダのmime:
+            raise 見つからない("file が無い")
+        写す = {k: copy.deepcopy(v) for k, v in x.items() if k not in ("id", "name", "親", "版", "印")}
+        return self._作る(親id, 名, 写す.pop("mimeType"), **写す)
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         return self._作る(親id, 名, mime, 中身=bytes(中身))
