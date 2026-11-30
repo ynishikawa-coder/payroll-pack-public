@@ -23,10 +23,14 @@ Google へ打つ間は drive口 の実の口が決める（Sheets の 1 分の�
 出す「Google へ打った頼みの数」は実の口が打った数（打ち直し・続きの頁も含む・点検の読みも含む）。
 出す字に Drive の id・鍵・読んだ行の中身を入れない（タブ・行・列・支給月・項目の名・数だけ）。
 
-使い方: python 道具/移しを当てる.py [--根 <事務所の根の id>] [--会社 <顧客ID>] [--当てる] [--印 <乾いた回しの印>]
+使い方: python 道具/移しを当てる.py [--根 <事務所の根の id>] [--会社 <顧客ID>] [--本 <本>] [--タブ <タブ>] [--セル <セル>]
+                                  [--行 <行>] [--当てる] [--印 <乾いた回しの印>]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。
+  --本・--タブ・--セル・--行 を渡すと、点検の案のうちその全部に合う案だけを当てる（案は組み直さず選ぶだけ。乾いた回しで出す字の
+  本・タブ・セル・行 の値で渡す。行は 書く物のセルの行も合う）。値が当てる案（書く・足す・消す）に無ければ、何が無いかを言って止める。
+  --印 は絞った後の案の印（乾いた回しを同じ絞りで回して出た印を渡す）。
   --印 を渡すと、乾いた回しで見た案と今の案が同じ時だけ当てる（違えば止める）。
-  終わりの値: 0＝済んだ（当てる物が無い時も）・2＝読めない・3＝照らして違う／当てる途中で止まった。
+  終わりの値: 0＝済んだ（当てる物が無い時も）・2＝読めない／渡した会社・絞りが案に無い・3＝照らして違う／当てる途中で止まった。
 """
 from __future__ import annotations
 
@@ -66,8 +70,38 @@ def _表(x: dict) -> dict:
     return {k: v for k, v in x.items() if not k.startswith("_")}
 
 
-def 計画を組む(口, 結果: dict, 会社: str | None = None) -> dict:
+絞りの鍵 = ("本", "タブ", "セル", "行")   # 案の出す字の鍵（乾いた回しで見える値で絞る）
+
+
+def _案の値(x: dict, k: str) -> str:
+    """案 x の 絞りの鍵 k の字。行は 消す物の 行 か、書く物のセルの行（`_当て` の 行）。"""
+    v = x.get(k)
+    if v is None and k == "行":
+        v = (x.get("_当て") or {}).get("行")
+    return "" if v is None else str(v).strip()
+
+
+def _合う(x: dict, 絞り: dict) -> bool:
+    return all(_案の値(x, k) == v for k, v in 絞り.items())
+
+
+def _絞る(計画: dict, 絞り: dict) -> None:
+    """計画の案を 絞り の全部に合う物だけに選ぶ（組み直さない＝点検の案の物そのもの）。値が当てる案に無い・合わせると合う案が無い
+    なら 止める（何が無いかを言う）。当てない・問う物も同じ絞りで選ぶ（見せる字を絞った案に揃える）。"""
+    当てる案 = [x for p in 計画.values() for k in ("書く", "足す", "消す") for x in p[k]]
+    無い = [f"{k}「{v}」" for k, v in 絞り.items() if not any(_案の値(x, k) == v for x in 当てる案)]
+    if 無い:
+        raise 止める("絞りの " + "・".join(無い) + " が当てる案（書く・足す・消す）に無い（乾いた回しで出た案の値で渡す）")
+    if not any(_合う(x, 絞り) for x in 当てる案):
+        raise 止める("絞り（" + "・".join(f"{k}「{v}」" for k, v in 絞り.items()) + "）を全部合わせると合う当てる案が無い")
+    for p in 計画.values():
+        for k in ("書く", "足す", "消す", "当てない", "問う物"):
+            p[k] = [x for x in p[k] if _合う(x, 絞り)]
+
+
+def 計画を組む(口, 結果: dict, 会社: str | None = None, 絞り: dict | None = None) -> dict:
     """点検の結果（当てる用）→ {顧客ID: {広げる, 書く, 足す, 消す, 当てない, 問う物}}。会社 を渡せばその顧客ID だけ。
+    絞り（{本・タブ・セル・行: 字}）を渡せば、その全部に合う案だけ（`_絞る`。広げる は絞った後の案から決める）。
     広げる＝書く・足す先のセルがタブの格子（行の数 × 列の数）の外になるタブ。口 で今の格子を読む（シートごとに 1 度）。
     格子の外へは Google が 400（exceeds grid limits）で書かない＝当てる時に先に広げてから書く。"""
     if 会社 is not None and 会社 not in 結果:
@@ -92,6 +126,9 @@ def 計画を組む(口, 結果: dict, 会社: str | None = None) -> dict:
         for x in v["消す物"]:
             (p["消す"] if x.get("_当て") is not None else p["当てない"]).append(x)
         out[c] = p
+    絞り = {k: str(v).strip() for k, v in (絞り or {}).items() if v is not None}
+    if 絞り:
+        _絞る(out, 絞り)
     _広げる物を足す(口, out)
     return out
 
@@ -271,6 +308,8 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     p = argparse.ArgumentParser(description="移しの点検の案を Drive へ当てる（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--会社", default=None, help="この顧客ID だけ当てる")
+    for k in 絞りの鍵:
+        p.add_argument(f"--{k}", default=None, help=f"案をこの{k}の物だけに絞る（乾いた回しで出た字で渡す）")
     p.add_argument("--当てる", action="store_true", help="書く（無ければ並べるだけ）")
     p.add_argument("--印", default=None, help="乾いた回しで出た印（当てる時に案が同じかを照らす）")
     a = p.parse_args(argv)
@@ -278,7 +317,10 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
         根id = 置き場の口.根を受け取る(a.根)
         間 = 消しを開けた口(口 if 口 is not None else drive口.開く())
         結果 = 点.点検(点.読む口(間), 根id, 当てる用=True)
-        計画 = 計画を組む(間, 結果, a.会社)
+        計画 = 計画を組む(間, 結果, a.会社, {k: getattr(a, k) for k in 絞りの鍵})
+    except 止める as e:   # 渡した会社・絞りが案に無い（訳は顧客ID と絞りの字だけ）
+        print(f"止めた: {e}", file=sys.stderr)
+        return 2
     except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない（型の名と訳だけ）
         print(f"読めない: {_訳(e)}", file=sys.stderr)
         return 2

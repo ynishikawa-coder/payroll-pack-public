@@ -24,7 +24,8 @@ def _当てる(値: list[list], 手順: list[dict], タブ: str) -> list[list]:
     for x in 手順:
         assert x["タブ"] == 管理表.Driveのタブ(タブ) and x["書き方"] == "RAW"
         if x["する"] == "行を足す":
-            値.append(list(x["値"]))
+            assert all(isinstance(r, dict) for r in x["値"])
+            値 += [[r.get(c, "") for c in h] for r in x["値"]]
         else:
             列, 行 = h.index(x["列"]), int("".join(c for c in x["セル"] if c.isdigit())) - 1
             assert x["セル"].startswith(管理表.列の字(列))
@@ -89,5 +90,5 @@ def test_賞与の状況も同じ仕切りで拒む():
 def test_立ち上げは月の状況の在る前の管理表に賞与の状況のタブだけを足す():
     今 = {管理表.Driveのタブ(名): [h] for 名, h in 管理表.全部の見出し().items() if 名 != "賞与の状況"}
     手順 = 管理表.立ち上げ({"今のタブ": 今})
-    assert [(x["する"], x["タブ"]) for x in 手順] == [("タブを足す", 管理表.Driveのタブ("賞与の状況"))]
-    assert 手順[0]["見出し"] == 管理表.見出し("賞与の状況")
+    assert [(x["する"], x["タブ"]) for x in 手順] == [("タブを足す", 管理表.Driveのタブ("賞与の状況")), ("値を書く", 管理表.Driveのタブ("賞与の状況"))]
+    assert 手順[1]["値"] == [管理表.見出し("賞与の状況")]

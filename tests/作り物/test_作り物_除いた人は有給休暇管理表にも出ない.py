@@ -86,7 +86,7 @@ def test_期間の外の人に問いが残り有給の値が在っても止ま�
     振 = 例の振り分け("Q-作り物-171", 顧客.自社, 対象=払わない, 反映先="マスタ/社員", 何を="基本給", 値="1")
     code, out, o = _回す(monkeypatch, _会社の値([振]))
     assert code == 0 and out["出した"] is True, out
-    assert {a["NO"] for a in out["除いた人"]} == {払わない}, out
+    assert set(out["除いた人"]) == {払わない}, out
     for 物, 人 in _載せた(o).items():
         assert 払わない not in 人, (物, 人)
     assert _載せた(o)["有給休暇管理表"] == set(作.人たち) - {払わない}
@@ -112,7 +112,7 @@ def test_期間の外の人に段の仮が残れば有給休暇管理表にも�
     """仮が 1 つでも残る人は出さない＝期間の外の人の段の仮（給与は計算しないので読まない）も、有給の行には効きうる＝有給の関所で外す。"""
     code, out, o = _回す(monkeypatch, _会社の値(外の人の値={"時間.出勤簿が無い": "たぶん"}))
     assert code == 0 and out["出した"] is True, out
-    assert {a["NO"] for a in out["除いた人"]} == {払わない}
+    assert set(out["除いた人"]) == {払わない}
     assert all(払わない not in 人 for 人 in _載せた(o).values())
     assert _載せた(o)["有給休暇管理表"] == {"0001", "0002"}
 
