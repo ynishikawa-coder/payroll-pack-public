@@ -56,8 +56,9 @@ def 当てる(今: dict, 手順: list[dict]) -> dict:
                 while len(g) < a + i:
                     g.append([])
                 g[a + i - 1] = list(r)
-        elif x["する"] == "行を足す":
-            g += [list(r) for r in x["値"]]
+        elif x["する"] == "行を足す":   # 名の行 {列の名: 値} を在る見出し（1 行目）の名の位置へ置く（殻の 足す行を置く と同じ）
+            assert all(isinstance(r, dict) for r in x["値"]), x
+            g += [[r.get(c, "") for c in g[0]] for r in x["値"]]
         elif x["する"] == "行を消す":
             del g[x["行"] - 1]
         elif x["する"] in ("スプレッドシートを作る", "タブを足す"):
