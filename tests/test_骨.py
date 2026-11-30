@@ -367,8 +367,13 @@ def 番号を先に取った(根_: Path = 根) -> list[str] | None:
     if 今の節 - 前の節:
         return []   # 版を出す PR（番号を付ける 1 か所）
     赤 = []
+    前の記録 = git("show", f"{基}:CHANGELOG.md").stdout
     for 名, 正本 in 記録.型たち.items():
         前の型 = git("show", f"{基}:{正本}")
+        # main の節がもう書いた番号まで型を上げるのは先取りでない（版の PR が型.json を落として入った時の追いつき・v0.58.3）
+        書いた = max((int(n) for n in _型の版の字[名].findall(前の記録)), default=None)
+        if 前の型.returncode == 0 and (根_ / 正本).is_file() and 書いた is not None and json.loads(前の型.stdout)["版"] < 記録.型の版(根_, 名) == 書いた:
+            continue
         if 前の型.returncode == 0 and (根_ / 正本).is_file() and json.loads(前の型.stdout)["版"] != 記録.型の版(根_, 名):
             赤.append(f"{正本} の `版` を {json.loads(前の型.stdout)['版']}→{記録.型の版(根_, 名)} に変えた。{_番号の直し方}")
     足した = git("diff", "--name-only", "--diff-filter=A", 基, "--", 記録.直しの置き場).stdout.splitlines()
@@ -406,6 +411,20 @@ def test_番号を先に取ったのを見つけられる(tmp_path):
     _g(d, "checkout", "-qb", "claude/20990106-han")
     記録.release("v0.3.0", "2099-01-06", _合図, d)   # 版を出す PR は番号を付けてよい
     assert 記録.型の版(d) == 41 and 番号を先に取った(d) == []
+
+
+def test_節が書いた番号へ型を追いつかせるのは先取りでない(tmp_path):
+    # 版の PR が型.json の `版` を落として main へ入った時（v0.58.3）、直す枝が節の番号まで上げるのは通し、越えるのは止める
+    d = _型の置き場(tmp_path, 40)
+    (d / "CHANGELOG.md").write_text("# C\n\n## [v0.3.0] - 2099-01-06\n- 互換が切れる: 初期設定の型の版 41: z\n", encoding="utf-8")
+    _g(d, "init", "-q", "-b", "main")
+    _g(d, "add", "-A"); _g(d, "commit", "-qm", "型を落とした版")
+    _g(d, "checkout", "-qb", "claude/20990107-oitsuku")
+    型 = d / "初期設定" / "型.json"
+    型.write_text(型.read_text(encoding="utf-8").replace('"版": 40', '"版": 41'), encoding="utf-8")
+    assert 番号を先に取った(d) == []
+    型.write_text(型.read_text(encoding="utf-8").replace('"版": 41', '"版": 42'), encoding="utf-8")   # 壊す: 節の番号を越えた
+    assert len(番号を先に取った(d)) == 1
 
 
 # 名の無い「型の版 N」は初期設定の型・「管理表の型の版 N」などは名の型と比べる。

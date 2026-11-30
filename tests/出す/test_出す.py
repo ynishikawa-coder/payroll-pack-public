@@ -211,7 +211,7 @@ def test_全員が仮なら何も書かず誰のどの訳かを返す(仮, 当�
     code, out = 出す.出す(口, 置き場, "2099-01", "給与", 回す=全員仮の回す口(仮))
     assert code == 2 and out["出した"] is False
     assert any(r.startswith("仮: ") and 当たる in r for r in out["赤"]), out
-    assert [a["NO"] for a in out["除いた人"]] == ["1", "2"]
+    assert out["除いた人"] == ["1", "2"]
     止まりを残しただけ(口, 置き場, 前, out)
 
 
