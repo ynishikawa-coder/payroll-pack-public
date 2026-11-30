@@ -387,6 +387,10 @@ def main(argv: list[str]) -> int:
         return 1 if errs else 0
     if len(a) in (3, 4) and a[0] == "版":   # 合図の URL が無い 3 つの形も受けて、誰に何を聞くかを言って止める
         print(f"changelog: {release(a[1], a[2], a[3] if len(a) == 4 else None)} を作り、断片を消した")
+        # 版の口は CHANGELOG の外（型.json の `版`・直し_NNNN.json）も書く。名を選んで commit すると型の版を落とす（v0.58.3・原因の台帳）
+        print("changelog: 版の PR には次の全部を入れる（`git add -A`・名を選んで足さない）:")
+        print(subprocess.run(["git", "-C", str(ROOT), "-c", "core.quotepath=off", "status", "--short", "--untracked-files=all"],
+                             capture_output=True, text=True).stdout.rstrip())
         return 0
     if len(a) in (3, 4) and a[0] == "adopt":
         src = sys.stdin.read() if a[1] == "-" else Path(a[1]).read_text(encoding="utf-8")
