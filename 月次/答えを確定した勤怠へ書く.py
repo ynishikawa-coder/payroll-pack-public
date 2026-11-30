@@ -79,6 +79,9 @@ def _組んだ原本たちを読む(口, 置き場: dict, 支給月: str) -> lis
         名 = x["name"]
         try:
             本 = json.loads(口.ファイルを読む(x["id"]).decode("utf-8"))
+        except drive口.Googleの物は読めない as e:   # ValueError の一種＝下の JSON の崩れより先に受ける
+            raise _止める(f"{名}: {drive口.Googleの物は読めない.わけ(e.mime)}＝1 回目を回し直して組んだ原本を作り直し、"
+                        f"Google の物は {届いた物} から外してください") from None
         except (UnicodeDecodeError, ValueError) as e:
             raise _止める(f"{名}: JSON として読めない（{e}）＝1 回目を回し直してください") from None
         欠け = [k for k in 口の口.組んだ原本の鍵 if not isinstance(本, dict) or k not in 本]
