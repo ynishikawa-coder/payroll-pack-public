@@ -37,6 +37,11 @@ def _読む列() -> set[str]:
                     and isinstance(n.func.value, ast.Name) and n.func.value.id == "r" \
                     and n.args and isinstance(n.args[0], ast.Constant):
                 列.add(n.args[0].value)
+            # _鍵の字("列", r)（鍵の列は鍵の正本の字のそろえ方で読む）
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "_鍵の字" \
+                    and len(n.args) == 2 and isinstance(n.args[0], ast.Constant) \
+                    and isinstance(n.args[1], ast.Name) and n.args[1].id == "r":
+                列.add(n.args[0].value)
             if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "r" \
                     and isinstance(n.slice, ast.Constant):
                 列.add(n.slice.value)
