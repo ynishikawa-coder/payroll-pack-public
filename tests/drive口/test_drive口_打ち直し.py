@@ -136,11 +136,11 @@ def test_二つできる頼みは5xxで打ち直さず_429だけ打ち直す(状
 
 
 def test_表へ足すとファイルを作るは二つできる頼みとして打つ():
-    """表へ足す（values.append）・ファイルを置く・シートを作る（files.create）・行を消す（deleteDimension）が 二つできる で
-    _実行 を呼ぶ（書き先で照らす）。"""
+    """表へ足す（values.append）・ファイルを置く・シートを作る（files.create）・行を消す（deleteDimension）・
+    ファイルを複製する（files.copy）が 二つできる で _実行 を呼ぶ（書き先で照らす）。"""
     import inspect
     字 = inspect.getsource(_google)
-    assert 字.count("二つできる=True") == 4
+    assert 字.count("二つできる=True") == 5
 
 
 @pytest.mark.parametrize("乱, 待ち", [(0.0, 0.5), (0.5, 1.0), (0.999, 1.499)])

@@ -467,6 +467,35 @@ def _JSONの字を読む(v):
     return v
 
 
+def _形の項(名: str) -> tuple[dict | None, str]:
+    """名の形の項 → (項, 形を決めていない訳)。項が無ければ (None, 訳)・項は在るが芯が形を決めていなければ (項, 訳)・
+    決めていれば (項, "")。形で読めない訳 と 形の決まった名か が同じこの 1 か所で決める。"""
+    try:
+        e = 名を確かめる(名)
+    except 表に無い名:
+        e = None
+    if e is None and 名 in 芯の外の形():
+        e = {"名": 名, **芯の外の形()[名]}
+    if e is None:
+        return None, f"{名} は芯が形を決めていない項目（形を決めるなら 芯/設定の表.json にこの名の 形 を足す）"
+    形 = e["形"]
+    if 形 in 照らす形 or e.get("読み手"):
+        return e, ""
+    if 形 not in 読める形:
+        return e, f"{名} は芯が形を決めていない（形 {形}）"
+    if 形 == "字の選び" and not e.get("選べる値"):
+        return e, f"{名} は芯が形を決めていない（形 {形} に 読み手 も 選べる値 も無い）"
+    if 形 == "JSON":
+        return e, f"{名} は芯が形を決めていない（形 JSON に 読み手 が無い）"
+    return e, ""
+
+
+def 形の決まった名か(名: str) -> bool:
+    """芯（か芯の外で読む名の形）がその名の値の形を決めているか。決まった名だけ 形で読めない訳 が値の形で照らす
+    （書く手順を当てる がマスタへの字のままの書き込みのうち、形の決まった列だけを照らす）。"""
+    return 名 == "勤務の型" or not _形の項(名)[1]
+
+
 def 形で読めない訳(名: str, v) -> str:
     """名の値 v を、芯が決めているその項目の形で読めるか → 読めれば ""、読めなければ訳（人が反映する理由）。
     既定は止める側: 表に無い名・内の鍵・読み手の無い 字・JSON（形を決めていない）・空・形で読めない字は、どれも訳を返す。
@@ -477,16 +506,13 @@ def 形で読めない訳(名: str, v) -> str:
             return "値が空"
         s = str(v)
         return "" if ("\n" not in s and "\r" not in s) else "型の名は 1 行の字（改行を含まない）"
-    try:
-        e = 名を確かめる(名)
-    except 表に無い名:
-        e = None
-    if e is None and 名 in 芯の外の形():
-        e = {"名": 名, **芯の外の形()[名]}
+    e, 決まっていない = _形の項(名)
     if e is None:
-        return f"{名} は芯が形を決めていない項目（形を決めるなら 芯/設定の表.json にこの名の 形 を足す）"
+        return 決まっていない
     if _空(v):
         return "値が空"
+    if 決まっていない:
+        return 決まっていない
     形 = e["形"]
     if 形 in 照らす形:
         if _照らし[形](e, v) is not None:
@@ -499,14 +525,8 @@ def 形で読めない訳(名: str, v) -> str:
         except (ValueError, TypeError, ArithmeticError, KeyError):
             ok = False
         return "" if ok else f"{名} の形（{e.get('見本') or _形の見本.get(形, 形)}）で読めない"
-    if 形 not in 読める形:
-        return f"{名} は芯が形を決めていない（形 {形}）"
     if 形 == "字の選び":
-        if not e.get("選べる値"):
-            return f"{名} は芯が形を決めていない（形 {形} に 読み手 も 選べる値 も無い）"
         return "" if 揃える(v) in [揃える(x) for x in e["選べる値"]] else f"選べる値（{'・'.join(e['選べる値'])}）の外"
-    if 形 == "JSON":
-        return f"{名} は芯が形を決めていない（形 JSON に 読み手 が無い）"
     if 形 == "日数":
         from 芯.計算 import 形 as 計の形
         return "" if 計の形.日数にそろえる(v, bool(e.get("整数"))) is not None else (

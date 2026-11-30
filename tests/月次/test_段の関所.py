@@ -154,7 +154,7 @@ def _当てる(monkeypatch, 口, p, argv):
     monkeypatch.setenv(関.drive口.根の変数名の既定, "作り物の根")
     monkeypatch.setattr(関.drive口, "開く", lambda **kw: 口)
     monkeypatch.setattr(置, "会社の置き場", lambda 口_, 根_, 会社: p)
-    手順 = [{"する": "行を足す", "タブ": 表.Driveのタブ("出した物"), "値": [["作り物の行"]]}]
+    手順 = [{"する": "行を足す", "タブ": 表.Driveのタブ("出した物"), "値": [{"会社": "作り物の行"}]}]
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(手順)))
     return 当.main(["--会社", 手.会社, *argv])
 
@@ -177,7 +177,8 @@ def test_書く手順を当てるは前の段を7_段に書いた後なら通っ
     p = 会社の置き場(口)
     関.終える(口, p, "2099-01", "給与", "0", 今日="2099-01-10", 回す=回す_赤(["この月の勤怠が来ていない（作り物）"]))
     assert _当てる(monkeypatch, 口, p, ["--支給月", "2099-01", "--段", "1"]) == 0, capsys.readouterr().out
-    assert ["作り物の行"] in 口.表を読む(p["管理表"], f"'{表.Driveのタブ('出した物')}'!A1:ZZ")
+    出した = 口.表を読む(p["管理表"], f"'{表.Driveのタブ('出した物')}'!A1:ZZ")
+    assert "作り物の行" in [dict(zip(出した[0], r)).get("会社") for r in 出した[1:]]
     # 段 1 の 7_段 のまま 段 2 の書く命令は止まる
     assert _当てる(monkeypatch, 口, p, ["--支給月", "2099-01", "--段", "2"]) == 2
     assert "前の段が済んでいない" in capsys.readouterr().out
