@@ -88,6 +88,28 @@ def 見出し(シート: str, タブ名: str) -> list[str]:
     return [c["名"] for c in 列(シート, タブ名)]
 
 
+def 要る列(シート: str, タブ名: str, *, 絞った後: bool = False) -> list[str]:
+    """タブの「要る列」（道具の内の名）＝在る表の見出しに無ければ書かず読まずに止める列。正本は型.json のタブの「要る列」1 か所
+    （書く口の照らし・読む口〔社保.徴収の月・段の解決.解く〕はここから引く）。絞った後＝顧客IDで絞った後の行（殻が 1 社の行だけ
+    渡す・会社の列を持たない）を読む口のため、シートの会社の列（顧客IDで絞る シートの「会社」）を除く。"""
+    out = list(タブ(シート, タブ名).get("要る列") or [])
+    if 絞った後 and next(s for s in 型()["シート"] if s["シート"] == シート).get("顧客IDで絞る"):
+        out = [c for c in out if c != "会社"]
+    return out
+
+
+def 列の名たち(シート: str, 内の名: str) -> tuple[str, ...]:
+    """道具の内の列の名 → 表の見出しに来てよい名（内の名と、シートが読み替えるなら Drive の名）。"""
+    d = Driveの列の読み替え(シート).get(内の名)
+    return (内の名,) if not d or d == 内の名 else (内の名, d)
+
+
+def 要る列の欠け(シート: str, タブ名: str, 頭, *, 絞った後: bool = False) -> list[str]:
+    """表の見出し 頭 に無い要る列（内の名・Drive の名のどちらで在ってもよい）の並び。空なら形は足りる。"""
+    在る = {_字(c) for c in (頭 or [])}
+    return [c for c in 要る列(シート, タブ名, 絞った後=絞った後) if not any(n in 在る for n in 列の名たち(シート, c))]
+
+
 def 全部の見出し() -> dict[str, list[str]]:
     return {f'{s["シート"]}/{t["タブ"]}': 見出し(s["シート"], t["タブ"]) for s in 型()["シート"] for t in s["タブ"]}
 
@@ -581,9 +603,12 @@ def 格子を行へ(表) -> list[dict]:
 入力扱い = "USER_ENTERED"
 
 
-def 入力扱いでも字のまま(格子) -> list[list]:
-    """値の格子（行の並び）→ 入力扱いの書く口で書いても RAW と同じ値になる格子。空でない字の頭に ' を付ける（数〔int・Decimal〕は数のまま）。"""
-    return [[("'" + v) if isinstance(v, str) and v != "" else v for v in 行] for 行 in 格子 or ()]
+def 入力扱いでも字のまま(格子) -> list:
+    """値の格子（行の並び）→ 入力扱いの書く口で書いても RAW と同じ値になる格子。空でない字の頭に ' を付ける（数〔int・Decimal〕は数のまま）。
+    行は並び（値を書く の格子）か名の行（行を足す の {列の名: 値}＝名はそのまま・値に印を付ける）。"""
+    def 印(v):
+        return ("'" + v) if isinstance(v, str) and v != "" else v
+    return [{k: 印(v) for k, v in 行.items()} if isinstance(行, dict) else [印(v) for v in 行] for 行 in 格子 or ()]
 
 
 def 入力扱いの手順(手順たち) -> list[dict]:

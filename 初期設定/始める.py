@@ -8,10 +8,13 @@
 前任の正解（`前任の正解`）があれば必ず答え合わせで照らし、差 0 の項目は問いにせず「答え合わせで一致」で閉じる（段を外す引数は無い）。
 前任の未決の一覧（`前任の未決`）は 未決の仕分け.py で 4 つに分け、仕分けの済まない行が残る間は会社を先へ進めない（`止める`）。
 問いにしない読みは 読みの一覧.py の 1 枚（`読みの一覧`）で返す。
+前任の台帳（`前任の台帳`＝{台帳, 単価たち, 量たち, 率たち?, 出口の欄たち?, 鍵の列?}）があれば 台帳の当てはめ.py で列ごとに式の案を出し、
+`式の候補` で返す（案は問いの材料で値ではない＝問いの並びは変えない）。形が違えば黙って飛ばさず止める（`止める`）。
 置き場の（M月分）は会社か事務所の `支払.支給の月` から出す（どちらにも無ければ翌月で置き、知らせに出す＝項目の既定へ黙って落とさない）。
 計算が要る決まりの揃いは 決まりを集める.py（`決まりの欠け`）。止める物があれば `止める` を立て `止めた訳` に足す（返す物は全部返す）。
 """
 import datetime as dt
+from decimal import Decimal, InvalidOperation
 import importlib.util
 import json
 import sys
@@ -30,6 +33,9 @@ _spec.loader.exec_module(仕分け)
 _spec = importlib.util.spec_from_file_location("初期設定_読みの一覧", ここ / "読みの一覧.py")
 読み = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(読み)
+_spec = importlib.util.spec_from_file_location("初期設定_台帳の当てはめ", ここ / "台帳の当てはめ.py")
+当て = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(当て)
 from 初期設定 import 質問と回答 as 問答  # noqa: E402  （普通の import＝手で sys.modules に載せない）
 _spec = importlib.util.spec_from_file_location("初期設定_決まりを集める", ここ / "決まりを集める.py")
 集め = importlib.util.module_from_spec(_spec)
@@ -164,15 +170,92 @@ def 閉じたを揃える(閉じた) -> list[dict]:
     return [{**x, "項目": x.get("項目") or str(x.get("何が無いか", "") or "").strip()} for x in 閉じた or ()]
 
 
+def _数(v) -> bool:
+    """数で読める 1 つの値か（字・int・float・Decimal で有限。bool・None・空の字は読めない）。"""
+    if isinstance(v, bool) or not isinstance(v, (str, int, float, Decimal)):
+        return False
+    try:
+        return Decimal(str(v).strip()).is_finite()
+    except InvalidOperation:
+        return False
+
+
+def _字(v) -> bool:
+    return isinstance(v, str) and v.strip() == v and bool(v)
+
+
+def _並び(v, 一つ) -> bool:
+    """字 1 つ・None・空を並びとして読まない（字を 1 字ずつ読んで偽の穴を出さない）。"""
+    return isinstance(v, (list, tuple)) and bool(v) and all(一つ(x) for x in v)
+
+
+def 台帳の形の違い(前任の台帳) -> list[str]:
+    """前任の台帳 が 当てはめる の受ける形そのものか → 違う所ごとの止めた訳（合えば []）。
+
+    在る形を 1 か所で書き、それ以外は全部止める（悪い形を数え上げない）。合う形:
+      台帳＝{列: [字…], 人: [{NO: 字, 列名: 値…}…]}（列も人も 1 つ以上・NO は前後に空白の無い字）
+      単価たち／量たち＝{台帳の人の NO（同じ字）: {名(字): 数で読める値…}}（人ごとに 1 つ以上）
+      率たち？＝[数で読める値…]・出口の欄たち？＝[字…]・鍵の列？＝[字…]（"NO" を含む）
+    台帳の欄の値は照らさない（数で読めない欄は 当てはめる が訳つきの穴で返す）。"""
+    t = 前任の台帳
+    if not isinstance(t, dict):
+        return ["前任の台帳 の形が違う（{台帳, 単価たち, 量たち, …} の辞書で渡す）"]
+    out = [f"前任の台帳 に「{k}」が無い" for k in ("台帳", "単価たち", "量たち") if k not in t]
+    台帳 = t.get("台帳")
+    人たち = []
+    if "台帳" in t:
+        if not (isinstance(台帳, dict) and _並び(台帳.get("列"), _字) and isinstance(台帳.get("人"), list)
+                and 台帳["人"] and all(isinstance(p, dict) for p in 台帳["人"])):
+            out.append("前任の台帳 の「台帳」の形が違う（{列: [列名…], 人: [{NO: 字, 列名: 値}…]} で、列も人も 1 つ以上）")
+        else:
+            人たち = 台帳["人"]
+            out += [f"前任の台帳 の「台帳」に NO（前後に空白の無い字）の無い人がいる（{sorted(map(str, p))}）"
+                    for p in 人たち if not _字(p.get("NO"))]
+    for k in ("単価たち", "量たち"):
+        if k not in t:
+            continue
+        if not isinstance(t[k], dict):
+            out.append(f"前任の台帳 の「{k}」の形が違う（{{NO: {{名: 数}}}}）")
+            continue
+        for p in 人たち:
+            no = p.get("NO")
+            if not _字(no):
+                continue
+            中 = t[k].get(no)
+            if not (isinstance(中, dict) and 中):
+                out.append(f"前任の台帳 の「{k}」に台帳の人 NO「{no}」の値が無い（鍵は台帳の NO と同じ字・中は 1 つ以上）")
+                continue
+            out += [f"前任の台帳 の「{k}」の NO「{no}」の「{名}」が数で読めない（{値!r}）"
+                    for 名, 値 in 中.items() if not (_字(名) and _数(値))]
+    if "率たち" in t and not _並び(t["率たち"], _数):
+        out.append("前任の台帳 の「率たち」の形が違う（数で読める率の並び [..]。字 1 つ・None・空は不可）")
+    if "出口の欄たち" in t and not _並び(t["出口の欄たち"], _字):
+        out.append("前任の台帳 の「出口の欄たち」の形が違う（字の並び [..]。字 1 つ・None・空は不可）")
+    if "鍵の列" in t and not (_並び(t["鍵の列"], _字) and "NO" in t["鍵の列"]):
+        out.append("前任の台帳 の「鍵の列」の形が違う（\"NO\" を含む字の並び [..]。当てはめる は人を NO で引く）")
+    return out
+
+
+def 式の候補(前任の台帳: dict) -> list[dict]:
+    """前任の台帳 → 台帳の当てはめ.当てはめる の戻りそのまま（列ごとの式の案・穴の印）。"""
+    t = 前任の台帳
+    return 当て.当てはめる(t["台帳"], t["単価たち"], t["量たち"], t.get("率たち", (1,)), t.get("出口の欄たち", ()),
+                         t.get("鍵の列", ("NO",)))
+
+
 def 始める(入力: dict) -> dict:
     """返す物（前→後）: 前は 型の版・置き場・シート・md・会社の一覧の書く手順・管理表の会社の行・変更の記録・問い・知らせ。
-    後はそれに 答え合わせ・仕分け・読みの一覧・決まりの欠け（決まりを集める.集める）・止める・止めた訳 を足す
+    後はそれに 答え合わせ・仕分け・読みの一覧・式の候補（前任の台帳が無ければ None）・決まりの欠け（決まりを集める.集める）・止める・止めた訳 を足す
     （決まりの欠けが止めれば 止める＝True・止めた訳 にその訳。置き場や問いも返すが、殻は止める間 Drive へ当てない）。前任の未決に未仕分けが残れば
     {型の版, 止める: True, 止めた訳, 仕分け} だけを返し、置き場も問いも起こさない（会社を先へ進めない）。
-    入力たち の 必ず の物が 1 つでも無い・None・空の字・形違いなら {型の版, 止める: True, 止めた訳} だけを返す（空として照らさない）。"""
+    入力たち の 必ず の物が 1 つでも無い・None・空の字・形違いなら {型の版, 止める: True, 止めた訳} だけを返す（空として照らさない）。
+    前任の台帳 を渡して形が違う時も同じ（飛ばして式の候補を黙って空にしない）。"""
     欠けた = 入力の欠け(入力)
     if 欠けた:
         return {"型の版": 口.版(), "止める": True, "止めた訳": 欠けた}
+    台帳の違い = 台帳の形の違い(入力["前任の台帳"]) if 入力.get("前任の台帳") is not None else []
+    if 台帳の違い:
+        return {"型の版": 口.版(), "止める": True, "止めた訳": 台帳の違い}
     入力 = 集め.名をそろえる(入力)   # 会社・組 などの前後の空白を落とした字で、一覧の行と管理表の行を同じ字にする
     正解 = 入力.get("前任の正解")
     照 = _照らし(正解) if 正解 is not None else None
@@ -193,7 +276,8 @@ def 始める(入力: dict) -> dict:
         "一致": 一致, "問いの種": [dict(q) for q in 照.問いの種], "差の行の数": 照.差の行の数, "要確認": list(照.要確認)}
     一覧 = 読み.一覧(読み.会社の値から(入力.get("会社の値")), 閉じた, 一致, 分け["決定済み"] if 分け else ())
     欠け = 集め.集める(入力)
-    return {**_起こす(入力), "問い": 問い, "答え合わせ": 答え合わせ, "仕分け": 分け, "読みの一覧": 一覧,
+    候補 = 式の候補(入力["前任の台帳"]) if 入力.get("前任の台帳") is not None else None
+    return {**_起こす(入力), "問い": 問い, "答え合わせ": 答え合わせ, "仕分け": 分け, "読みの一覧": 一覧, "式の候補": 候補,
             "決まりの欠け": 欠け, "止める": 欠け["止める"], "止めた訳": list(欠け["止めた訳"])}
 
 
