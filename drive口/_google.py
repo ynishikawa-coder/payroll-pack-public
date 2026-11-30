@@ -8,16 +8,13 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
 
 範囲の許し = ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/spreadsheets"]
 読む形 = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "FORMATTED_STRING"}
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
-_書き出し = {  # Google の物は中身を持たない＝書き出して読む
-    "application/vnd.google-apps.document": "text/plain",
-    シートのmime: "text/csv",
-}
+_Googleの物の頭 = "application/vnd.google-apps."   # 中身の bytes を持たない物。書き出し（export）はタブの 1 枚目しか出さない＝読まない・書き換えない
 _全部のドライブ = {"supportsAllDrives": True}
 _待って打ち直す状態 = (429, 500, 502, 503, 504)   # 打ちすぎ（429）と Google 側の一時の落ち（5xx）
 _枠の戻る秒 = 60   # Sheets の 1 分の枠が戻るまでの秒。打ち直しは、最初の赤からこの秒を待った後の 1 回で終える
@@ -312,9 +309,18 @@ class Googleの口:
 
     def ファイルを読む(self, file_id: str) -> bytes:
         m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ))["mimeType"]
-        if m in _書き出し:
-            return self._打つ(self._d.files().export(fileId=file_id, mimeType=_書き出し[m]))
+        if m == シートのmime:
+            raise シートは読めない()
+        if m.startswith(_Googleの物の頭):
+            raise Googleの物は読めない(m)
         return self._打つ(self._d.files().get_media(fileId=file_id, **_全部のドライブ))
+
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str:
+        """files.copy＝Drive の中で丸ごと写す（シートは全部のタブ・書式ごと。中身を手元へ持たない）。
+        新しい file を作る頼み＝二つできる（届いたか分からない打ち直しをしない）。"""
+        f = self._打つ(self._d.files().copy(fileId=file_id, body={"name": 名, "parents": [親id]},
+                                 fields="id", **_全部のドライブ), 二つできる=True, 書く=True)
+        return f["id"]
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         from googleapiclient.http import MediaInMemoryUpload
@@ -325,12 +331,12 @@ class Googleの口:
 
     def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None:
         """在る file の中身だけを置き換える（files.update に media だけ＝body を渡さず名・親を変えない・新しい file を作らない）。
-        mime は今の file の物のまま。Google の物（書き出して読む物）は中身を持たないので拒む（ValueError）。
+        mime は今の file の物のまま。Google の物は中身を持たないので拒む（ValueError）。
         同じ中身を 2 回届けても 1 つ＝二つできる頼みでない（429・5xx を打ち直してよい）。
         読んだ版 を渡すと、今の版が違えば（読んだ後にほかが書いた）版が違う で書かずに止める。"""
         self._版を照らす(file_id, 読んだ版)
         m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ), 書く=True)["mimeType"]
-        if m in _書き出し or m.startswith("application/vnd.google-apps."):
+        if m.startswith(_Googleの物の頭):
             raise ValueError(f"中身を書き換えられない種類の file（{m}）")
         from googleapiclient.http import MediaInMemoryUpload
         self._打つ(self._d.files().update(fileId=file_id,

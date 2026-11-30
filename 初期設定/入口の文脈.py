@@ -574,9 +574,10 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     # 勤務の型（型の段の 時間.暦 だけ型の休日へ。{"シフト": "勤務した日"} の型はシフトの型へ）
     型の休日, 型の名たち, シフトの型 = {}, [], set()
     for r in 段.行たち(勤務の型):
-        if not _同社(r.get("会社"), 会社名) or 段.空(r.get("型の名")):
+        k = 段.マスタの行の鍵("勤務の型", r)   # 鍵の正本（解く と同じ字のそろえ方・型の名が空の行は読まない）
+        if k is None or not _同社(k[0], 会社名):
             continue
-        型名 = str(r["型の名"]).strip()
+        型名 = k[1]
         型の名たち.append(型名)
         x = _暦の値(r.get("時間.暦"), f"{段.マスタの名}/勤務の型/{会社名}/{型名}/時間.暦", 知らせ)
         if x is not None and "シフト" in x:
@@ -589,9 +590,10 @@ def 入口の文脈(支給月: str, 会社名: str, 解いた: dict, *, 会社=(
     # 人ごと
     社員の表, 人の型 = {}, {}
     for r in 段.行たち(社員):
-        if not _同社(r.get("会社"), 会社名) or 段.空(r.get("NO")):
+        k = 段.マスタの行の鍵("社員", r)   # 鍵の正本（解く と同じ・NO が空の行は読まない）
+        if k is None or not _同社(k[0], 会社名):
             continue
-        NO = str(r["NO"]).strip()
+        NO = k[1]
         if not 段.空(r.get("勤怠の表記")):
             社員の表[str(r["勤怠の表記"]).strip()] = NO
         型 = str(r.get("勤務の型", "") or "").strip()
@@ -740,8 +742,8 @@ def 有給の入力(支給月: str, 会社名: str, 解いた: dict, 表A=(), *,
                 会社の値[名] = 決まり[NO][名]
                 break
 
-    社員の行 = {str(r["NO"]).strip(): r for r in 段.行たち(社員)
-             if _同社(r.get("会社"), 会社名) and not 段.空(r.get("NO"))}
+    社員の行 = {k[1]: r for r in 段.行たち(社員)
+             if (k := 段.マスタの行の鍵("社員", r)) is not None and _同社(k[0], 会社名)}
     足りない = {str(k): list(v) for k, v in (出勤率が足りない付与日 or {}).items()}
     人たち = []
     for NO in sorted(決まり):
