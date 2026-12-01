@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .名と版 import 出す名, 名を付ける, 履歴の置き場
-from .形 import 給与ソフトの形, 字にする, 欄の組たち, 形を組む, 時間の書き方を読む
+from .形 import 給与ソフトの形, 字にする, 欄の組たち, 形を組む, 時間の書き方を読む, 改行たち, 取り込みのクォートたち
 from .行 import 行, 賞与か, 支給月を確かめる
 from .関所 import 関所を通った, 通ったかを確かめる
 from 芯.字 import 列の字  # 列の字の正本（1 始まり）
@@ -35,15 +35,23 @@ class 出す物:
     渡さなかった人: tuple[str, ...] = ()    # 取り込みに載せなかった人（委託・給与ソフトへ入れない人）＝突き合わせの 渡さなかった人 へそのまま渡す
     渡し方: str = "表"                     # 表＝スプレッドシートに書く（書く手順）・CSV＝file（csvの中身）
     人: tuple[str, ...] | None = None      # この表に載せた人の NO（作る口が付ける正本。出す.py は見出しの名から人を当てない）
+    改行: str = "CRLF"                     # csvの中身 の行の終わり（形.改行たち）
+    見出し: bool = True                    # csvの中身 に 1 行目（欄の名）を書くか。表 は見出しを持ったまま（照らしと 書く手順 が使う）
+    クォート: str = "要る時"               # 要る時＝区切り・"・改行を含む字だけ " で囲む・いつも＝全部の字を囲む
 
     def csvの中身(self) -> bytes:
         if self.渡し方 != "CSV":
             raise ValueError(f"{self.物}: 渡し方が {self.渡し方}（CSV を作らない＝書く手順 で表に書く）")
         if not self.文字コード:
             raise ValueError(f"{self.物}: 文字コードが無い")
+        if self.改行 not in 改行たち:
+            raise ValueError(f"{self.物}: 改行「{self.改行}」は {'・'.join(改行たち)} の外")
+        if self.クォート not in 取り込みのクォートたち:
+            raise ValueError(f"{self.物}: クォート「{self.クォート}」は {'・'.join(取り込みのクォートたち)} の外")
         buf = io.StringIO(newline="")
-        w = csv.writer(buf, delimiter=self.区切り, lineterminator="\r\n")
-        w.writerows(self.表)
+        w = csv.writer(buf, delimiter=self.区切り, lineterminator=改行たち[self.改行],
+                       quoting=csv.QUOTE_ALL if self.クォート == "いつも" else csv.QUOTE_MINIMAL)
+        w.writerows(self.表 if self.見出し else self.表[1:])
         return buf.getvalue().encode(self.文字コード)
 
     def 書く手順(self, 書き方: str = "RAW") -> list[dict]:
@@ -142,7 +150,7 @@ def 取り込み(通った: 関所を通った, 会社: str, 支給月: str, 欄
     委託の人: 業務委託の人の NO（`月次.月を回す` は口がマスタ「社員」の 人.区分＝委託 から組む・必須＝既定は無い。居なければ [] を明示で渡す）。
       渡し忘れを「委託の人は居ない」と読むと委託の人が雇用として給与ソフトへ渡るので止める（`委託の人を確かめる`）。
       載せるかは 形.委託も取り込む（事務所のルール「給与ソフトと取り込みの形」）。その月に委託の人が居て 形 に書いていなければ止まる。
-    渡さない人: その給与ソフトへ入れない人の NO（`形.渡さない人を組む`＝⑥つなぎ の人の行 `渡さない`。`月次.月を回す` は口が組む）。
+    渡さない人: その給与ソフトへ入れない人の NO（`形.渡さない人を組む`＝6_対応表 の人の行 給与ソフトへ＝`渡さない`。`月次.月を回す` は口が組む）。
     載せなかった人（委託・渡さない人）は行も `空の欄` も出さず、`渡さなかった人` に返す（突き合わせへそのまま渡す）。
     """
     形 = 形を組む(形)  # 窓が渡した形（dict でもよい）。名・鍵の欄・文字コードが無ければ止まる
@@ -196,6 +204,7 @@ def 取り込み(通った: 関所を通った, 会社: str, 支給月: str, 欄
     return 出す物(物=物, 名=名を付ける(物, 会社, 支給月, 今ある名, 履歴にある名), 表=tuple(表),
                文字コード=形.文字コード, 区切り=形.区切り, 空の欄=tuple(空), 載せなかった項目=tuple(載せない),
                渡し方=形.渡し方, 渡さなかった人=tuple(渡さなかった),
+               改行=形.改行, 見出し=形.取り込みの見出し == "あり", クォート=形.取り込みのクォート,
                人=tuple(no for no in sorted(人, key=_NOの並び) if no not in 外す))
 
 

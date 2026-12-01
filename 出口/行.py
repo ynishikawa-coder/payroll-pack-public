@@ -31,17 +31,29 @@ def 支給月の並び(支給月: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), 1 if m.group(3) else 0
 
 
+_数の字 = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
+# 数として受ける字の表（これ 1 つが正本）: 全角の桁・符号・小数点だけを半角へ写す。NFKC のような広い直しは当てない
+# ＝丸数字（①）・上付き（²）・点つき（⒈）・ローマ数字（Ⅳ）・ほかの文字の桁は写らず、下の形で止まる。
+_数の字の写し = str.maketrans("０１２３４５６７８９＋－．", "0123456789+-.")
+
+
 def 数にする(値) -> Decimal:
     """値を Decimal にする（float は受けない＝丸めの誤りを持ち込まない）。"""
     if isinstance(値, bool) or isinstance(値, float):
         raise TypeError(f"値は Decimal・int・字で渡す（{type(値).__name__} は受けない）: {値!r}")
     if isinstance(値, Decimal):
+        if not 値.is_finite():
+            raise ValueError(f"数でない値（有限でない）: {値!r}")
         return 値
     if isinstance(値, int):
         return Decimal(値)
     if isinstance(値, str):
+        # 桁と小数点だけを数と読む（Decimal の書き方の 指数 1e3・inf・nan・区切りの _ は数でない）
+        字 = 値.strip().translate(_数の字の写し)   # 全角の桁・符号・小数点は半角と同じに読む（表の外の字は写さない）
+        if not _数の字.fullmatch(字):
+            raise ValueError(f"数でない値: {値!r}")
         try:
-            return Decimal(値.strip())
+            return Decimal(字)
         except InvalidOperation:
             raise ValueError(f"数でない値: {値!r}") from None
     raise TypeError(f"値の形が違う: {値!r}")

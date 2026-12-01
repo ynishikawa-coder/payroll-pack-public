@@ -5,7 +5,9 @@ Drive を開かない・製品の名と形を持たない（列名と値は殻�
 案は初期設定の問いの材料で、計算の芯の答え合わせではない（芯へ渡さない）。
 
 列ごとに次のどれか 1 つ:
-- `単価×量×率`: その列に値のある全員で 値 ≒ 単価 × 量 × 率（差が 1 円未満＝丸めの分）になる 単価の名・量の名・率の組
+- `単価×量×率`: その列に値のある全員で 値 ≒ 単価 × 量 × 率（差が 1 円未満＝丸めの分）になる 単価の名・量の名・率の組。
+  値のある人に その単価・量の名が無い時は、名の揃った人（1 人以上）で合う組を仮で当て、欠けを `足りない`・`問い` に出す
+  （`仮`＝True。欠けを偽の穴にしない・仮の案は問いで確かめるまで値にしない ⟦鍵:給与計算/足りない時は仮で計算し出さない⟧）
 - `出口の欄`: 出口の欄の名と同じ列（計算せず、出口へそのまま写す欄）
 - `穴`: どれにも当たらない＝パックに無い式として起票する印（黙って捨てない・黙って近い式に寄せない）
 """
@@ -16,51 +18,74 @@ from decimal import Decimal, InvalidOperation
 単価量率, 出口の欄, 穴 = "単価×量×率", "出口の欄", "穴"
 
 
-def _数(v) -> Decimal | None:
-    if v is None or str(v).strip() == "":
+def 数で読む(v) -> Decimal | None:
+    """前任の台帳の数の読み方の正本（台帳の欄・単価・量・率。始める の形の照らしもこれで読む＝照らしと当てはめで読みを分けない）。
+    字・int・float・Decimal を、前後の空白と桁区切りのカンマ（"1,000"）を除いて有限の数で読む。bool・None・空の字・読めない字は None。"""
+    if isinstance(v, bool) or not isinstance(v, (str, int, float, Decimal)):
+        return None
+    s = str(v).replace(",", "").strip()
+    if not s:
         return None
     try:
-        return Decimal(str(v).replace(",", "").strip())
+        d = Decimal(s)
     except InvalidOperation:
         return None
+    return d if d.is_finite() else None
 
 
 def 当てはめる(台帳: dict, 単価たち: dict, 量たち: dict, 率たち=(1,), 出口の欄たち=(), 鍵の列=("NO",)) -> list[dict]:
     """台帳＝{"列": [列名, …], "人": [{"NO": …, 列名: 値, …}, …]}。
     単価たち＝{NO: {単価の名: 値}}（軸2 の `単価:<名>` で引いた値）・量たち＝{NO: {量の名: 時間・日数}}（軸1 の名）。
     率たち＝比べる率（呼ぶ側が渡す・法の値をここに書かない）・出口の欄たち＝出口の欄の名・鍵の列＝当てはめない列（人の鍵）。
-    返す: 列ごとに {"列", "当てはめ", "単価", "量", "率", "出口の欄", "他の候補", "訳"} の並び（列の順）。"""
-    率たち = tuple(Decimal(str(r)) for r in 率たち)
+    返す: 列ごとに {"列", "当てはめ", "単価", "量", "率", "出口の欄", "他の候補", "仮", "足りない", "問い", "訳"} の並び（列の順）。
+    足りない＝[{NO, 名}]（値のある人に無い単価・量の名）・問い＝欠けごとの問いの文・仮＝足りないが 1 つでもあるか。"""
+    率たち = tuple(数で読む(r) for r in 率たち)
     出口 = set(出口の欄たち)
     人たち = 台帳.get("人") or []
     案 = []
     for 列 in 台帳.get("列") or []:
         if 列 in 鍵の列:
             continue
-        一つ = {"列": 列, "当てはめ": 穴, "単価": None, "量": None, "率": None, "出口の欄": None, "他の候補": [], "訳": ""}
+        一つ = {"列": 列, "当てはめ": 穴, "単価": None, "量": None, "率": None, "出口の欄": None, "他の候補": [],
+                "仮": False, "足りない": [], "問い": [], "訳": ""}
         if 列 in 出口:
             一つ.update(当てはめ=出口の欄, 出口の欄=列, 訳="出口の欄の名と同じ列")
             案.append(一つ)
             continue
-        値たち = [(p.get("NO"), _数(p.get(列))) for p in 人たち]
+        値たち = [(p.get("NO"), 数で読む(p.get(列))) for p in 人たち]
         値のある = [(n, x) for n, x in 値たち if x]
-        読めない = [p.get("NO") for p in 人たち if str(p.get(列) or "").strip() and _数(p.get(列)) is None]
+        読めない = [p.get("NO") for p in 人たち if str(p.get(列) or "").strip() and 数で読む(p.get(列)) is None]
         if 読めない or not 値のある:
             一つ["訳"] = "値が数で読めない人がいる" if 読めない else "値のある人がいない（式を確かめられない）"
             案.append(一つ)
             continue
         単価の名 = sorted(set().union(*(set((単価たち.get(n) or {})) for n, _ in 値のある)))
         量の名 = sorted(set().union(*(set((量たち.get(n) or {})) for n, _ in 値のある)))
-        候補 = []
+        候補 = []   # (欠けの数, (単価, 量, 率), 欠け)
         for u in 単価の名:
             for q in 量の名:
                 for r in 率たち:
-                    if all(_合う(x, (単価たち.get(n) or {}).get(u), (量たち.get(n) or {}).get(q), r) for n, x in 値のある):
-                        候補.append((u, q, r))
+                    揃う, 欠け = [], []
+                    for n, x in 値のある:
+                        欠けた名 = [名 for 名, 表 in ((u, 単価たち), (q, 量たち)) if 数で読む((表.get(n) or {}).get(名)) is None]
+                        欠け += [{"NO": n, "名": 名} for 名 in 欠けた名]
+                        if not 欠けた名:
+                            揃う.append((n, x))
+                    if 揃う and all(_合う(x, 単価たち[n][u], 量たち[n][q], r) for n, x in 揃う):
+                        候補.append((len(欠け), (u, q, r), 欠け))
+        候補.sort(key=lambda c: c[0])   # 欠けの無い組を先に（欠けのある組は 欠けの無い組が無い時だけ当てる）
         if 候補:
-            u, q, r = 候補[0]
-            一つ.update(当てはめ=単価量率, 単価=u, 量=q, 率=r, 他の候補=[list(c) for c in 候補[1:]],
-                      訳=f"値のある {len(値のある)} 人で 単価:{u}×{q}×{r} に合う" + ("（候補が複数＝問いで選ぶ）" if 候補[1:] else ""))
+            _, (u, q, r), 欠け = 候補[0]
+            仮 = bool(欠け)
+            他 = [list(c[1]) for c in 候補[1:] if bool(c[0]) == 仮]
+            一つ.update(当てはめ=単価量率, 単価=u, 量=q, 率=r, 他の候補=他, 仮=仮, 足りない=欠け,
+                      問い=[f"NO「{k['NO']}」の「{k['名']}」が前任の台帳に無い（列「{列}」を 単価:{u}×{q}×{r} で仮に当てた。"
+                            f"この人の「{k['名']}」を渡すか、この人だけ式が違うかを答える）" for k in 欠け],
+                      訳=f"値のある {len(値のある)} 人で 単価:{u}×{q}×{r} に合う" if not 仮 else
+                      f"名の揃った {len(値のある) - len({k['NO'] for k in 欠け})} 人で 単価:{u}×{q}×{r} に合う"
+                      f"（{len({k['NO'] for k in 欠け})} 人に名が無い＝仮・問いで確かめる）")
+            if 他:
+                一つ["訳"] += "（候補が複数＝問いで選ぶ）"
         else:
             一つ["訳"] = "単価×量×率 のどの組にも合わない＝パックに無い式として起票する"
         案.append(一つ)
@@ -68,7 +93,7 @@ def 当てはめる(台帳: dict, 単価たち: dict, 量たち: dict, 率たち
 
 
 def _合う(値: Decimal, 単価, 量, 率: Decimal) -> bool:
-    u, q = _数(単価), _数(量)
+    u, q = 数で読む(単価), 数で読む(量)
     if u is None or q is None:
         return False
     return abs(値 - u * q * 率) < 1

@@ -85,8 +85,10 @@ def 計算する(月の数字, *, 決まり: dict | None = None, 人: dict | Non
             人たち.setdefault(_鍵(r), {})
             continue
         人たち.setdefault(_鍵(r), {})[r["項目"]] = (数(r.get("値")), r.get("状態") or "", r.get("問い") or "")
-    for k in 集計の人:
+    for k, p in 集計の人.items():
         人たち.setdefault(k, {})
+        if "払う休みの時間" in p:   # 芯/集計 が日ごとの所定で数えた払う休みの時間（月の語の外＝人の状態で来る。仮は遅刻早退の行が持つ）
+            人たち[k]["払う休みの時間"] = (数(p["払う休みの時間"]), "確定", "")
     無い人 = {k for k, p in 集計の人.items() if p.get("勤怠が無い")}
     来た = {k[1:] for k in 人たち}
     外の人 = sorted({tuple(map(str, k)) for k in (*決まり, *人の値)} - 来た)

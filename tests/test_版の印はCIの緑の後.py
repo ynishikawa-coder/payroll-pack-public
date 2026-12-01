@@ -3,6 +3,8 @@
 前は main への push で CI の結果を待たずに印を打ち、CI が赤の commit に版の印が付きえた（原因の台帳 81c4a180）。
 ここは 2 つを見る: (1) tag.yml の口が「ci の workflow_run の緑」と「手で打つ口」だけで、main への push で直に回らない。
 (2) 印を打つ段の本文を、道具・gh・git を作り物に替えて回し、先が今回の CI の commit でない版・CI の緑が無い版に印を打たない。
+(3) 先の commit の CHANGELOG.d/ に README.md 以外の変更メモが残る版に印を打たない（v0.58.3 は版を出す PR の後の直しの PR が
+足したメモが残る commit に印が付き、公開への写しの検査で落ちた）。
 pyyaml は CI に入れないので、tag.yml は字で読む。
 公開の写しは tag.yml を持っていかない（scripts/public_mirror.py の OMIT）＝在る repo でだけ見る。
 """
@@ -75,8 +77,9 @@ A = "a" * 40
 B = "b" * 40
 
 
-def _回す(tmp: Path, 案: str, 緑: set[str], env: dict) -> tuple[subprocess.CompletedProcess, list[str]]:
-    """打つ段を作り物の道具で回す。返す: (結果, 打った印 [版 sha])。"""
+def _回す(tmp: Path, 案: str, 緑: set[str], env: dict,
+         メモ: dict[str, list[str]] | None = None) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """打つ段を作り物の道具で回す。メモ は commit ごとの CHANGELOG.d/ の中身（無い commit は空）。返す: (結果, 打った印 [版 sha])。"""
     bin_ = tmp / "bin"
     bin_.mkdir()
     記録 = tmp / "tags.log"
@@ -86,7 +89,17 @@ def _回す(tmp: Path, 案: str, 緑: set[str], env: dict) -> tuple[subprocess.C
         p.write_text("#!/bin/bash\n" + 中身, encoding="utf-8")
         p.chmod(p.stat().st_mode | stat.S_IEXEC)
 
-    置く("git", f'if [ "$1" = tag ]; then echo "$3 $4" >> "{記録}"; fi\nexit 0\n')
+    for sha, 名s in (メモ or {}).items():
+        (tmp / f"memos-{sha}").write_text("".join(f"CHANGELOG.d/{n}\n" for n in 名s), encoding="utf-8")
+    # ls-tree は本物の git に倣い、core.quotePath=false が無ければ ASCII でない名を "\345..." の 8 進に逃がして出す。
+    逃がす = ('import sys\nfor l in sys.stdin.read().splitlines():\n'
+            '    b = l.encode()\n'
+            '    print(\'"\' + "".join(chr(c) if c < 128 else "\\\\%03o" % c for c in b) + \'"\' if any(c >= 128 for c in b) else l)\n')
+    (tmp / "逃がす.py").write_text(逃がす, encoding="utf-8")
+    置く("git", f'raw=0; if [ "$1" = -c ] && [ "$2" = core.quotePath=false ]; then raw=1; shift 2; fi\n'
+              f'if [ "$1" = tag ]; then echo "$3 $4" >> "{記録}"; fi\n'
+              f'if [ "$1" = ls-tree ]; then f="{tmp}/memos-$3"; [ -f "$f" ] || exit 0\n'
+              f'  if [ "$raw" = 1 ]; then cat "$f"; else python3 "{tmp}/逃がす.py" < "$f"; fi; fi\nexit 0\n')
     緑の式 = " ".join(緑)
     置く("gh", f'for s in {緑の式}; do case "$*" in *head_sha=$s*) echo 1; exit 0;; esac; done\necho 0\n')
     道具 = tmp / ".agent-foundation-public" / "scripts" / "release"
@@ -137,3 +150,19 @@ def test_手で回す口は入力なしでも回り_版ごとに先のCIの緑�
 def test_注入_自動の口でCIのcommitが空なら打たずに止める(tmp_path):
     r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": ""})
     assert r.returncode != 0 and 打った == [] and "空" in r.stderr
+
+
+def test_注入_変更メモが残るcommitには印を打たずメモの名を出して止める(tmp_path):
+    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": B},
+                      {B: ["README.md", "20261130-直し.txt"]})
+    assert r.returncode != 0 and 打った == []
+    assert "CHANGELOG.d/20261130-直し.txt" in r.stdout and "README.md" not in r.stdout
+    (tmp_path / "手").mkdir()
+    r, 打った = _回す(tmp_path / "手", f"v0.3.0 {B}\n", {B}, {"IN_VERSION": "v0.3.0", "IN_SHA": B}, {B: ["20261130-直し.txt"]})
+    assert r.returncode != 0 and 打った == []
+
+
+def test_変更メモがREADMEだけのcommitには今までどおり印を打つ(tmp_path):
+    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": B}, {B: ["README.md"]})
+    assert r.returncode == 0, r.stderr
+    assert 打った == [f"v0.3.0 {B}"]

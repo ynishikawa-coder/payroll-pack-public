@@ -115,14 +115,16 @@ def 日の並び(v):
 
 
 def 時間(v, 名: str = "値") -> Fraction | None:
-    """時間の値（時間の数〔Decimal・int・数の字〕か h:mm の字）→ 時間の Fraction。空は None。float は受けない。
-    h:mm は分数のまま持つ（`161:20`→161⅓ 時間。10 進に直すと循環小数で、割った単価が丸めで 1 円ずれうる）。"""
-    if isinstance(v, str):
-        m = re.fullmatch(r"(\d+):([0-5]\d)", v.strip())
-        if m:
-            return Fraction(int(m.group(1)) * 60 + int(m.group(2)), 60)
-    x = 数(v, 名)
-    return None if x is None else Fraction(x)
+    """時間の値（時間の数〔Decimal・int・数の字〕・h:mm・`45分`）→ 時間の Fraction。空は None。float は受けない。
+    h:mm は分数のまま持つ（`161:20`→161⅓ 時間。10 進に直すと循環小数で、割った単価が丸めで 1 円ずれうる）。
+    読み方の正本は 芯/時間の字.py（全部の時間の欄で 1 つ。`7.5` はいつも時間・分は `分` を付けた時だけ）。"""
+    from 芯 import 時間の字
+    if isinstance(v, float):   # 芯/計算 は float を受けない（数 と同じ）
+        raise 形の誤り(f"{名} は Decimal・int・字で渡す（float は受けない）: {v!r}")
+    try:
+        return 時間の字.時間(v)
+    except 時間の字.読めない時間の字 as e:
+        raise 形の誤り(f"{名}: {e}") from None
 
 
 def 分数を小数に(f: Fraction) -> Decimal:

@@ -19,3 +19,17 @@ def test_CIでは確認ページの検査の道具が在る():
     assert shutil.which("node"), "CI に node が無い"
     r = subprocess.run(["node", f, "--template"], capture_output=True, text=True)
     assert r.returncode == 0 and "<!--qa:css-->" in r.stdout, "土台の check.mjs が型を返さない（--template を知らない古い土台を取った）"
+
+
+def test_手元で飛ばすのは道具が無い時だけ():
+    # conftest の skip は 確認ページ.道具が無い（入っていない）だけ。入っているのに壊れている（file が無い・割れる）は赤のまま
+    import importlib.util
+    根 = Path(__file__).resolve().parents[2]
+    s = importlib.util.spec_from_file_location("確認ページ_飛ばす照らし", 根 / "確認ページ" / "確認ページ.py")
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    from tests.conftest import 道具が無いで止まった
+    assert 道具が無いで止まった(m.道具が無い("作り物"))
+    assert not 道具が無いで止まった(FileNotFoundError("QA_HTML_CHECK の file が無い: 作り物"))
+    assert not 道具が無いで止まった(ValueError("作り物"))
+    assert not 道具が無いで止まった(None)

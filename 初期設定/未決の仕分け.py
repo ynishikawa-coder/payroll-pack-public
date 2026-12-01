@@ -4,7 +4,7 @@
 
 判定の元は パックの表と決まりだけ（会社ごとの語を持たない）:
 - 項目の辞書（`初期設定/項目.json`）の名・段・法の線から・聞く・置く所（法の線から の項目は法の表で決まる＝値を返さない。辞書の既定は問いの見当で、答えるまで決定済みにしない＝聞く）
-- 芯の読む名の表（`芯/設定の表.json`）と、マスタの値を芯の入力へ直す読み手（段の解決・入口の文脈・入口/・有給/）が読む名
+- 芯の読む名の表（`芯/設定の表.json` の 項目 と 芯の外で読む名の形）と、マスタの値を芯の入力へ直す読み手（段の解決・入口の文脈・入口/・有給/）のコードが字の値で読む名（注・説明の文に在るだけ・ほかの名の頭に在るだけの名は数えない）
 - 決まった値: 会社の値（書類）・閉じた問い（閉じる段の {項目, 値, 出所}）・答え合わせで一致した項目
 
 行の形: {"番号": "…", "問い": "…", "項目": "分野.名"（無くてよい）, "仕分け": "…", "出所": "…"}。
@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import ast
 import functools
 import importlib.util
 import json
@@ -34,18 +35,41 @@ def _芯の名() -> frozenset:
 
 
 @functools.lru_cache(maxsize=1)
-def _読み手の字() -> str:
-    字 = []
+def _芯の外で読む名() -> frozenset:
+    """芯/計算・芯/集計 の外（出口・有給・入口・型）が読む名の正本（芯/設定の表.json の 芯の外で読む名の形）。"""
+    表 = json.loads((根 / "芯" / "設定の表.json").read_text(encoding="utf-8")).get("芯の外で読む名の形", {})
+    return frozenset(k for k in 表 if not k.startswith("_"))
+
+
+def _読む字(f: Path) -> set[str]:
+    """1 つの読み手の file がコードで使う字の値（文字列の定数）。説明の文（docstring）・注（#）は数えない＝
+    名が説明や注に書かれているだけ・ほかの名の頭や中に在るだけの項目を「読む」と数えない。"""
+    木 = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
+    説明 = set()
+    for n in ast.walk(木):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.body:
+            頭 = n.body[0]
+            if isinstance(頭, ast.Expr) and isinstance(頭.value, ast.Constant) and isinstance(頭.value.value, str):
+                説明.add(id(頭.value))
+    return {n.value for n in ast.walk(木)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in 説明}
+
+
+@functools.lru_cache(maxsize=1)
+def _読み手が読む名() -> frozenset:
+    字 = set()
     for p in _読み手:
         for f in ([p] if p.is_file() else sorted(p.rglob("*.py"))):
-            字.append(f.read_text(encoding="utf-8"))
-    return "\n".join(字)
+            字 |= _読む字(f)
+    return frozenset(字)
 
 
 def 計算に効くか(it: dict) -> bool:
-    """芯の名の表に在る・マスタの別の置き場から読む（置く所）・読み手が名を読む のどれかなら効く。"""
+    """芯の名の表に在る・芯の外で読む名の形に在る・マスタの別の置き場から読む（置く所）・読み手のコードが名を
+    そのままの字の値で読む のどれかなら効く（名が file の字のどこかに在るか〔注・説明・ほかの名の頭〕では決めない）。"""
     名 = it["項目"]
-    return 名 in _芯の名() or bool(it.get("置く所")) or 名 in _読み手の字()
+    return (名 in _芯の名() or 名 in _芯の外で読む名() or bool(it.get("置く所"))
+            or 名 in _読み手が読む名())
 
 
 def _分野たち() -> set[str]:

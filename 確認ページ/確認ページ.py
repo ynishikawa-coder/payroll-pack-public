@@ -48,8 +48,16 @@ _表 = _突._表   # 管理表の書く口（状況の字の正本＝管理表/�
 qa = _読み込む("確認ページ_質問と回答", 根 / "初期設定" / "質問と回答.py")   # 質問と回答（3 タブ）と 答えの原本 を書く口の正本
 
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
+from 入口.口 import 読んだ時刻の確認か  # noqa: E402  (読んだ時刻の確認の問いの見分けは入口の 1 か所・K19)
 from 芯.計算 import 暦  # noqa: E402  (締めた期間の式を 1 か所に)
 
+
+
+class 道具が無い(FileNotFoundError):
+    """土台の qa-html の check.mjs か node が、この機械に入っていない（入れれば通る）。
+
+    入っているのに壊れている（QA_HTML_CHECK の file が無い・入った docs-kit が 2 つに割れる・古い check.mjs）とは分ける＝
+    試験は手元でこれだけを skip にする（tests/conftest.py。CI では skip にしない＝test_確認ページの検査の道具.py が赤）。"""
 
 
 def qa_htmlの道具() -> Path:
@@ -77,7 +85,7 @@ def qa_htmlの道具() -> Path:
         return Path(在る[0])
     if 在る:
         raise FileNotFoundError(f"入った docs-kit が {len(在る)} つに割れている（どれの型か決まらない）: {在る}")
-    raise FileNotFoundError("土台の qa-html の検査（plugin docs-kit の skills/qa-html/check.mjs）が見つからない。"
+    raise 道具が無い("土台の qa-html の検査（plugin docs-kit の skills/qa-html/check.mjs）が見つからない。"
                             "窓は plugin docs-kit を入れる・CI は QA_HTML_CHECK に土台の main の check.mjs を渡す（型の写しは repo に置かない）")
 
 
@@ -85,11 +93,43 @@ def qa_htmlの道具() -> Path:
 def _型を読む(道具: str) -> str:
     node = shutil.which("node")
     if not node:
-        raise FileNotFoundError("node が無く、土台の qa-html の型を読めない（check.mjs --template）")
+        raise 道具が無い("node が無く、土台の qa-html の型を読めない（check.mjs --template）")
     p = subprocess.run([node, 道具, "--template"], capture_output=True, text=True, timeout=60)
     if p.returncode != 0 or "<!--qa:css-->" not in p.stdout:
         raise ValueError(f"土台の check.mjs が型を返さない（--template を知らない古い docs-kit か壊れた）: {道具}: {p.stderr.strip()[-200:]}")
     return p.stdout
+
+
+# 作った枚を土台の検査（check.mjs の checkQa・上限〔問いの字数ほか〕と決まりの正本）に当てる口。前の答えの照らし
+# （値の表の prior_check_cmd）は配る段（check.mjs --run-prior）の仕事＝ここでは値の表からその 1 つだけ外して当てる
+_型の検査の命令 = r"""
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+const { QA_CHECK_TOOL: 道具, QA_CHECK_VALUES: 値の表 } = process.env;   // argv で渡すと check.mjs が自分を CLI と取る
+const m = await import(pathToFileURL(道具).href);
+const v = m.loadValues({ explicit: 値の表 });
+if (v.company) delete v.company.prior_check_cmd;
+const 枚たち = JSON.parse(readFileSync(0, "utf8"));
+console.log(JSON.stringify(枚たち.map((h) => m.checkQa(h, { values: v }).red)));
+"""
+
+
+def 型の検査(htmls: list[str]) -> list[list[str]]:
+    """作った枚ごとの土台の検査の赤（check.mjs の checkQa・値の表 config/skill-values.json の上限と文）。字数などの上限を
+    このパックに写さず、型の正本で照らす（決まりの外の問いは配る前に止まる）。node が無い・検査が走らない時は止める。"""
+    node = shutil.which("node")
+    if not node:
+        raise 道具が無い("node が無く、作った確認ページを土台の qa-html の検査（check.mjs）に当てられない")
+    env = {**os.environ, "QA_CHECK_TOOL": str(qa_htmlの道具()), "QA_CHECK_VALUES": str(根 / "config" / "skill-values.json")}
+    p = subprocess.run([node, "--input-type=module", "-e", _型の検査の命令], env=env,
+                       input=json.dumps(htmls, ensure_ascii=False), capture_output=True, text=True, timeout=120)
+    try:
+        赤たち = json.loads(p.stdout)
+    except ValueError:
+        赤たち = None
+    if p.returncode != 0 or not isinstance(赤たち, list) or len(赤たち) != len(htmls):
+        raise ValueError(f"土台の check.mjs で作った確認ページを照らせない（checkQa・loadValues を持たない古い docs-kit か壊れた）: {p.stderr.strip()[-300:]}")
+    return 赤たち
 
 
 def 雛形を読む() -> str:
@@ -163,7 +203,7 @@ _前の問いの字 = re.compile(r"前の問い|上の問い|前の答え|ほか
 # Drive の物の名（質問と回答・マスタ・台帳・決まり）は 型.json の 木 から読む（写さない）
 既定の内部の言葉 = ("立ち上げ", "照合", "逆算", "道具", "部品",
                  型.名("質問と回答"), 型.名("マスタ"), 型.台帳の名().split("<", 1)[0], 型.名("決まり"), ".md")
-# header と受付の既定の字（窓が事務所の設定から渡せば勝つ）
+# header と受付の既定の字（窓が管理表「既定」から渡せば勝つ）
 既定の色 = "#0f6e66"
 # qa-html の check.mjs の limits（evidence・where_chars・quote_chars・reading_line_chars・estimate_chars・basis_chars）と同じ数
 根拠の上限 = {"数": 3, "場所": 60, "原文": 80, "読みの行": 80, "見込み": 40, "拠り所": 60}
@@ -172,6 +212,9 @@ _前の問いの字 = re.compile(r"前の問い|上の問い|前の答え|ほか
                    "person": "後半・原本の確かめ: 人ごとの事で資料に書いていなかった所です",
                    "once": "今回だけの事を確かめます",
                    "later": "今月の計算には関係しません。起きた時の決め方を先に伺います。"}   # later は qa-html の決まった文（check.mjs の later_lead）
+# 読んだ時刻の確認（K19）の問いが在るまとまりの 1 行（毎月の節の頭・手書き・直しの時刻を名指す）
+読んだ時刻の確認の1行 = {"person": "後半・原本の確かめ: 手書き・直しの時刻の読みと、人ごとの事です",
+                  "once": "手書き・直しの時刻の読みと、今回だけの事を確かめます"}
 既定の後半の頭 = "後半・原本の確かめ: "   # 後半（原本）の最初のまとまりの 1 行の頭（person が無く once から始まる時）
 既定のまとまりの見出し = {"person": "原本・人ごとの事", "once": "原本・今回だけの事", "later": "先に決めておきたい事"}   # data-glabel（毎月の once は「原本・M 月分だけの事」）
 既定の宛名 = "ご担当者様"
@@ -712,7 +755,7 @@ def _まとまり(行: dict) -> str:
     """並べ方のまとまり（data-group）: rule＝会社の決まり → person＝人ごとの事実 → once＝今回だけの事。
 
     行の `まとまり` が勝つ。無ければ箱から: 読み方・法の線＝rule・その月だけの物＝once・足りない値は 何が無いか の項目の段
-    （会社・勤務の型・事務所に置ける＝rule・人だけ＝person）で、項目でない物（原本の名など）は once・何が無いか が空は rule。"""
+    （型の口.決まりの段か＝会社・勤務の型・事務所だけに置ける＝rule・人だけ〔事務所の既定を持つ人の項目も〕＝person）で、項目でない物（原本の名など）は once・何が無いか が空は rule。"""
     if 行.get("まとまり"):
         return str(行["まとまり"])
     if 後でのいつ in _字の並び(行.get("対象")):
@@ -738,7 +781,7 @@ def _まとまり(行: dict) -> str:
         return "rule"
     if not 項目だ:
         return "once"
-    return "rule" if 段たち & {"会社", "勤務の型", "事務所"} else "person"
+    return "rule" if 型.決まりの段か(段たち) else "person"
 
 
 def _種類(行: dict) -> str:
@@ -787,6 +830,8 @@ def _選択肢(行: dict) -> list[dict]:
             推奨, 見出し, 変わる = bool(o.get("推奨")), 語, str(o.get("変わる事", "")).strip()   # 推奨は検査が赤にするだけ（出さない）
             if m := re.fullmatch(r"(.+?)（(補足に[^）]*)）", 語):
                 見出し = m.group(1)   # 見出しには書かない＝印（data-supp）で欄の名が「この答えでは書いてください」に変わる
+                # 字だけの選択肢と同じ既定（振り分けを持たせて {見出し} にしただけで変わる事が消えない＝1 か所の読み）
+                変わる = 変わる or ("訳を" if "訳" in m.group(2) else "") + "ひとことに書いた事で計算します"
         else:
             語 = str(o).strip()
             推奨 = 語.endswith(推奨の印)
@@ -830,6 +875,14 @@ def _ひとことを頼む(o: dict) -> bool:
 
 # ── 問いの検査 ─────────────────────────────────────────────
 
+def _問いの記録だけの列(行: dict) -> list[str]:
+    """1_問い（問いの記録）にだけ在って問いの行に無い列のうち、行が持つ物（質問 を持つ行は問いの行として読む＝空の並び）。"""
+    if str(行.get("質問", "")).strip():
+        return []
+    問いの行の列 = set(qa.問いの行の列名())
+    return [c for c in 型.見出し("質問と回答", "問い") if c not in 問いの行の列 and c in 行]
+
+
 def 問いの検査(行たち: list[dict], 内部の言葉: list[str] | tuple = ()) -> list[str]:
     """qa-html の決まりのうち機械で見られる物。決まり外れを赤の 1 行ずつで返す（空なら緑）。
 
@@ -852,6 +905,11 @@ def 問いの検査(行たち: list[dict], 内部の言葉: list[str] | tuple = 
             赤.append(f"{id}: 問いの鍵が {鍵たち[_鍵(番号)]} と重なる")
         else:
             鍵たち[_鍵(番号)] = 番号
+        記録の列 = _問いの記録だけの列(行)
+        if 記録の列:   # 1_問い の行（問いの記録）を渡した＝前提の列が無いので、欠けた列ごとの赤を並べず 1 つの赤で直し方を言う
+            赤.append(f"{id}: 1_問い の行（問いの記録・{'・'.join(記録の列)} を持ち 質問 が無い）を渡した。1_問い は前提の列を持たない。"
+                      "確認ページへ渡す問いの行は 質問と回答.問いの行 で組む（前提の列 対象・理由・資料・くわしく などを持つ 問いの行 の形）")
+            continue
         赤 += [f"{id}: {t}" for t in 振り分けの崩れ(行)]   # 崩れた振り分けは候補の行に書けない（`選択肢の振り分け`）＝作る の前に止める
         問い = str(行.get("質問", "")).strip()
         if not 問い:
@@ -988,8 +1046,8 @@ def 版の字(支給月: str, 版: int, 支給の月=None, 枚: int | None = Non
 
 
 def _読んだ資料(入力: dict, 行たち: list[dict]) -> tuple[list[dict], list[str]]:
-    """はじめの画面の読んだ資料の一覧 [{鍵, 名, 字, url, no_url, 置き場}]。入力の `読んだ資料`（字か {名, 期間, 受け取った日,
-    url, 置き場, no_url}）に、
+    """はじめの画面の読んだ資料の一覧 [{鍵, 名, 字, url, no_url, 置き場, 親}]。入力の `読んだ資料`（字か {名, 期間, 受け取った日,
+    url, 置き場, 親, no_url}）に、
     問いが指すのに一覧に無い資料の名を足して知らせる。鍵は d1・d2… の順。"""
     資料, 知らせ = [], []
     for d in 入力.get("読んだ資料") or []:
@@ -998,14 +1056,14 @@ def _読んだ資料(入力: dict, 行たち: list[dict]) -> tuple[list[dict], l
             添え = "・".join(str(d[k]).strip() for k in ("期間", "受け取った日") if str(d.get(k) or "").strip())
             資料.append({"名": 名, "字": 名 + (f"（{添え}）" if 添え else ""),
                        "url": str(d.get("url") or "").strip(), "no_url": str(d.get("no_url") or "").strip(),
-                       "置き場": str(d.get("置き場") or "").strip().strip("/")})
+                       "置き場": str(d.get("置き場") or "").strip().strip("/"), "親": str(d.get("親") or "").strip()})
         elif str(d).strip():
-            資料.append({"名": str(d).strip(), "字": str(d).strip(), "url": "", "no_url": "", "置き場": ""})
+            資料.append({"名": str(d).strip(), "字": str(d).strip(), "url": "", "no_url": "", "置き場": "", "親": ""})
     ある = {d["名"] for d in 資料}
     for 行 in 行たち:
         for 名 in _資料の名たち(行):
             if 名 not in ある:
-                資料.append({"名": 名, "字": 名, "url": "", "no_url": "", "置き場": ""})
+                資料.append({"名": 名, "字": 名, "url": "", "no_url": "", "置き場": "", "親": ""})
                 ある.add(名)
                 知らせ.append(f"読んだ資料に「{名}」が無かったので一覧に足した（読んだ資料 に期間・受け取った日を付けて渡す）")
     # 資料のリンク: 読んだ資料の url が無ければ行の `資料のリンク` の列から（質問と回答を読み直した行）
@@ -1021,12 +1079,31 @@ def _読んだ資料(入力: dict, 行たち: list[dict]) -> tuple[list[dict], l
     return 資料, 知らせ
 
 
-def _リンクの検査(資料: list[dict], 行たち: list[dict], 組: str) -> list[str]:
+def _箱のid(入力: dict) -> frozenset:
+    """殻が渡す `原本の箱のid`（この組×支給月の受け取った原本の箱＝型の口 `原本の箱の道` のフォルダの Drive の id。字か字の list）。"""
+    v = 入力.get("原本の箱のid")
+    if v is None:
+        return frozenset()
+    if isinstance(v, str):
+        v = [v]
+    if not isinstance(v, (list, tuple)) or not all(isinstance(x, str) for x in v):
+        raise TypeError(f"原本の箱のid は Drive のフォルダの id の字か、字の list で渡す: {v!r}")
+    return frozenset(x.strip() for x in v if x.strip())
+
+
+def _箱のidが無い訳(組: str) -> str:
+    return (f"原本の箱のid が無い（殻が Drive で読んだ、この組×支給月の受け取った原本の箱 {型.原本の箱の道(組)} の"
+            "フォルダの id を 原本の箱のid に渡す）")
+
+
+def _リンクの検査(資料: list[dict], 行たち: list[dict], 組: str, 箱のid: frozenset = frozenset()) -> list[str]:
     """問いが指す資料（資料・探した資料・根拠）のリンク: どれも url（Drive などの URL）か no_url（無い訳）を持つ。
     URL の形（https だけ・使ってよい字）はここで見ない（作った後の check.mjs の照らしは 2026-11-27 に畳んだ）。
     url を出せるのは受け取った原本の箱（型の口 `原本の箱の道`）の物だけ＝読んだ資料に 置き場（file の入ったフォルダの道）を渡し、
     箱の外（出す物・台帳・マスタ・確認事項・決まりの md など、こちらで作った物）か 置き場 の無い物のリンクは赤（2026-11-24・
-    下書きのリンクがこちらで作った表を指していた）。パックは Drive を開かないので、置き場は窓が file を読んだフォルダを渡す。"""
+    下書きのリンクがこちらで作った表を指していた）。置き場の道は殻の申し立てなので、値でも照らす: url の資料は 親（リンクの
+    file が入っている Drive のフォルダの id）を持ち、それが殻の渡す 原本の箱のid のどれかと同じ時だけ通す（2026-11-30・
+    道の字だけでは本当の親のフォルダを見ていなかった）。パックは Drive を開かない＝置き場・親・原本の箱のid は殻が Drive で読んで渡す。"""
     指す = {n for 行 in 行たち for n in [*_資料の名たち(行), *(e["資料"] for e in _根拠(行))]}
     赤 = []
     for d in 資料:
@@ -1036,6 +1113,41 @@ def _リンクの検査(資料: list[dict], 行たち: list[dict], 組: str) -> 
             赤.append(f"読んだ資料「{d['名']}」のリンクが受け取った原本の箱（{型.原本の箱の道(組)}）の物でない"
                      f"（置き場 {d.get('置き場') or '無し'}）。先方から受け取った原本の url と、その置き場を渡す。"
                      "原本が無ければ no_url に訳を書く")
+        elif d["url"] and not d.get("親"):
+            赤.append(f"読んだ資料「{d['名']}」に 親 が無い（リンクの file が入っている Drive のフォルダの id を、殻が Drive で読んで"
+                     " 親 に渡す）")
+        elif d["url"] and 箱のid and d["親"] not in 箱のid:
+            赤.append(f"読んだ資料「{d['名']}」の 親 {d['親']} が 原本の箱のid（{'・'.join(sorted(箱のid))}）に無い＝リンクの file は"
+                     f"受け取った原本の箱 {型.原本の箱の道(組)} に入っていない。箱の中の原本の url と親を渡すか、原本が無ければ no_url に訳を書く")
+    if not 箱のid and any(d["url"] for d in 資料):
+        赤.append(_箱のidが無い訳(組))
+    return 赤
+
+
+def _切り抜きの元の検査(資料: list[dict], 行たち: list[dict], 組: str, 箱のid: frozenset = frozenset()) -> list[str]:
+    """切り抜き（ページに埋め込む data:image の絵）は受け取った原本から切った物だけ: どの切り抜きも 親（切り抜いた file が
+    入っている Drive のフォルダの id）を持ち、それが 原本の箱のid のどれかと同じで、資料が url を持つならその資料の 親 と同じ
+    （2026-11-30・絵の元を照らしていなかった＝こちらで作った表の切り抜きも通った）。"""
+    親 = {d["名"]: d.get("親", "") for d in 資料 if d.get("url")}
+    赤, 無い = [], False
+    for i, 行 in enumerate(行たち, 1):
+        id = f"問い {i}（{str(行.get('問いの鍵', '')).strip() or '鍵なし'}）"
+        for c in 行.get("切り抜き") or []:
+            名 = str(c.get("資料", "")).strip()
+            c親 = str(c.get("親") or "").strip()
+            if not c親:
+                赤.append(f"{id}: 切り抜き（資料「{名}」）に 親 が無い（切り抜いた file が入っている Drive のフォルダの id を、"
+                         "殻が Drive で読んで切り抜きの 親 に渡す）")
+            elif not 箱のid:
+                無い = True
+            elif c親 not in 箱のid:
+                赤.append(f"{id}: 切り抜き（資料「{名}」）の 親 {c親} が 原本の箱のid（{'・'.join(sorted(箱のid))}）に無い＝"
+                         f"受け取った原本の箱 {型.原本の箱の道(組)} の file から切った絵でない。箱の中の原本から切り直す")
+            elif 親.get(名) and 親[名] != c親:
+                赤.append(f"{id}: 切り抜き（資料「{名}」）の 親 {c親} が読んだ資料「{名}」の 親 {親[名]} と違う"
+                         "（同じ原本から切った絵を渡すか、切り抜きの資料を直す）")
+    if 無い:
+        赤.append(_箱のidが無い訳(組))
     return 赤
 
 
@@ -1123,7 +1235,8 @@ def 作る(入力: dict) -> dict:
     入力: 組・支給月・用（立ち上げ／毎月）・問い（質問と回答の行の list）・今ある名（置き場の名の並び）・履歴にある名
           （前の版の置き場 9_履歴/ の名の並び）＝2 つは必ず渡す（前の版が無ければ []・無いと止まる＝版は前の版の最大の次）・
           支給の月（会社の `支払.支給の月`・任意・無ければ既定の翌月で知らせ）・宛先（send・copy・artifact・既定 send）・
-          読んだ資料（字か {名, 期間, 受け取った日, url, 置き場, no_url} の list・url は受け取った原本の箱の物だけ）・答えるまでの扱い・まとまりの1行（{rule|person|once: 1 行}）・
+          読んだ資料（字か {名, 期間, 受け取った日, url, 置き場, 親, no_url} の list・url は受け取った原本の箱の物だけ）・
+          原本の箱のid（受け取った原本の箱のフォルダの Drive の id・url の資料か切り抜きがあれば要る）・答えるまでの扱い・まとまりの1行（{rule|person|once: 1 行}）・
           宛名・期限・この後のこと・会社の色（#rrggbb）・内部の言葉（どれも任意）。差出人・連絡先の欄は型から外した
           （名乗りと問い合わせ先は配る人の送る文に書く）＝渡されても使わず知らせる。
     並べ方: 1 枚の中で前半＝会社の決まり（rule）・後半＝原本（person → once）の 2 部（オーナーの決定 2026-11-16）。
@@ -1148,7 +1261,18 @@ def 作る(入力: dict) -> dict:
         知らせ.append(f"{版['置き場']} に前の名 {版['移す前の名']!r} が在る（版は数えた）。{_片付け方(組)}")
     版の = 版の字(支給月, 版["版"], 支給の月)
     赤 = 問いの検査(行たち, 入力.get("内部の言葉", ()))
-    赤 += _リンクの検査(_読んだ資料(入力, 行たち)[0], 行たち, 組)
+    資料, 箱のid = _読んだ資料(入力, 行たち)[0], _箱のid(入力)
+    赤 += _リンクの検査(資料, 行たち, 組, 箱のid)
+    赤 += [x for x in _切り抜きの元の検査(資料, 行たち, 組, 箱のid) if x not in 赤]
+    # 見当のとおり（下の灰色の枠のとおり）は期限のある確認ページの、見込みの別枠のある問いだけ（H9・2026-12-01 オーナー）
+    if not str(入力.get("期限") or "").strip():
+        赤 += [f"問い {i}（{str(行.get('問いの鍵', '')).strip() or '鍵なし'}）: 「{見当のとおり}」があるのに確認ページに期限が無い"
+              "（期限で急ぐ時の道＝期限を渡すか、選択肢から外す）" for i, 行 in enumerate(行たち, 1)
+              if 見当のとおり in _選択肢の字(行)]
+    # 読んだ時刻の確認に見当のとおりは置かない（選ぶと読みを確かめずに通す＝K19 を崩す）
+    赤 += [f"問い {i}（{str(行.get('問いの鍵', '')).strip() or '鍵なし'}）: 読んだ時刻の確認に「{見当のとおり}」がある"
+          "（読みは人が原本を見て確かめる＝選択肢から外す）" for i, 行 in enumerate(行たち, 1)
+          if 読んだ時刻の確認か(行.get("質問")) and 見当のとおり in _選択肢の字(行)]
     # 同じ月の次の版（配り直し）は前の版がその月だけの物の問いを持っている＝最初の版にだけ当てる
     if 用 == "毎月" and 版["版"] == 1 and not any(_問いの箱(行) == その月だけの物 for 行 in 行たち):
         赤.append(f"毎月の確認ページに「{その月だけの物}」の問いが無い（初期設定/設問.py の その月だけの物の問い で起こして足す）")
@@ -1170,8 +1294,11 @@ def 作る(入力: dict) -> dict:
     gleads = {"rule": 既定のまとまりの1行["rule"], "person": 既定のまとまりの1行["person"],
               "once": f"{月} 月分だけの事を確かめます" if 月 else 既定のまとまりの1行["once"],
               "later": 既定のまとまりの1行["later"]}
-    # 1 枚の中で前半＝会社の決まり（rule）・後半＝原本（person → once）。並びは qa-html の rule → person → once のまま
-    並び = sorted(行たち, key=lambda r: まとまりたち.index(_まとまり(r)))
+    # 1 枚の中で前半＝会社の決まり（rule）・後半＝原本（person → once）。並びは qa-html の rule → person → once のまま。
+    # 読んだ時刻の確認（手書き・直しの時刻・K19）は、そのまとまりの頭に並べ、まとまりの 1 行で名指す（毎月の節）
+    並び = sorted(行たち, key=lambda r: (まとまりたち.index(_まとまり(r)), not 読んだ時刻の確認か(r.get("質問"))))
+    for g in {_まとまり(r) for r in 行たち if 読んだ時刻の確認か(r.get("質問"))} - set(渡した1行):
+        gleads[g] = 読んだ時刻の確認の1行.get(g, "") or gleads[g]
     # 1 枚の問いの上限（qa-html の 12 問）を超えたら、並びのまま枚に分ける。分けた枚は同じ版の 1 枚目・2 枚目
     # （名 `_v<版>-<枚>`・版の字 `…-v<版>-<枚>`）＝枚どうしで名と版が重ならず、次の版（配り直し）は全部の枚を前の版に数える
     分ける = len(並び) > 枚の問いの上限
@@ -1197,6 +1324,12 @@ def 作る(入力: dict) -> dict:
             "部": {k: sum(1 for r in 束 if _種類(r) == k) for k in 種類たち},
             "html": _一枚の_html(入力, 題, 前書き, 宛先, 色, 資料, 期限, 次, 字, 箱たち, (枚 or 1, 枚の数), 束),
         })
+    # 作った枚を土台の検査に当てる（問いの字数・選択肢の字数ほかの上限は型の正本が持つ）＝赤が 1 つでも在れば HTML を返さない
+    赤 = [f"{t}（{'' if 枚['枚'] == 1 and not 分ける else str(枚['枚']) + ' 枚目・'}土台の qa-html の検査。"
+         "この行が言う欄を問いの元の行〔質問と回答の 1_問い〕で直す。字数の上限を超えた問いは短くし、長い所は くわしく へ移す）"
+         for 枚, 赤たち in zip(枚たち, 型の検査([x["html"] for x in 枚たち])) for t in 赤たち]
+    if 赤:
+        return {"赤": 赤, **返す, "html": None}
     部 = {k: sum(1 for r in 行たち if _種類(r) == k) for k in 種類たち}
     if 分ける:   # 分けた時は 名・下書きの名・版の字・html を 枚たち で返す（上の段は None＝1 枚の名と取り違えない）
         知らせ.append(f"問いが {len(並び)} 問（1 枚 {枚の問いの上限} 問まで）＝{len(枚たち)} 枚に分けた（同じ版 v{版['版']} の枚・枚たち を全部配る）")
@@ -1401,6 +1534,39 @@ def 振り分けの崩れ(行: dict) -> list[str]:
             訳.append(f"問い {鍵} の選択肢「{o.get('見出し', '')}」の 振り分け が並びでない。通すには、[{{対象, 反映先, 何を, 値, 効く月}}] の並びに直す")
         elif not all(isinstance(x, dict) for x in f):
             訳.append(f"問い {鍵} の選択肢「{o.get('見出し', '')}」の 振り分け に {{対象, 反映先, …}} でない物がある。通すには、その 1 つを直す")
+        else:
+            for x in f:   # マスタの先は今の型の 1 つのセルを指す（列の無い 支給控除の項目 の前の形・型に無い列は書き戻せない）
+                if t := qa.マスタの列の外の訳(str(x.get("反映先") or ""), str(x.get("何を") or "")):
+                    訳.append(f"問い {鍵} の選択肢「{o.get('見出し', '')}」の振り分けの先が読めない（{t}）。通すには、反映先・何を を直す")
+                # 値の形・会社の値を社員で指す崩れは、候補の行を書く口（`質問と回答._候補の振り分けの外`）と同じ 1 か所で照らす
+                elif t := qa.振り分けの形の訳(qa.振り分け(鍵, "", str(x.get("対象") or ""), str(x.get("反映先") or ""),
+                                                      str(x.get("何を") or ""), str(x.get("値") or ""), str(x.get("効く月") or ""))):
+                    訳.append(f"問い {鍵} の選択肢「{o.get('見出し', '')}」の振り分けが書けない（{t}）。通すには、対象・値 を直す")
+    return 訳 + 後回しの効く月の崩れ(行)
+
+
+def 後回しの効く月の崩れ(行: dict) -> list[str]:
+    """後回しの問い（まとまり later＝まだ起きていない場面・先に決めておきたい事）の選択肢の振り分けの 効く月 の崩れ（空＝崩れ無し）。
+    反映しない でない振り分けは、効く月が問いの支給月より後（来月以降）でなければ赤: 空と今月以前は今月に効くと読まれ（U5）、
+    答えの無い間その対象が今月から止まる（U4）。効く月の読めない字も赤。反映しない の振り分け（起きた時に確かめる）は月を見ない。
+    `問いの検査` と `選択肢の振り分け`（候補の行を書く口）が `振り分けの崩れ` を通して同じこれで止める。"""
+    if _まとまり(行) != "later" or not isinstance(行.get("選択肢"), list):
+        return []
+    鍵 = str(行.get("問いの鍵") or "").strip()
+    今月 = qa.月の形(行.get("支給月"))
+    訳 = []
+    for o in 行["選択肢"]:
+        for x in (o.get("振り分け") if isinstance(o, dict) and isinstance(o.get("振り分け"), list) else ()):
+            if not isinstance(x, dict) or str(x.get("反映先") or "").strip() == qa.反映しない:
+                continue
+            効く = qa.月の形(x.get("効く月"))
+            if not re.fullmatch(r"\d{4}-\d{2}", 今月 or ""):
+                訳.append(f"問い {鍵} は後回しの問いなのに 支給月「{行.get('支給月', '')}」が読めない＝振り分けの効く月を照らせない。通すには、問いの行の 支給月 を書く")
+                return 訳
+            if not re.fullmatch(r"\d{4}-\d{2}", 効く) or 効く <= 今月:
+                訳.append(f"問い {鍵} は後回しの問い（先に決めておきたい事）なのに、選択肢「{o.get('見出し', '')}」の振り分け"
+                          f"（{x.get('反映先', '')}）の 効く月「{x.get('効く月', '')}」が来月以降でない（空と今月以前は今月に効き、答えるまで"
+                          f"今月が止まる）。通すには、効く月を {今月} より後の月（YYYY-MM）にするか、反映しない の振り分けにする")
     return 訳
 
 
@@ -1506,15 +1672,15 @@ def _状況(役: str) -> str:
 
 def 管理表の行(会社の一覧: list, 会社: str, 支給月: str | None, 用: str, 何のための質問か: str, 問いの数: int, URL: str,
              載せた日: str, 支給の月=None) -> dict:
-    """管理表「確認ページ」タブの 1 行（管理表/ の書く口の 行たち に渡す形）。支給月が None なら「全社の決まり」。
-    会社の一覧: 事務所の設定「会社の一覧」の今の値（get_values のまま）。会社（顧客ID か呼び名）の顧客ID をここから引く
+    """管理表「確認ページ」タブの 1 行（管理表/ の書く口の 行たち に渡す形）。支給年月は 6 桁の YYYYMM（支給月が None＝全社の決まりなら空）。
+    会社の一覧: 管理表「会社」の今の値（get_values のまま）。会社（顧客ID か呼び名）の顧客ID をここから引く
     （振らない）。引けない（一覧に無い・同じ呼び名が 2 行）時は行を作らずに拒む（口は終わりの値 2）。"""
     if 用 not in 用たち:
         raise ValueError(f"用 {用!r} は {'・'.join(用たち)} のどれか")
     c = 会社を引く(会社の一覧, 会社)
     return {
         "顧客ID": c["顧客ID"], "載せた日": 載せた日, "会社": c["会社"],
-        "支給月": 支給月の名(支給月, 支給の月) if 支給月 else "全社の決まり",
+        "支給年月": 支給月の字.字にする(*支給月の字.読む(支給月の名(支給月, 支給の月)), "年月") if 支給月 else "",
         "何の確認か": 用, "何のための質問か": 何のための質問か, "問いの数": 問いの数,
         "確認ページ": URL, "答えていただいた日": "", "答えた方": "", "状況": _状況("待ち"),
     }

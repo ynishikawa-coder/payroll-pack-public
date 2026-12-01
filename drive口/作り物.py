@@ -1,9 +1,10 @@
 """作り物のDrive — 記憶の中だけで Drive口 を満たす（試験用。実の id・鍵を持たない）。"""
 from __future__ import annotations
 
+import copy
 import itertools
 
-from drive口 import 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -18,6 +19,9 @@ class 作り物のDrive:
     def __init__(self) -> None:
         self._番号 = itertools.count(1)
         self.物: dict[str, dict] = {}  # id → {"id","name","mimeType","親","版","中身" or "タブ"}
+        self.版の履歴: dict[str, list[dict]] = {}  # id → [{"いつ","誰"}]（作る・変えるたびに 1 つ・実の revisions と同じ形）
+        self.誰 = "作り物の道具"   # 版の履歴の「誰」（試験が人の手の書き込みを作る時に替える）
+        self.時計 = None   # 版の履歴の「いつ」を返す関数（None なら今の日本の時刻）
 
     # 試験で組む時の手伝い
     def _新しいid(self) -> str:
@@ -26,18 +30,27 @@ class 作り物のDrive:
     def 根を作る(self, 名: str = "根") -> str:
         i = self._新しいid()
         self.物[i] = {"id": i, "name": 名, "mimeType": フォルダのmime, "親": None, "版": 1}
+        self._履歴を足す(i)
         return i
+
+    def _履歴を足す(self, i: str) -> None:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        今 = self.時計() if self.時計 else datetime.now(ZoneInfo("Asia/Tokyo"))
+        self.版の履歴.setdefault(i, []).append({"いつ": 今.isoformat(timespec="seconds"), "誰": self.誰})
 
     def _作る(self, 親id: str, 名: str, mime: str, **他) -> str:
         if 親id not in self.物:
             raise 見つからない("親が無い")
         i = self._新しいid()
         self.物[i] = {"id": i, "name": 名, "mimeType": mime, "親": 親id, "版": 1, **他}
+        self._履歴を足す(i)
         return i
 
     def _変えた(self, i: str) -> None:
         """実の Drive の version と同じく、変わるたびに版を 1 つ増やす。"""
         self.物[i]["版"] = self.物[i].get("版", 1) + 1
+        self._履歴を足す(i)
 
     def _版を照らす(self, i: str, 読んだ版: str | None) -> None:
         if 読んだ版 is None:
@@ -175,9 +188,21 @@ class 作り物のDrive:
 
     def ファイルを読む(self, file_id: str) -> bytes:
         x = self.物.get(file_id)
+        if x is not None and x["mimeType"] == シートのmime:
+            raise シートは読めない()   # 実の口と同じ（書き出しは 1 枚目のタブしか出ない＝読まずに止める）
+        if x is not None and x["mimeType"].startswith("application/vnd.google-apps."):
+            raise Googleの物は読めない(x["mimeType"])   # 実の口と同じ（ドキュメントも書き出さない）
         if x is None or "中身" not in x:
             raise 見つからない("file が無い")
         return x["中身"]
+
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str:
+        """実の files.copy と同じく丸ごと写す（シートは全部のタブ・格子・中身・mime。印と版は写さない＝新しい file）。"""
+        x = self.物.get(file_id)
+        if x is None or x["mimeType"] == フォルダのmime:
+            raise 見つからない("file が無い")
+        写す = {k: copy.deepcopy(v) for k, v in x.items() if k not in ("id", "name", "親", "版", "印")}
+        return self._作る(親id, 名, 写す.pop("mimeType"), **写す)
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         return self._作る(親id, 名, mime, 中身=bytes(中身))
@@ -230,6 +255,19 @@ class 作り物のDrive:
             格子[t] = 格子の既定
         self._変えた(シートid)
 
+    def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:
+        """実の口と同じ: タブの A1 へ式の字を置く（作り物は計算しない＝字のまま）。"""
+        if not isinstance(式, str) or not 式.startswith("="):
+            raise ValueError("式は = で始まる字")
+        self.表へ書く(シートid, f"{タブ}!A1", [[式]], 読んだ版=読んだ版)
+
+    def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
+        self._在るタブ(シートid, タブ)
+        守り = self.物[シートid].setdefault("守り", {})
+        if タブ not in 守り:
+            守り[タブ] = 説明
+            self._変えた(シートid)
+
     def 名を変える(self, file_id: str, 新しい名: str) -> None:
         if file_id not in self.物:
             raise 見つからない("file が無い")
@@ -264,6 +302,13 @@ class 作り物のDrive:
 
     def フォルダを作る(self, 親id: str, 名: str) -> str:
         return self._作る(親id, 名, フォルダのmime)
+
+    def 版の履歴を読む(self, file_id: str) -> list[dict]:
+        if file_id not in self.物:
+            raise 見つからない("file が無い")
+        if self.物[file_id]["mimeType"] == フォルダのmime:   # 実の Drive もフォルダの revisions は拒む
+            raise ValueError("フォルダは版の履歴を持たない")
+        return [dict(x) for x in self.版の履歴.get(file_id, [])]
 
     def 版を読む(self, file_id: str) -> str:
         if file_id not in self.物:

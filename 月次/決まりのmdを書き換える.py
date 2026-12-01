@@ -4,7 +4,7 @@
 
 使い方:
   python3 月次/答えの書き戻し.py < 書き戻しの入力.json > 書き戻し.json
-  python3 月次/決まりのmdを書き換える.py --会社 <会社> [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--試しに書かない] < 書き戻し.json
+  python3 月次/決まりのmdを書き換える.py --会社 <顧客ID> [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>] [--試しに書かない] < 書き戻し.json
 
 - 標準入力は 答えの書き戻し の返す物（{手順, …}）か手順の並び。md を書き換える 手順だけをここで当て、ほかの手順
   （値を書く・行を足す・行を消す・ファイルを作る）は並びのまま 残りの手順 に返す（殻が〔口: 書く手順を当てる〕で当てる）。
@@ -172,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--会社", required=True)
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
+    ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     ap.add_argument("--試しに書かない", action="store_true")
     a = ap.parse_args(argv)
 
@@ -187,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     if not 根:
         return 出す(2, {"書いた": [], "残りの手順": [], "赤": [f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る"]})
     try:
-        口 = drive口.開く(鍵の変数名=a.鍵の変数名)
+        口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
         置き場 = 置.会社の置き場(口, 根, a.会社)
     except Exception as e:  # noqa: BLE001  開けない・置き場が引けない＝何も書かない

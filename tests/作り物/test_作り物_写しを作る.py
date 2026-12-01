@@ -1,0 +1,169 @@
+"""見張り: 道具/写しを作る.py が本番の木を写しの根の下へ丸ごと写し、本番へは書かず、写しから本番を指したまま残さない（作り物の値だけ）。"""
+import copy
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+根 = Path(__file__).resolve().parents[2]
+if str(根) not in sys.path:
+    sys.path.insert(0, str(根))
+
+from drive口.作り物 import 作り物のDrive, シートのmime  # noqa: E402
+from 初期設定 import 型の口  # noqa: E402
+
+_s = importlib.util.spec_from_file_location("作り物_写しを作る", 根 / "道具" / "写しを作る.py")
+道具 = importlib.util.module_from_spec(_s)
+_s.loader.exec_module(道具)
+
+
+def _本番():
+    d = 作り物のDrive()
+    本番 = d.根を作る("本番")
+    外 = d.根を作る("外")
+    会社たち = d.フォルダを作る(本番, "10_会社")
+    組 = d.フォルダを作る(会社たち, "組A")
+    決まり = d.シートを作る(組, "1_決まり", ["会社"])
+    月 = d.フォルダを作る(組, "3_月ごと")
+    メモ = d.ファイルを置く(月, "メモ.txt", "作り物".encode(), "text/plain")
+    d._作る(組, "近道", "application/vnd.google-apps.shortcut")
+    設定 = d.シートを作る(本番, "3_作り物の本", ["置き場", "既定"])
+    d.表へ書く(設定, "'置き場'!A1", [["顧客ID", "会社", "組", "物", "ID"],
+                                  ["C1", "会社1", "組A", "決まり", 決まり],
+                                  ["C1", "会社1", "組A", "月ごと", 月],
+                                  ["C1", "会社1", "組A", "会社の根", 組]])
+    d.表へ書く(設定, "'既定'!A1", [["項目", "今の値"], ["リンク", f"https://作り物.invalid/{メモ}?x=1"],
+                                 ["根", 本番], ["数", "12"]])
+    所 = 型の口.Driveの版の所()
+    管理 = d.シートを作る(本番, 型の口.Driveの名(所["シート"]), [既定のタブ()])
+    d.表へ書く(管理, f"'{既定のタブ()}'!A1", [["項目", "今の値", "適用開始"], [所["項目"], "v0.0.1", ""]])
+    return d, 本番, 外, {"決まり": 決まり, "月": 月, "メモ": メモ, "設定": 設定, "管理": 管理}
+
+
+def 既定のタブ():
+    所 = 型の口.Driveの版の所()
+    return 型の口.タブの名(所["シート"], 所["タブ"])
+
+
+def _木(d, 根id):
+    out, 待ち = {}, [(根id, "")]
+    while 待ち:
+        i, 道 = 待ち.pop()
+        for x in d.子を並べる(i):
+            out[道 + "/" + x["name"]] = x
+            if x["mimeType"] == "application/vnd.google-apps.folder":
+                待ち.append((x["id"], 道 + "/" + x["name"]))
+    return out
+
+
+def test_本番の木を丸ごと写し本番は変えない():
+    d, 本番, 外, ids = _本番()
+    前 = copy.deepcopy(d.物)
+    数 = 道具.写す(d, 本番, 外)
+    本番のid = set(前)
+    assert {i: d.物[i] for i in 本番のid} == 前   # 本番の物は 1 つも変わらない（版も）
+    本番の木, 写しの木 = _木(d, 本番), _木(d, 外)
+    assert set(写しの木) == set(本番の木) - {"/10_会社/組A/近道"}
+    assert all(x["id"] not in 本番のid for x in 写しの木.values())
+    assert 数 == {"フォルダ": 3, "ファイル": 4, "写さなかったショートカット": 1, "書き換えたシート": 1, "書き換えたセル": 5}
+    assert d.ファイルを読む(写しの木["/10_会社/組A/3_月ごと/メモ.txt"]["id"]) == "作り物".encode()
+
+
+def test_写しのシートは本番を指さず写しを指す():
+    d, 本番, 外, ids = _本番()
+    道具.写す(d, 本番, 外)
+    写し = _木(d, 外)
+    設定 = 写し["/3_作り物の本"]["id"]
+    置き場 = d.表を読む(設定, "'置き場'!A1:ZZ")
+    assert [r[4] for r in 置き場[1:]] == [写し["/10_会社/組A/1_決まり"]["id"], 写し["/10_会社/組A/3_月ごと"]["id"],
+                                         写し["/10_会社/組A"]["id"]]
+    既定 = d.表を読む(設定, "'既定'!A1:ZZ")
+    assert 既定[1][1] == f"https://作り物.invalid/{写し['/10_会社/組A/3_月ごと/メモ.txt']['id']}?x=1"
+    assert 既定[2][1] == 外 and 既定[3][1] == "12"
+    本番のid = {i for i, x in d.物.items() if i == 本番 or x["id"] in _本番のid(d, 本番)}
+    for x in 写し.values():
+        if x["mimeType"] == シートのmime:
+            for t in d.タブを並べる(x["id"]):
+                for 行 in d.表を読む(x["id"], f"'{t}'!A1:ZZ"):
+                    assert not {i for 字 in 行 for i in re.findall(r"作り物-\d+", 字)} & 本番のid
+
+
+def _本番のid(d, 本番):
+    return {x["id"] for x in _木(d, 本番).values()} | {本番}
+
+
+@pytest.mark.parametrize("どこ", ["同じ", "中", "空でない"])
+def test_本番か本番の中か空でない写しの根は何も作らずに止める(どこ):
+    d, 本番, 外, ids = _本番()
+    if どこ == "空でない":
+        d.フォルダを作る(外, "前の写し")
+    写しの根 = {"同じ": 本番, "中": ids["月"], "空でない": 外}[どこ]
+    前 = copy.deepcopy(d.物)
+    with pytest.raises(道具.写せない):
+        道具.写す(d, 本番, 写しの根)
+    assert d.物 == 前
+
+
+def test_命令は本番の根と同じ写しの根を鍵を開く前に拒む(monkeypatch, capsys):
+    monkeypatch.setenv("PAYROLL_OFFICE_ROOT_ID", "作り物-本番")
+    monkeypatch.setattr(道具.drive口, "開く", lambda **k: pytest.fail("鍵を開いた"))
+    assert 道具.main(["--写しの根", "作り物-本番"]) == 2
+    err = capsys.readouterr().err
+    assert "本番の根と同じ" in err and "作り物-本番" not in err
+
+
+def test_写しの管理表に写しの印を書き_本番には書かない():
+    """写しの印は写しの管理表「既定」にだけ書く（本番の管理表は変えない）。2 度書いても 1 行。印の無い写しは作業中のパックで回らない。"""
+    d, 本番, 外, ids = _本番()
+    前 = copy.deepcopy(d.物[ids["管理"]])
+    道具.写す(d, 本番, 外)
+    assert d.物[ids["管理"]] == 前
+    所 = 型の口.Driveの版の所()
+    写しの管理 = _木(d, 外)["/" + 型の口.Driveの名(所["シート"])]["id"]
+    格子 = d.表を読む(写しの管理, f"'{既定のタブ()}'!A1:ZZ")
+    assert [r[:2] for r in 格子[1:]] == [[所["項目"], "v0.0.1"], [所["写しの項目"], 道具.写しの印の値()]]
+    道具.写しの印を書く(d, 外)
+    assert d.表を読む(写しの管理, f"'{既定のタブ()}'!A1:ZZ") == 格子
+    from drive口 import 置き場 as 置き場の口
+    assert 置き場の口.Driveの版と写しを読む(d, {型の口.Driveの名(所["シート"]): 写しの管理}) == ("v0.0.1", 道具.写しの印の値())
+    assert 置き場の口.Driveの版と写しを読む(d, {型の口.Driveの名(所["シート"]): ids["管理"]}) == ("v0.0.1", "")
+
+
+def test_管理表の無い木は写しの印を書けず止める():
+    d, 本番, 外, ids = _本番()
+    d.物.pop(ids["管理"])
+    d.版の履歴.pop(ids["管理"], None)
+    with pytest.raises(道具.写せない, match="写しの印"):
+        道具.写す(d, 本番, 外)
+
+
+def test_書いた記録は写しの根の9_履歴へだけ置き_本番へは書かない():
+    """台帳 K21: 写しを作る の書き込みも全部記録に残し、置き場は写しの根（本番の 9_履歴 へは書かない）。止めた時は置き場を決めない。"""
+    import drive口
+    d, 本番, 外, ids = _本番()
+    前 = copy.deepcopy(d.物)
+    口 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    道具.写す(口, 本番, 外)
+    assert {i: d.物[i] for i in 前} == 前 and 口.待ちの数() == 0
+    写し = _木(d, 外)
+    本 = [x for 道, x in 写し.items() if 道.startswith("/9_履歴/" + drive口.書いた記録の頭)]
+    assert len(本) == 1
+    行たち = d.表を読む(本[0]["id"], drive口.範囲(drive口.書いた記録のタブ))
+    assert 行たち[0] == list(drive口.書いた記録の見出し)
+    assert {r[5] for r in 行たち[1:]} >= {"フォルダを作る", "ファイルを複製する", "表へ書く", "表へ足す"}
+    口2 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    with pytest.raises(道具.写せない):
+        道具.写す(口2, 本番, ids["月"])
+    assert 口2.記録の根() is None
+
+
+def test_写す途中で止まった元の止まりを記録の書き出しが隠さない(monkeypatch):
+    import drive口
+    d, 本番, 外, ids = _本番()
+    口 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    monkeypatch.setattr(道具, "写しの印を書く", lambda *a: (_ for _ in ()).throw(RuntimeError("作り物の止まり")))
+    monkeypatch.setattr(口, "書き出す", lambda: (_ for _ in ()).throw(drive口.書いた記録を残せない("作り物")))
+    with pytest.raises(RuntimeError, match="作り物の止まり"):
+        道具.写す(口, 本番, 外)

@@ -22,8 +22,8 @@ if ! env -u GITHUB_ACTIONS -u GITHUB_EVENT_PATH python3 "$af_dir/public-guard/gu
 fi
 echo "公開の検査（土台 $af_ref・中身の全部）: 当たり 0"
 
-# 型の版の検査: */型.json の中身が比べる相手（PR は merge-base(origin/main, HEAD)・main への push は HEAD^）と違うのに版が上がっていなければ止める。
-if ! python3 scripts/型の版の検査.py; then
+# 型の検査: */型.json が「版」を持つか、中身が比べる相手（PR は merge-base(origin/main, HEAD)・main への push は HEAD^）と違うのに断片に「互換が切れる」が無ければ止める。
+if ! python3 scripts/型の検査.py; then
   exit 1
 fi
 

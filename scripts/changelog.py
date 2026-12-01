@@ -12,18 +12,13 @@ CHANGELOG.d/<YYYYMMDD>-<話題>.txt を 1 つ足し（枝の名と同じ＝2 本
   python3 scripts/changelog.py 版 vX.Y.Z YYYY-MM-DD <合図の URL>
                                                          # 断片を束ねて版の節を CHANGELOG.md に作り、断片を消す（版を出す PR）
                                                          # 合図の URL＝出してよいと決めた決定DB の行（下の「出す合図」）。無ければ止める
-                                                         # 型の版の番号もここで付ける（下の「型の版の番号」）
   python3 scripts/changelog.py adopt <古い形の CHANGELOG.md|-> <断片の file> [<取り込む先・既定 origin/main>]
       # 古い形で「未リリース」に足した自分の行を断片へ移す（この形の前に枝を切った PR が main を取り込む時）。
       # すでに在る行は取り込む先の版から読む（作業中のぶつかった CHANGELOG.md からは読まない）
 
-型の版の番号（型.json の `版`＝初期設定/型.json・管理表/型.json・有給/型.json、と 道具/寄せ/直し/直し_NNNN.json の番号）: PR では
-付けない。型を変える PR は断片の行に、どの型かを名指しして `<型の名>の型の版 次`（例 `初期設定の型の版 次`・`管理表の型の版 次`）と書き
-（行の頭は `- 互換が切れる: `）、初期設定の型の直しの記録を置くなら 道具/寄せ/直し/未採番/<断片と同じ名>.json（`版`・`前の版` の鍵を
-持たない）に置く。版を出す PR の `版` の口が、型ごとに、その型の `次` を持つ断片を main に入った順（古い物から）に 1 つずつ数えて番号を
-付け、その型.json の `版` を上げ、未採番の記録を 直し_NNNN.json（`版`・`前の版` を書き込む）へ移し、節の `次` を番号に替える。
-PR ごとに番号を先に取ると、並んだ PR が同じ番号を取り、入った順で付け直しが要った（2 度、2 本の PR が同じ番号でぶつかった・
-原因の台帳）。番号は版を出す PR の 1 か所で、合流の順から決める。
+型の版の番号は無い（版の関所）: 型の版はパックの版の印 vX.Y.Z の 1 つだけ（初期設定/型の口.版()）。型.json は `版` を
+持たず、断片も型の版を数えない（並んだ PR が番号を取り合わない）。型を変える PR は断片に `- 互換が切れる: ` の行を書く
+（scripts/型の検査.py が照らす）。前の形の `<型>の型の版 次` の行と 道具/寄せ/直し/未採番/ は赤。
 
 出す合図: 版は、出してよいと決めた記録（決定DB の行・「誰が出すか」の列に出す人 1 人）が在る時だけ出す。合図を
 持たずに版を出すと、止めた版が出て取り消せない（v0.58.0 は止める知らせの前に出た・原因の台帳）。`版` の口は合図の行の URL を
@@ -37,7 +32,6 @@ PR ごとに番号を先に取ると、並んだ PR が同じ番号を取り、�
 """
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import sys
@@ -51,22 +45,9 @@ NAME_RE = re.compile(r"^\d{8}-[^\s/\\]+\.txt$")
 UNRELEASED_HEAD = "## 未リリース"
 UNRELEASED_TEXT = "記録は 1 PR に 1 つの file で `CHANGELOG.d/` に置く（書き方は `CHANGELOG.d/README.md`。ここには行を足さない）。版を出す時に `python3 scripts/changelog.py 版` が節にする。"
 VERSION_HEAD_RE = re.compile(r"^## \[(v\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$")
-# 型の版の番号（版を出す PR だけが付ける・上の「型の版の番号」）。
-# 型の名 → 型の正本。断片は `<型の名>の型の版 次` と名指しする（名の無い `型の版 次` は赤）。直し_NNNN を持つのは初期設定の型だけ。
-型たち = {"初期設定": "初期設定/型.json", "管理表": "管理表/型.json", "有給": "有給/型.json"}
-直しの型 = "初期設定"
-型の正本 = 型たち[直しの型]
-直しの置き場 = "道具/寄せ/直し"
-未採番の置き場 = f"{直しの置き場}/未採番"
-次の字 = "型の版 次"   # 見つける字（書く形は 次の形 の名指し）
-次の名_RE = re.compile("(" + "|".join(型たち) + r")の型の版 次")
-
-
-def 次の形(名: str = 直しの型) -> str:
-    return f"{名}の{次の字}"
-互換の印 = "- 互換が切れる: "
-直しの鍵 = ("部品", "当たる", "なぜ", "操作")   # 未採番の記録の鍵（`版`・`前の版` は版を出す時に頭へ書く）
-直しの名_RE = re.compile(r"^直し_(\d{4})\.json$")
+# 型の版の番号は無い（上の「型の版の番号は無い」）。前の形の行と置き場は赤にする。
+前の次_RE = re.compile(r"型の版 次")
+前の未採番 = "道具/寄せ/直し/未採番"
 
 
 def fragments(root: Path = ROOT) -> list[Path]:
@@ -105,108 +86,30 @@ def check(root: Path = ROOT) -> list[str]:
         for n, line in enumerate(lines, 1):
             if not re.match(r"^- \S", line):
                 errs.append(f"{DIR_NAME}/{p.name}:{n}: 1 項を 1 行で `- ` から書く（続きの行・見出し・空白で始まる行は書かない）")
-    errs += 型の版の誤り(root)
+    errs += 前の番号の形(root)
     errs += 取り残し(root) or []
     return errs
 
 
-def 未採番の記録(root: Path = ROOT) -> list[Path]:
-    d = root / 未採番の置き場
-    return sorted(d.iterdir()) if d.is_dir() else []
-
-
-def 次を持つ行(p: Path) -> list[str]:
-    return [l for l in p.read_text(encoding="utf-8").splitlines() if 次の字 in l]
-
-
-def 次の型(p: Path) -> list[str]:
-    """断片が `次` を名指しした型の名（型たち の並び・1 つの断片で同じ型は 1 つ）。"""
-    名たち = {m for l in 次を持つ行(p) for m in 次の名_RE.findall(l)}
-    return [名 for 名 in 型たち if 名 in 名たち]
-
-
-def 型の版の誤り(root: Path = ROOT) -> list[str]:
-    """型の版の番号を PR で付けない形の誤り（空なら緑）。`型の版 次` の行は頭に印・どの型か名指し・未採番の記録は同じ名の断片に
-    `初期設定の型の版 次` が在る。"""
-    errs: list[str] = []
-    断片の名 = {p.stem for p in fragments(root) if NAME_RE.match(p.name)}
+def 前の番号の形(root: Path = ROOT) -> list[str]:
+    """型の版の番号を数えた前の形が残れば赤（`<型>の型の版 次` の行・未採番の置き場）。"""
+    errs = []
     for p in fragments(root):
         if not NAME_RE.match(p.name):
             continue
-        for line in 次を持つ行(p):
-            if not line.startswith(互換の印):
-                errs.append(f"{DIR_NAME}/{p.name}: `{次の字}` の行の頭は `{互換の印.strip()}`（型の版の上げは殻の渡す形が変わる）: {line[:40]}")
-            if line.count(次の字) != len(次の名_RE.findall(line)):
-                errs.append(f"{DIR_NAME}/{p.name}: `{次の字}` はどの型かを名指しする（{'・'.join(f'`{次の形(名)}`' for 名 in 型たち)}）: {line[:40]}")
-    for p in 未採番の記録(root):
-        rel = f"{未採番の置き場}/{p.name}"
-        if p.suffix != ".json" or not NAME_RE.match(p.stem + ".txt"):
-            errs.append(f"{rel}: 名は自分の断片と同じ <YYYYMMDD>-<話題>.json")
-            continue
-        try:
-            obj = json.loads(p.read_text(encoding="utf-8"))
-        except ValueError as e:
-            errs.append(f"{rel}: JSON として読めない: {e}")
-            continue
-        if not isinstance(obj, dict) or list(obj) != list(直しの鍵):
-            errs.append(f"{rel}: 鍵は {'・'.join(直しの鍵)} をこの順で（`版`・`前の版` は書かない＝版を出す PR が番号を付ける）")
-        if p.stem not in 断片の名 or 直しの型 not in 次の型(root / DIR_NAME / f"{p.stem}.txt"):
-            errs.append(f"{rel}: 同じ名の断片 {DIR_NAME}/{p.stem}.txt に `{次の形()}` の行が無い（初期設定の型の版を上げない直しは記録を置かない）")
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if 前の次_RE.search(line):
+                errs.append(f"{DIR_NAME}/{p.name}: 型の版は数えない（パックの版の印 1 つ）＝`型の版 次` を書かず、"
+                            f"`- 互換が切れる: ` の行で何が変わったかを書く: {line[:40]}")
+    if (root / 前の未採番).exists():
+        errs.append(f"{前の未採番}/ は無い（直しの記録は 道具/寄せ/直し/<断片と同じ名>.json に番号無しで置く）")
     return errs
-
-
-def 型の版(root: Path = ROOT, 名: str = 直しの型) -> int:
-    return json.loads((root / 型たち[名]).read_text(encoding="utf-8"))["版"]
-
-
-_型の版の行_RE = re.compile(r'^( "版": )(\d+)(,?)$', re.M)
-
-
-def 型の版を付ける(root: Path, 断片たち: list[Path]) -> dict[str, dict[str, int]]:
-    """型ごとに、その型の `次` を持つ断片を古い物から数え、断片の名 → {型の名: 付けた型の版}。その型.json の `版` を上げ、
-    初期設定の型は未採番の記録を直し_NNNN.json へ移す。付ける物が無ければ何も書かない（空の dict）。
-    書く前に全部の型を照らす（1 つの型が壊れていれば、どの型.json も書かない）。"""
-    古い順 = list(reversed(断片たち))   # 断片たち は新しい物が上＝古い物から数える
-    付く = {名: [p for p in 古い順 if 名 in 次の型(p)] for 名 in 型たち}
-    付く = {名: ps for 名, ps in 付く.items() if ps}
-    if not 付く:
-        return {}
-    前: dict[str, int] = {}
-    for 名 in 付く:
-        if not (root / 型たち[名]).is_file():
-            raise SystemExit(f"断片が `{次の形(名)}` と書いたが {型たち[名]} が無い")
-        前[名] = 型の版(root, 名)
-        文 = (root / 型たち[名]).read_text(encoding="utf-8")
-        if [int(m.group(2)) for m in _型の版の行_RE.finditer(文)] != [前[名]]:
-            raise SystemExit(f"{型たち[名]} の頭の `\"版\": {前[名]},` の行が 1 つに読めない（形を直してから版を出す）")
-    番号: dict[str, dict[str, int]] = {}
-    for 名, ps in 付く.items():
-        for i, p in enumerate(ps, 1):
-            番号.setdefault(p.stem, {})[名] = 前[名] + i
-    直し = root / 直しの置き場
-    直しの番号 = {stem: d[直しの型] for stem, d in 番号.items() if 直しの型 in d}
-    for n in 直しの番号.values():
-        if (直し / f"直し_{n:04d}.json").exists():
-            raise SystemExit(f"{直しの置き場}/直し_{n:04d}.json が既に在る（{型の正本} の `版` {前[直しの型]} と直しの番号が食い違う）")
-    for 名, n in 直しの番号.items():
-        rec = root / 未採番の置き場 / f"{名}.json"
-        if rec.is_file():
-            obj = {"版": n, "前の版": n - 1, **json.loads(rec.read_text(encoding="utf-8"))}
-            (直し / f"直し_{n:04d}.json").write_text(json.dumps(obj, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-            rec.unlink()
-    d = root / 未採番の置き場
-    if d.is_dir() and not any(d.iterdir()):
-        d.rmdir()
-    for 名, ps in 付く.items():
-        文 = (root / 型たち[名]).read_text(encoding="utf-8")
-        (root / 型たち[名]).write_text(_型の版の行_RE.sub(lambda m: f"{m.group(1)}{前[名] + len(ps)}{m.group(3)}", 文, 1), encoding="utf-8")
-    return 番号
 
 
 def 取り残し(root: Path = ROOT, base: str = "origin/main") -> list[str] | None:
     """一番新しい版の節より前に main（base の first-parent の並び）へ入った断片が、節に入らず残っていれば誤りを返す。
     照らせない（git でない・履歴が浅い・base が無い）なら None（照らしたとは言わない＝呼ぶ側が試験で赤か skip にする）。
-    main の同じ commit で入った節と断片（履歴を 1 つに畳んだ公開の写し）は並びが分からないので赤にしない。
+    公開の写し（tag.yml を持たない）は並びを持たないので照らさない（[]）。
 
     版を出す PR は枝を切った時の断片だけを束ねる。その後に main へ入った断片は、合流すると断片のまま残り、版の節に
     入らない（v0.39.0 の版を出す PR のレビュー・原因の台帳）。断片と節の見出しが main へ入った commit を main の並びで比べ、
@@ -215,6 +118,11 @@ def 取り残し(root: Path = ROOT, base: str = "origin/main") -> list[str] | No
     commit で足された事になり見逃し、ふつうの枝へ版の後の main を取り込んだ時は自分の断片が節より古く見えて誤って赤にする。"""
     if _git(root, "rev-parse", "--is-inside-work-tree").returncode != 0:
         return None
+    if not (root / ".github" / "workflows" / "tag.yml").exists():
+        # 公開の写し（印を打つ tag.yml を持っていかない）は版ごとに 1 commit に畳まれ、公開版の PR の段では版の節も断片も
+        # まだ公開版の main に無い＝並びが無い（照らすと版の節より後に足した断片を取り残しと誤って赤にする・v0.58.3 の
+        # 運びが止まった 2026-11-30）。中身は元の repo の同じ印の木そのもので、そこで照らし済み＝赤は無い
+        return []
     if _git(root, "rev-parse", "--is-shallow-repository").stdout.strip() != "false":
         return None
     if _git(root, "rev-parse", "--verify", "-q", f"{base}^{{commit}}").returncode != 0:
@@ -324,15 +232,6 @@ def release(version: str, date: str, 合図: str | None, root: Path = ROOT) -> s
     head = f"## [{version}] - {date}"
     if head in text or f"## [{version}]" in text:
         raise SystemExit(f"{version} の節は既に在る")
-    断片たち = ordered(root)
-    番号 = 型の版を付ける(root, 断片たち)
-    lines = []
-    for p in 断片たち:
-        for l in p.read_text(encoding="utf-8").splitlines():
-            if l.strip():
-                for 名, n in 番号.get(p.stem, {}).items():
-                    l = l.replace(次の形(名), f"{名}の型の版 {n}")
-                lines.append(l.rstrip())
     old = f"{UNRELEASED_HEAD}\n{UNRELEASED_TEXT}\n"
     new = f"{old}\n{head}\n{合図の頭}{合図の印.group(3)}\n" + "".join(l + "\n" for l in lines)
     main.write_text(text.replace(old, new, 1), encoding="utf-8")
