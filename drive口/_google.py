@@ -8,18 +8,22 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
 
 範囲の許し = ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/spreadsheets"]
 読む形 = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "FORMATTED_STRING"}
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
-_書き出し = {  # Google の物は中身を持たない＝書き出して読む
-    "application/vnd.google-apps.document": "text/plain",
-    シートのmime: "text/csv",
-}
+_Googleの物の頭 = "application/vnd.google-apps."   # 中身の bytes を持たない物。書き出し（export）はタブの 1 枚目しか出さない＝読まない・書き換えない
 _全部のドライブ = {"supportsAllDrives": True}
 _待って打ち直す状態 = (429, 500, 502, 503, 504)   # 打ちすぎ（429）と Google 側の一時の落ち（5xx）
+
+
+def _つながりの赤か(e: BaseException) -> bool:
+    """状態の無い赤のうち、つながりが途中で切れた物（切れた管・相手が閉じた・時間切れ・TLS の途中の終わり）か。
+    長い命令（写しを作る の 1 時間の打ち続け）では使い回すつながりが切れる事がある＝5xx と同じ一時の落ちとして扱う。"""
+    import ssl
+    return isinstance(e, (ConnectionError, TimeoutError, ssl.SSLEOFError, ssl.SSLZeroReturnError))
 _枠の戻る秒 = 60   # Sheets の 1 分の枠が戻るまでの秒。打ち直しは、最初の赤からこの秒を待った後の 1 回で終える
 _待つ上限 = 32   # 秒。1・2・4・8・16・32 と倍に延ばし、上限で頭打ち（倍の待ちが枠の残りを越える時は、枠の残りを待つ）
 _一分の枠 = 50   # Sheets の頼みを同じ鍵で 1 分に打つ数の上限（Google の 60 から 10 を残す。数えるのは同じ機械で同じ鍵を使う口の打ち全部＝並ぶ窓・助手の打ちも共有の記録で数える。別の機械の打ちは数えない）
@@ -104,7 +108,7 @@ def 共有の記録の道(鍵: dict) -> str:
 def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分の枠 | None = None, 乱=None, 数える=None):
     """Google の頼み 1 つを打つ（打ち直しはここ 1 か所だけ＝読む道も書く道もこの関数を通る）。
     枠（Sheets の 1 分の枠）を渡せば、打つ前に毎回 枠.待つ（打ち直しも 1 回と数える）。
-    429・5xx は待って打ち直す。待ちは 1, 2, 4, 8, 16, 32 秒の 0.5〜1.5 倍のゆらぎで延ばし、倍の待ちが 1 分の枠の残り
+    429・5xx と、つながりが途中で切れた赤（_つながりの赤か）は待って打ち直す。待ちは 1, 2, 4, 8, 16, 32 秒の 0.5〜1.5 倍のゆらぎで延ばし、倍の待ちが 1 分の枠の残り
     （最初の赤から _枠の戻る秒 − 待った秒）を越える時は、枠の残り＋0〜1 秒を待つ＝最後の打ちは必ず枠が戻った後
     （待ちの和は数の組み合わせでなく枠の残りから決まる）。枠が戻った後の打ちも赤なら止める。ゆらぎ＝並ぶ窓の打ち直しが
     同じ時に重ならない（乱 は 0〜1 の数を返す・試験で差し替える）。
@@ -137,10 +141,12 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
             try:
                 状態 = int(getattr(getattr(e, "resp", None), "status", None))
             except (TypeError, ValueError):
-                状態 = 0   # 状態の無い赤（つながらない等）は打ち直さず上げる
+                状態 = 0   # 状態の無い赤は打ち直さず上げる（つながりが途中で切れた赤だけは下で 5xx と同じに扱う）
             if 状態 == 404:
                 raise 見つからない("Google が 404 を返した（無い file・シート・タブ・訳に id を入れない）") from None
-            if 状態 not in 打ち直す:
+            # つながりの切れは届いたか分からない＝5xx と同じ: 二つできる頼みは打ち直さず上げる
+            切れた = 状態 == 0 and not 二つできる and _つながりの赤か(e)
+            if 状態 not in 打ち直す and not 切れた:
                 raise
             残り = _枠の戻る秒 - 待った
             言われた秒 = _待てと言われた秒(e)
@@ -197,7 +203,9 @@ def _引用(x: str) -> str:
 
 
 def 鍵を読む(*, 鍵の変数名: str, 鍵のファイル: str | None) -> dict:
-    """鍵の JSON を file か環境の変数から読む。無い・読めない時は 開けない（訳に値を入れない）。"""
+    """鍵の JSON を file か環境の変数から読む。中身はサービスアカウントの JSON そのままか、その base64（どちらの形も読む）。
+    環境の変数 鍵の変数名 が空か無ければ、鍵の変数名 + "_B64" も見る（環境によって名と形が違う＝台帳 K30）。
+    無い・読めない時は 開けない（訳に値を入れない・見た変数の名だけを言う）。"""
     if 鍵のファイル:
         try:
             with open(鍵のファイル, encoding="utf-8") as f:
@@ -206,17 +214,39 @@ def 鍵を読む(*, 鍵の変数名: str, 鍵のファイル: str | None) -> dic
             raise 開けない(f"鍵の file が読めない（{type(e).__name__}）") from None
         出所 = "鍵の file"
     else:
-        字 = os.environ.get(鍵の変数名, "")
-        if not 字.strip():
-            raise 開けない(f"鍵が無い（環境の変数 {鍵の変数名} が空か無い。--鍵のファイル か変数で渡す）")
-        出所 = f"環境の変数 {鍵の変数名}"
-    try:
-        鍵 = json.loads(字)
-    except ValueError:
-        raise 開けない(f"{出所} の中身が JSON でない（値は出さない）") from None
+        名たち = [鍵の変数名] + ([] if 鍵の変数名.endswith(鍵のbase64の尾) else [鍵の変数名 + 鍵のbase64の尾])
+        名 = next((n for n in 名たち if os.environ.get(n, "").strip()), None)
+        if 名 is None:
+            raise 開けない(f"鍵が無い（環境の変数 {'・'.join(名たち)} が空か無い。--鍵のファイル か変数で渡す）")
+        字 = os.environ[名]
+        出所 = f"環境の変数 {名}"
+    鍵 = 鍵の字を読む(字)
+    if 鍵 is None:
+        raise 開けない(f"{出所} の中身が JSON でも JSON の base64 でもない（値は出さない）")
     if not isinstance(鍵, dict) or 鍵.get("type") != "service_account":
         raise 開けない(f"{出所} の中身がサービスアカウントの鍵の形でない（値は出さない）")
     return 鍵
+
+
+鍵のbase64の尾 = "_B64"
+
+
+def 鍵の字を読む(字: str):
+    """鍵の字 → JSON の値。そのままの JSON か、その base64（改行・空白を挟んでもよい・url の字の base64 も）。どちらでもなければ None。"""
+    字 = (字 or "").strip()
+    try:
+        return json.loads(字)
+    except ValueError:
+        pass
+    import base64
+    import binascii
+    詰めた = "".join(字.split())
+    for 解く in (base64.b64decode, base64.urlsafe_b64decode):
+        try:
+            return json.loads(解く(詰めた + "=" * (-len(詰めた) % 4)).decode("utf-8-sig"))
+        except (ValueError, binascii.Error, UnicodeDecodeError):
+            continue
+    return None
 
 
 def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人の変数名: str | None):
@@ -312,9 +342,18 @@ class Googleの口:
 
     def ファイルを読む(self, file_id: str) -> bytes:
         m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ))["mimeType"]
-        if m in _書き出し:
-            return self._打つ(self._d.files().export(fileId=file_id, mimeType=_書き出し[m]))
+        if m == シートのmime:
+            raise シートは読めない()
+        if m.startswith(_Googleの物の頭):
+            raise Googleの物は読めない(m)
         return self._打つ(self._d.files().get_media(fileId=file_id, **_全部のドライブ))
+
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str:
+        """files.copy＝Drive の中で丸ごと写す（シートは全部のタブ・書式ごと。中身を手元へ持たない）。
+        新しい file を作る頼み＝二つできる（届いたか分からない打ち直しをしない）。"""
+        f = self._打つ(self._d.files().copy(fileId=file_id, body={"name": 名, "parents": [親id]},
+                                 fields="id", **_全部のドライブ), 二つできる=True, 書く=True)
+        return f["id"]
 
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str:
         from googleapiclient.http import MediaInMemoryUpload
@@ -325,12 +364,12 @@ class Googleの口:
 
     def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None:
         """在る file の中身だけを置き換える（files.update に media だけ＝body を渡さず名・親を変えない・新しい file を作らない）。
-        mime は今の file の物のまま。Google の物（書き出して読む物）は中身を持たないので拒む（ValueError）。
+        mime は今の file の物のまま。Google の物は中身を持たないので拒む（ValueError）。
         同じ中身を 2 回届けても 1 つ＝二つできる頼みでない（429・5xx を打ち直してよい）。
         読んだ版 を渡すと、今の版が違えば（読んだ後にほかが書いた）版が違う で書かずに止める。"""
         self._版を照らす(file_id, 読んだ版)
         m = self._打つ(self._d.files().get(fileId=file_id, fields="mimeType", **_全部のドライブ), 書く=True)["mimeType"]
-        if m in _書き出し or m.startswith("application/vnd.google-apps."):
+        if m.startswith(_Googleの物の頭):
             raise ValueError(f"中身を書き換えられない種類の file（{m}）")
         from googleapiclient.http import MediaInMemoryUpload
         self._打つ(self._d.files().update(fileId=file_id,
@@ -375,6 +414,28 @@ class Googleの口:
         self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
             {"addSheet": {"properties": {"title": t}}} for t in 足りない]}), 書く=True)
 
+    def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:
+        """タブの A1 へ式を 1 つ書く（USER_ENTERED＝Sheets が式として読む。ほかの書く口は RAW のまま）。
+        式は型.json の「式」の字だけを渡す（人や表から読んだ字を通さない）。同じ式を 2 度書いても同じ。"""
+        if not isinstance(式, str) or not 式.startswith("="):
+            raise ValueError("式は = で始まる字")
+        self._版を照らす(シートid, 読んだ版)
+        self._表(self._s.spreadsheets().values().update(
+            spreadsheetId=シートid, range=範囲(タブ, "A1"), valueInputOption="USER_ENTERED", body={"values": [[式]]}), 書く=True)
+
+    def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
+        """タブ全体を守る（addProtectedRange・書くと警告が出る形＝warningOnly）。既に守りが在れば足さない（何度打っても同じ）。"""
+        r = self._表(self._s.spreadsheets().get(
+            spreadsheetId=シートid, fields="sheets(properties(sheetId,title),protectedRanges(range))"), 書く=True)
+        ss = [x for x in r.get("sheets", []) if x["properties"]["title"] == タブ]
+        if len(ss) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        if ss[0].get("protectedRanges"):
+            return
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"addProtectedRange": {
+            "protectedRange": {"range": {"sheetId": ss[0]["properties"]["sheetId"]}, "description": 説明, "warningOnly": True}}}]}),
+            書く=True)
+
     def 名を変える(self, file_id: str, 新しい名: str) -> None:
         """file の名だけを変える（中身・親はそのまま・共有ドライブ込み）。"""
         self._打つ(self._d.files().update(fileId=file_id, body={"name": 新しい名}, fields="id, name", **_全部のドライブ), 書く=True)
@@ -401,6 +462,21 @@ class Googleの口:
 
     def フォルダを作る(self, 親id: str, 名: str) -> str:
         return self._作る(親id, 名, フォルダのmime)
+
+    def 版の履歴を読む(self, file_id: str) -> list[dict]:
+        """file の版の履歴（Drive の revisions・古い順）→ [{"いつ": RFC3339, "誰": 書いた人の宛名か名}]。シートは Google が
+        近い書き込みを 1 つの版にまとめる（1 つの版に書いた記録が何行も当たる）。書いた記録の点検が突き合わせる。"""
+        out, token = [], None
+        while True:
+            r = self._打つ(self._d.revisions().list(
+                fileId=file_id, pageSize=1000, pageToken=token,
+                fields="nextPageToken, revisions(modifiedTime, lastModifyingUser(displayName, emailAddress))"))
+            for v in r.get("revisions", []):
+                人 = v.get("lastModifyingUser") or {}
+                out.append({"いつ": v.get("modifiedTime", ""), "誰": 人.get("emailAddress") or 人.get("displayName") or ""})
+            token = r.get("nextPageToken")
+            if not token:
+                return out
 
     def 版を読む(self, file_id: str, *, _書く: bool = False) -> str:
         """今の版（Drive の version＝中身・表が変わるたびに増える）。書く前に照らすために読んで持つ。"""

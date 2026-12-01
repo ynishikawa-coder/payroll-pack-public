@@ -122,6 +122,26 @@ def test_状態の無い赤も打ち直さず上げる():
     assert r.打った == 1
 
 
+@pytest.mark.parametrize("赤", [BrokenPipeError, ConnectionResetError, TimeoutError])
+def test_つながりが途中で切れた赤は5xxと同じに打ち直し_二つできる頼みは打ち直さない(赤):
+    """長い命令（写しを作る）で使い回すつながりが切れても 1 回の切れで止まらない。届いたか分からないので二つできる頼みは上げる。"""
+    眠り = []
+    r = _頼み([赤("作り物"), 赤("作り物")])
+    assert _google._実行(r, 眠る=眠り.append, 乱=lambda: 0.5) == "済"
+    assert r.打った == 3 and 眠り == [1, 2]
+    r = _頼み([赤("作り物")])
+    with pytest.raises(赤):
+        _google._実行(r, 眠る=lambda s: None, 二つできる=True)
+    assert r.打った == 1
+
+
+def test_つながりの切れが続けば枠の後の1回で元の赤を上げる():
+    r = _頼み([BrokenPipeError("作り物")] * 20)
+    with pytest.raises(BrokenPipeError):
+        _google._実行(r, 眠る=lambda s: None, 乱=lambda: 0.5)
+    assert r.打った == 7
+
+
 @pytest.mark.parametrize("状態", [500, 502, 503, 504])
 def test_二つできる頼みは5xxで打ち直さず_429だけ打ち直す(状態):
     """values.append・files.create は 2 回届けば 2 つできる＝5xx（書けたか分からない）では打ち直さず上げる。"""
@@ -136,11 +156,11 @@ def test_二つできる頼みは5xxで打ち直さず_429だけ打ち直す(状
 
 
 def test_表へ足すとファイルを作るは二つできる頼みとして打つ():
-    """表へ足す（values.append）・ファイルを置く・シートを作る（files.create）・行を消す（deleteDimension）が 二つできる で
-    _実行 を呼ぶ（書き先で照らす）。"""
+    """表へ足す（values.append）・ファイルを置く・シートを作る（files.create）・行を消す（deleteDimension）・
+    ファイルを複製する（files.copy）が 二つできる で _実行 を呼ぶ（書き先で照らす）。"""
     import inspect
     字 = inspect.getsource(_google)
-    assert 字.count("二つできる=True") == 4
+    assert 字.count("二つできる=True") == 5
 
 
 @pytest.mark.parametrize("乱, 待ち", [(0.0, 0.5), (0.5, 1.0), (0.999, 1.499)])

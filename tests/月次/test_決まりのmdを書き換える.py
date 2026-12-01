@@ -146,7 +146,7 @@ def test_書いた後の読み直しが違えば止める():
 
 
 def test_口は根が無ければ2で終わり_Driveを開かない():
-    env = {k: v for k, v in os.environ.items() if k not in ("PAYROLL_OFFICE_ROOT_ID", "GOOGLE_DRIVE_SA_JSON")}
+    env = {k: v for k, v in os.environ.items() if k not in ("PAYROLL_OFFICE_ROOT_ID", "GOOGLE_DRIVE_SA_JSON", "GOOGLE_DRIVE_SA_JSON_B64")}
     p = subprocess.run([sys.executable, str(根 / "月次" / "決まりのmdを書き換える.py"), "--会社", 顧],
                        input=json.dumps({"手順": []}), capture_output=True, text=True, env=env)
     assert p.returncode == 2 and "根" in json.loads(p.stdout)["赤"][0]

@@ -3,7 +3,7 @@
 月の 1_届いた物 へ置いた 組んだ原本 を読み、答えで変わった日を 3_確定した勤怠 へ書く 1 つの命令（窓が原本を手で組まない）。
 
 使い方:
-  python3 月次/答えを確定した勤怠へ書く.py --会社 <会社> --支給月 YYYY-MM [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON]
+  python3 月次/答えを確定した勤怠へ書く.py --会社 <顧客ID> --支給月 YYYY-MM [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]
                                        [--試しに書かない]
 
 - 読む物（Drive の上・どれも無ければ止めて名を挙げる＝仮の値で埋めない）:
@@ -13,7 +13,7 @@
     候補ごとに組み直し、台帳の今の 読んだままの勤怠（1 回目が最後に書いた 1 次）を 1 行も書き換えない物が今の原本。
     それが 0 個（どれも台帳と合わない＝1 回目の書く手順が最後まで当たっていない）か、書く手順の違う物が 2 つ以上なら、
     名を挙げて exit 2 で止める（何も書かない）。
-  - マスタ（社員を含む・事務所の設定が在ればそれも）・台帳_<支給年> の 読んだままの勤怠／確定した勤怠 とその区間・質問と回答。
+  - マスタ（社員を含む・管理表「既定」が在ればそれも）・台帳_<支給年> の 読んだままの勤怠／確定した勤怠 とその区間・質問と回答。
 - 組むのは 月次/口.py の `確定した勤怠を作る`（1 回目と同じ口＝読んだままの 1 次と組んだ原本は同じ中身＝既に在る になる）。
   書くのは 月次/書く手順を当てる.py の `当てる`（行は消さない・同じ名で中身の違う物は上書きせず止める）。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
@@ -79,6 +79,9 @@ def _組んだ原本たちを読む(口, 置き場: dict, 支給月: str) -> lis
         名 = x["name"]
         try:
             本 = json.loads(口.ファイルを読む(x["id"]).decode("utf-8"))
+        except drive口.Googleの物は読めない as e:   # ValueError の一種＝下の JSON の崩れより先に受ける
+            raise _止める(f"{名}: {drive口.Googleの物は読めない.わけ(e.mime)}＝1 回目を回し直して組んだ原本を作り直し、"
+                        f"Google の物は {届いた物} から外してください") from None
         except (UnicodeDecodeError, ValueError) as e:
             raise _止める(f"{名}: JSON として読めない（{e}）＝1 回目を回し直してください") from None
         欠け = [k for k in 口の口.組んだ原本の鍵 if not isinstance(本, dict) or k not in 本]
@@ -153,11 +156,11 @@ def 書く(口, 置き場: dict, 支給月: str, *, 書かない: bool = False) 
                     赤.append(f"{型の口.タブの本(シート, t)} の「{型の口.タブの名(シート, t)}」が読めない（{type(e).__name__}: {e}）")
         if 置き場.get("事務所"):
             try:
-                マスタ["事務所"] = 置.タブを読む(口, 置き場["事務所"], 型の口.名("事務所の設定"), "既定")
+                マスタ["事務所"] = 置.タブを読む(口, 置き場["事務所"], 型の口.名("管理表"), "既定")
             except drive口.上限:
                 raise
             except Exception as e:  # noqa: BLE001
-                赤.append(f"{型の口.Driveの名('事務所の設定')} が読めない（{type(e).__name__}: {e}）")
+                赤.append(f"{型の口.Driveの名('管理表') + '「既定」'} が読めない（{type(e).__name__}: {e}）")
         if "社員" not in マスタ and not 赤:
             赤.append(f"置き場: {型の口.タブの本(シート, '社員')} の 社員 が読めない（無い）")
         import 月次
@@ -184,21 +187,28 @@ def 書く(口, 置き場: dict, 支給月: str, *, 書かない: bool = False) 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="答えが返った後、組んだ原本と質問と回答から 3_確定した勤怠 を書く（2 回目）")
     ap.add_argument("--会社", required=True)
-    ap.add_argument("--支給月", required=True, help="YYYY-MM")
+    from 月次 import 月の表 as _月の表
+    _月の表.支給年月の引数(ap)
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
+    ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     ap.add_argument("--試しに書かない", action="store_true")
     a = ap.parse_args(argv)
+    from 芯 import 支給月の字 as _字
 
     def 出す(code, out):
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return code
+    try:
+        a.支給月 = _字.そろえる(_月の表.支給年月(a.支給年月), "中")   # 中の字 YYYY-MM（書く口が読む字）
+    except Exception as e:  # noqa: BLE001 — 読めない月の字
+        return 出す(2, {**_空, "赤": [f"形: {e}"]})
 
     根 = a.根 or os.environ.get(drive口.根の変数名の既定)
     if not 根:
         return 出す(2, {**_空, "赤": [f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る"]})
     try:
-        口 = drive口.開く(鍵の変数名=a.鍵の変数名)
+        口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
         置き場 = 置.会社の置き場(口, 根, a.会社)
     except Exception as e:  # noqa: BLE001  開けない・置き場が引けない＝何も書かない

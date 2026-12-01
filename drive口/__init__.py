@@ -25,7 +25,8 @@ class Drive口(Protocol):
     def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]: ...  # 同じシートの範囲たちを 1 回の頼みで（並びは範囲たちのまま。使う側は まとめて読む を通す）
     def タブを足す(self, シートid: str, タブたち: list[str]) -> None: ...  # 在るシートへ足りないタブだけを後ろへ足す（改名しない・消さない・何度打っても同じ）
     def 名を変える(self, file_id: str, 新しい名: str) -> None: ...  # file の名だけを変える（中身・親はそのまま）
-    def ファイルを読む(self, file_id: str) -> bytes: ...
+    def ファイルを読む(self, file_id: str) -> bytes: ...  # 中身を持つ file だけ（Google の物は拒む＝書き出しは 1 枚目のタブしか出ない。タブは 表を読む・写しは ファイルを複製する）
+    def ファイルを複製する(self, file_id: str, 親id: str, 名: str) -> str: ...  # file を丸ごと写した新しい file id（シートは全部のタブ・中身・mime をそのまま＝元は変えない）
     def ファイルを置く(self, 親id: str, 名: str, 中身: bytes, mime: str) -> str: ...  # 新しい file id
     def ファイルを書き換える(self, file_id: str, 中身: bytes, *, 読んだ版: str | None = None) -> None: ...  # 在る file の中身だけを置き換える（作らない・名と親と mime はそのまま・Google の物は拒む・無ければ 見つからない）
     def シートを作る(self, 親id: str, 名: str, タブたち: list[str] | None = None) -> str: ...  # タブたち＝その名のタブを並びどおりに
@@ -40,6 +41,37 @@ class Drive口(Protocol):
     def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None: ...  # 既定の口（開く・作り物）では 消せない で止まる。消しを開く で開けた口だけが消す（1 起点。今の行が読んだ行と違えば 版が違う で消さない）
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]: ...  # タブ → (行の数, 列の数)＝タブの格子（その外のセルへは書けない）
     def 格子を広げる(self, シートid: str, タブ: str, 行の数: int, 列の数: int) -> None: ...  # 格子を少なくともこの大きさへ（狭めない・同じ頼みを 2 度届けても同じ）
+    def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None: ...  # タブの A1 に式を 1 つ書く（式だけのタブ）
+    def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None: ...  # タブに守り（人が書けば知らせる）を付ける（在れば何もしない）
+    def 版の履歴を読む(self, file_id: str) -> list[dict]: ...  # file の版の履歴 [{"いつ": RFC3339, "誰": 書いた人の名か宛名}]（古い順・書いた記録の点検が突き合わせる）
+
+
+# 読む面＝Drive口 の約束のうち Drive を変えない物（読むだけの口が出す名の正本・ここ 1 か所。使う側で手で写さない）。
+# 書く面＝残り（Drive を変える物）。約束に名を足したら、どちらか 1 つの面に必ず入れる（読む面 ∪ 書く面＝約束の全部・重なり無し。
+# 外れは 面の外れ が出し、試験が赤にする＝読む物を読む面に入れ忘れて読むだけの口が出さず、点検の部品が落ちるのを先に止める）。
+読む面 = ("子を並べる", "名で引く", "表を読む", "タブを並べる", "表をまとめて読む", "ファイルを読む",
+          "リンク", "版を読む", "字を読む", "印を読む", "格子を読む", "版の履歴を読む")
+書く面 = ("表へ書く", "表へ足す", "タブを足す", "名を変える", "ファイルを複製する", "ファイルを置く", "ファイルを書き換える",
+          "シートを作る", "作ったシートにタブを持たせる", "移す", "印を書く", "フォルダを作る", "行を消す", "格子を広げる",
+          "式を書く", "タブを守る")
+
+
+def 約束の名(約束: type | None = None) -> set[str]:
+    """約束（既定 Drive口）が持つ method の名（_ で始まる物を除く）。"""
+    import inspect
+    約束 = Drive口 if 約束 is None else 約束
+    return {n for k in 約束.__mro__ if k is not object for n, v in vars(k).items()
+            if inspect.isfunction(v) and not n.startswith("_")}
+
+
+def 面の外れ(約束: type | None = None, 読む: tuple = 読む面, 書く: tuple = 書く面) -> list[str]:
+    """読む面 ∪ 書く面 が約束の全部と同じで重なりが無いかを照らし、外れを字で返す（無ければ []）。"""
+    名 = 約束の名(約束)
+    外れ = [f"どの面にも無い: {n}" for n in sorted(名 - set(読む) - set(書く))]
+    外れ += [f"約束に無い: {n}" for n in sorted((set(読む) | set(書く)) - 名)]
+    外れ += [f"両方の面に在る: {n}" for n in sorted(set(読む) & set(書く))]
+    外れ += [f"同じ面に 2 度: {n}" for 面 in (読む, 書く) for n in sorted({x for x in 面 if 面.count(x) > 1})]
+    return 外れ
 
 
 class 開けない(RuntimeError):
@@ -94,7 +126,37 @@ class 版が違う(RuntimeError):
     """読んだ後にほかの人・ほかの窓が書いた（版か行が読んだ時と違う）。上書き・消しをせず止める。"""
 
 
-_訳を出してよい赤 = (開けない, 上限, 版が違う, 見つからない, 消せない)
+class Googleの物は読めない(ValueError):
+    """ファイルを読む に Google の物（application/vnd.google-apps.*＝ドキュメント・シート・スライドなど）を渡した。
+    Google の物は中身の bytes を持たず、書き出し（files.export）はタブのある物の 1 枚目のタブしか出さない＝黙ってほかのタブを
+    落とす。書き出さずに止める。決まりの md は .md の file で置く（型.json の md の雛形）。
+    人に見せる字の正本はここ: わけ（何が起きたか）と 直し方（事務所の人が何をどこへ置き直すか）。置き直し方がほかの所
+    （例 1 回目が作る組んだ原本）は、受けた側が わけ に自分の直し方を付ける。"""
+
+    _種類 = {"document": "ドキュメント", "spreadsheet": "スプレッドシート", "presentation": "スライド", "form": "フォーム"}
+    直し方 = "中身をファイルに保存し（決まりは .md のファイル）、同じフォルダに同じ名で置き直してください（Google の物はそのフォルダから外す）"
+
+    def __init__(self, mime: str = "", 何: str = "") -> None:
+        self.mime = mime
+        super().__init__(self.わけ(mime) + "＝" + self.直し方 + (f"（{何}）" if 何 else ""))
+
+    @classmethod
+    def わけ(cls, mime: str = "") -> str:
+        種類 = cls._種類.get(mime.rsplit(".", 1)[-1], "物") if mime.startswith("application/vnd.google-apps.") else "物"
+        return (f"Google の{種類}（{mime or '種類が分からない'}）はそのまま読めない"
+                "（Google の書き出しは 1 枚目のタブしか出さず、2 枚目から黙って落ちる）")
+
+
+class シートは読めない(Googleの物は読めない):
+    """ファイルを読む にシートを渡した（書き出しは 1 枚目のタブしか出ない＝黙ってほかのタブを落とす）。読まずに止める。
+    コードの直し: タブを読むのは 表を読む（タブの名は 月次/台帳の名 で引く）、丸ごと写すのは ファイルを複製する。
+    人に見せる字は Googleの物は読めない と同じ（決まりなどの置き場にシートが置かれた時、事務所の人の直し方になる）。"""
+
+    def __init__(self, 何: str = "") -> None:
+        super().__init__("application/vnd.google-apps.spreadsheet", 何)
+
+
+_訳を出してよい赤 = (開けない, 上限, 版が違う, 見つからない, 消せない, Googleの物は読めない)
 
 
 def 字にする(中身: bytes | str) -> str:
@@ -157,19 +219,289 @@ def 要る格子(セル: str, 値: list[list]) -> tuple[int, int]:
 
 
 def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイル: str | None = None,
-        代理の人の変数名: str | None = None) -> Drive口:
-    """実の Google Drive を開く。鍵は 鍵のファイル（path）か、環境の変数 鍵の変数名 の中身（サービスアカウントの JSON）。
-    代理の人の変数名 を渡すと、その変数の中身（メールの宛名）を代理の人にする。鍵が無い・読めない・google の module が無い時は
-    開けない で止める（訳に鍵の値を入れない）。"""
+        代理の人の変数名: str | None = None, 命令: str | None = None) -> Drive口:
+    """実の Google Drive を開く。鍵は 鍵のファイル（path）か、環境の変数 鍵の変数名 の中身（サービスアカウントの JSON そのままか、
+    その base64。変数が空なら 鍵の変数名 + "_B64" も読む＝_google.鍵を読む）。代理の人の変数名 を渡すと、その変数の中身（メールの
+    宛名）を代理の人にする。鍵が無い・読めない・google の module が無い時は 開けない で止める（訳に鍵の値を入れない）。
+    返す口は 書いた記録の口（書く面の全部の書き込みを 9_履歴/書いた記録_<YYYY-MM> に 1 行ずつ残す＝台帳 K21）。
+    命令＝記録に書く命令の名（既定は動いている file の repo の根からの path と渡した引数の名）。"""
     from drive口 import _google
-    return _google.開く(鍵の変数名=鍵の変数名, 鍵のファイル=鍵のファイル, 代理の人の変数名=代理の人の変数名)
+    口 = 記録する口(_google.開く(鍵の変数名=鍵の変数名, 鍵のファイル=鍵のファイル, 代理の人の変数名=代理の人の変数名),
+                  命令 or 今の命令())
+    import atexit
+    atexit.register(口.終わりに書き出す)
+    return 口
+
+
+# ── 書いた記録（台帳 K21）────────────────────────────────────────────────
+# Drive へ書く口（書く面）を通る全部の書き込みを、事務所の根/9_履歴/書いた記録_<YYYY-MM>（タブ 書いた記録）に 1 行ずつ残す。
+# 包むのは 開く の 1 か所（実の口を返す道はここだけ）。書く面の名は 書く面 の表から引く＝約束に書く名を足すと、包みも
+# 同じに記録する（面の外れ が表の漏れを止める）。点検は 道具/書いた記録の点検.py が Drive の版の履歴と突き合わせる。
+書いた記録の頭 = "書いた記録_"   # 名の形の正本は docs/設計/Drive の型.md §2「口の記録」の行（名を組むのは 書いた記録の名 の 1 か所）
+書いた記録のタブ = "書いた記録"
+書いた記録の見出し = ("いつ", "命令", "パックの版", "commit", "窓", "操作", "file", "範囲")
+窓の変数名たち = ("PAYROLL_窓", "CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")   # 先に在る物を窓の名にする
+_作る操作 = ("ファイルを複製する", "ファイルを置く", "シートを作る", "フォルダを作る")   # 返りが新しい file の id
+_記録に書かない引数 = ("self", "値", "中身", "読んだ版", "読んだ行", "mime")
+
+
+class 書いた記録を残せない(RuntimeError):
+    """書いた記録の置き場（事務所の根）が決まらないまま書き出そうとした・置けなかった（訳に id を入れない）。"""
+
+
+def 書いた記録の名(今) -> str:
+    """書いた記録の本の名（`書いた記録_<YYYY-MM>`・置き場は 事務所の根/9_履歴/・月に 1 冊）。組むのはここ 1 か所。"""
+    return f"{書いた記録の頭}{今:%Y-%m}"
+
+
+def _日本の今():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("Asia/Tokyo"))
+
+
+def _repoの根():
+    from pathlib import Path
+    return Path(__file__).resolve().parents[1]
+
+
+def 今の命令(argv: list[str] | None = None) -> str:
+    """動いている命令の名: file の repo の根からの path と、渡した引数の名（--… だけ・値は書かない）。"""
+    import sys
+    from pathlib import Path
+    argv = list(sys.argv if argv is None else argv)
+    if not argv:
+        return ""
+    頭 = Path(argv[0]).resolve() if argv[0] else Path("")
+    try:
+        名 = str(頭.relative_to(_repoの根()))
+    except ValueError:
+        名 = 頭.name
+    return " ".join([名] + [a.split("=", 1)[0] for a in argv[1:] if a.startswith("--")])
+
+
+_commit: list[str] = []
+
+
+def 今のcommit() -> str:
+    """パックの commit（短い形・作業の木に手の変更が在れば +変更あり）。git が無い・読めなければ空（1 回だけ読む）。"""
+    if not _commit:
+        import subprocess
+        try:
+            c = subprocess.run(["git", "-C", str(_repoの根()), "rev-parse", "--short=12", "HEAD"],
+                               capture_output=True, text=True, timeout=10).stdout.strip()
+            汚れ = subprocess.run(["git", "-C", str(_repoの根()), "status", "--porcelain", "--untracked-files=no"],
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+            _commit.append(c + ("+変更あり" if c and 汚れ else ""))
+        except Exception:  # noqa: BLE001 — 記録の 1 欄。読めなければ空
+            _commit.append("")
+    return _commit[0]
+
+
+def 今の窓() -> str:
+    """書いた窓の名（環境の変数 窓の変数名たち の先に在る物・無ければ空）。"""
+    import os
+    return next((os.environ[n].strip() for n in 窓の変数名たち if os.environ.get(n, "").strip()), "")
+
+
+def _記録の所(操作: str, args: tuple, kw: dict, 返り) -> tuple[str, str]:
+    """書き込み 1 つ → (file, 範囲)。file は書いた物の id（作る物は作った id）、範囲はほかの引数（値・中身は書かない）。"""
+    import inspect
+    try:
+        引数 = inspect.signature(getattr(Drive口, 操作.lstrip("_"))).bind(None, *args, **kw).arguments
+    except (TypeError, AttributeError):
+        引数 = {str(i): a for i, a in enumerate(args)} | dict(kw)
+    並び = [(k, v) for k, v in 引数.items() if k not in _記録に書かない引数]
+    ids = [str(v) for k, v in 並び if k.endswith("id")]
+    file = 返り if 操作 in _作る操作 and isinstance(返り, str) else (ids[0] if ids else "")
+    # 範囲は名と範囲の字だけ（Drive の id を入れない＝口の一覧.md の決まり）。file の欄だけが id（点検が版の履歴と突き合わせる）
+    return file, "・".join(f"{k} {'・'.join(map(str, v)) if isinstance(v, (list, tuple)) else v}"
+                          for k, v in 並び if not k.endswith("id"))
+
+
+class 記録する口:
+    """包んだ口の書く面（と隠れた消し _行を消す）の全部を、書けた後に記録の 1 行にする口。読む面はそのまま渡す。
+    行は待ちに積み、置き場（記録の根を決める）が決まると 9_履歴 へ書き出す（まとめる数ごと・決めた時・終わりに）。"""
+
+    まとめる数 = 50
+
+    def __init__(self, 口, 命令: str, *, 時計=None) -> None:
+        self._口, self.命令 = 口, 命令
+        self._時計 = 時計 or _日本の今
+        self._根: str | None = None
+        self._待ち: list[tuple] = []   # (今, 行)
+        self._本: dict[tuple[str, str], str] = {}   # (根, 名) → 記録の本の id
+
+    def __getattr__(self, 名):
+        if 名 in ("_口", "_誰"):   # 包む前（写し・読み戻し）に辿って回り続けない・まだ読んでいない欄は包んだ口へ渡さない
+            raise AttributeError(名)
+        return getattr(self._口, 名)
+
+    def _誰の欄(self) -> list[str]:
+        """命令・パックの版・commit・窓（命令の間は変わらない＝1 回だけ読む）。"""
+        if not hasattr(self, "_誰"):
+            from 出口.名と版 import パックの版
+            self._誰 = [self.命令, パックの版(), 今のcommit(), 今の窓()]
+        return self._誰
+
+    def _書いた(self, 操作: str, args: tuple, kw: dict, 返り) -> None:
+        今 = self._時計()
+        file, 範囲 = _記録の所(操作, args, kw, 返り)
+        self._待ち.append((今, [今.isoformat(timespec="seconds"), *self._誰の欄(), 操作.lstrip("_"), file, 範囲]))
+        if self._根 is not None and len(self._待ち) >= self.まとめる数:
+            self.書き出す()
+
+    def 記録の根(self) -> str | None:
+        return self._根
+
+    def 根を決める(self, 根id: str) -> None:
+        """置き場を決める。根が変わった時だけ書き出す（前の根の行は前の根へ・決めた根へ待ちを出す）。同じ根なら何もしない＝50 行ずつを守る。"""
+        if self._根 == 根id:
+            return
+        if self._根 is not None and self._待ち:
+            self.書き出す()
+        self._根 = 根id
+        self.書き出す()
+
+    def 待ちの数(self) -> int:
+        return len(self._待ち)
+
+    def 書き出す(self) -> None:
+        """待ちの行を 9_履歴/書いた記録_<YYYY-MM> へ足す（月ごとに 1 回の頼み）。記録の書き込みは記録しない（包んだ口へ直に）。"""
+        if not self._待ち:
+            return
+        if self._根 is None:
+            raise 書いた記録を残せない(f"書いた記録の置き場（事務所の根）が決まっていない（待ち {len(self._待ち)} 行）"
+                                      "＝drive口.記録の根を決める を書く命令が呼んでいない")
+        月たち: dict[str, list] = {}
+        for 今, 行 in self._待ち:
+            月たち.setdefault(書いた記録の名(今), []).append(行)
+        for 名, 行たち in 月たち.items():
+            本 = self._記録の本(名)
+            self._口.表へ足す(本, 範囲(書いた記録のタブ), 行たち)
+            self._待ち = [x for x in self._待ち if 書いた記録の名(x[0]) != 名]
+
+    def _記録の本(self, 名: str) -> str:
+        鍵 = (self._根, 名)
+        if 鍵 not in self._本:
+            from 初期設定 import 型の口
+            履歴 = 型の口.名("履歴")
+            在る = self._口.名で引く(self._根, 履歴)
+            親 = 在る["id"] if 在る else self._口.フォルダを作る(self._根, 履歴)
+            本 = self._口.名で引く(親, 名)
+            if 本 is None:
+                i = self._口.シートを作る(親, 名, [書いた記録のタブ])
+                self._口.表へ書く(i, 範囲(書いた記録のタブ, "A1"), [list(書いた記録の見出し)])
+            else:
+                i = 本["id"]
+            self._本[鍵] = i
+        return self._本[鍵]
+
+    def 終わりに書き出す(self) -> None:
+        """命令の終わり（atexit）に待ちを書き出す。書けなければ標準エラーへ数だけを出す（id を出さない）。"""
+        import sys
+        try:
+            self.書き出す()
+        except Exception as e:  # noqa: BLE001 — 終わりの片付け。訳は型の名だけ
+            print(f"書いた記録を残せない: {len(self._待ち)} 行（{訳(e, (書いた記録を残せない,))}）", file=sys.stderr)
+
+
+def _包む(操作: str):
+    def 書く(self, *args, **kw):
+        返り = getattr(self._口, 操作)(*args, **kw)
+        self._書いた(操作, args, kw, 返り)
+        return 返り
+    書く.__name__ = 操作
+    return 書く
+
+
+for _名 in 書く面 + ("_行を消す",):
+    setattr(記録する口, _名, _包む(_名))
+del _名
+
+
+def 記録する口を探す(口) -> 記録する口 | None:
+    """包みの中（_消せる口・読む口など ._口 で包む物）を辿り、書いた記録の口を返す（無ければ None）。"""
+    for _ in range(10):
+        if isinstance(口, 記録する口):
+            return 口
+        口 = vars(口).get("_口") if hasattr(口, "__dict__") else None
+        if 口 is None:
+            return None
+    return None
+
+
+def 記録の根を決める(口, 根id: str) -> None:
+    """書いた記録を置く事務所の根を決める（事務所の物 を引く 1 か所・写しを作る が呼ぶ）。記録しない口（作り物を直に渡した試験）は何もしない。"""
+    r = 記録する口を探す(口)
+    if r is not None:
+        r.根を決める(根id)
 
 
 # 消しは既定で閉じる。開いてよい命令（repo の根からの path）と、その命令が開く消しの口の名の表＝正本はここ 1 か所。
 # 足すのはオーナーの同意を取った時だけ（消しは戻せない操作＝核 §1）。tests/test_骨.py が呼ぶ所と表を照らす。
 消してよい命令: dict[str, frozenset[str]] = {
     "道具/移しを当てる.py": frozenset({"行を消す"}),   # 移しの点検の 消す物（前の形の写しの行）を、人が印を照らして当てる時だけ
+    "道具/マスタの行を消す.py": frozenset({"行を消す"}),   # マスタの要らない行（と指す変更の記録）を、控えを 9_履歴 に置いて読み戻せた時だけ
 }
+
+
+# 版を照らさない命令（drive口.開く で Drive を開くのに、drive口/置き場.py の版の照らし〔事務所の物〕を通らない命令）と、その訳の表＝
+# 正本はここ 1 か所（台帳 H4）。ほかの命令は Drive を開いたら必ず 版を照らす入口 のどれかを通る（tests/作り物/test_作り物_版を照らさない命令.py
+# が repo の全部の命令を照らす＝開くのに入口を通らない命令が表に無ければ赤・表に在るのに開かない／無い命令も赤）。
+# 足すのは、照らすとその命令の役が果たせない時だけ（訳を書く）。鍵は repo の根からの path（命令の中の 1 つの道は「path --引数」）。
+版を照らさない命令: dict[str, str] = {
+    "道具/写しを作る.py": "本番の木は読むだけ（子を並べる・タブを並べる・表を読む）で、書くのは写しの根の下だけ（写しの印も写しの管理表へ）。"
+                          "作業中のパックで本番から写しを作る道が要る（照らすと作業中のパックは本番を開けず、写しが作れない）",
+    "道具/移しを当てる.py --Driveの版を書く": "版の違う Drive に版を書く道（版を照らすと書けない）。照らさない内の口を呼ぶのはこの道の 2 関数だけ"
+                                             "（tests/作り物/test_作り物_Driveの版.py）。作業中の版は写しの印の在る Drive にだけ書く",
+}
+# 移しの命令（Drive を前の版の形からパックの版の形へ移す命令）と、その訳の表＝正本はここ 1 か所（段 1 の親の決め・2026-12-01）。
+# この表の命令が 移しを開く で包んだ口だけ、版の照らしが「Drive の版がパックの版より前の正しい印」を通す（移してから
+# --Driveの版を書く の順を通すため）。空・読めない・パックより新しい・印の形でない は止める。作業中のパックは写しの印の在る
+# Drive だけ（本番は止める）。ほかの命令は同じ版でなければ止める（tests/作り物/test_作り物_移しの口.py が見る）。
+移しの命令: dict[str, str] = {
+    "道具/移しの点検.py": "前の版の Drive を読み、パックの版の形へ移す案を出す（読むだけ）",
+    "道具/移しを当てる.py": "移しの点検の案を前の版の Drive へ当てる（当て終えてから --Driveの版を書く で版を書く）",
+    "道具/移し/事務所の設定.py": "前の形の 事務所の設定 を管理表の既定・会社・置き場へ移す部品",
+    "道具/移し/対応表.py": "前の形の 6_つなぎ を 6_対応表 へ移す部品",
+    "道具/移し/月の表.py": "前の形の 1_月の状況 ほかを 1_月の表 へ起こす部品",
+    "道具/移し/質問と回答.py": "前の版の 質問と回答 のシートを今の形へ直す部品",
+}
+
+
+class _移す口:
+    """移しを開く の返り: 包んだ口をそのまま渡し、版の照らしに「移しの命令の口」と知らせる印だけを持つ。"""
+
+    def __init__(self, 口, 命令: str) -> None:
+        self._口, self.移しの命令 = 口, 命令
+
+    def __getattr__(self, 名):
+        if 名 == "_口":
+            raise AttributeError(名)
+        return getattr(self._口, 名)
+
+
+def 移しを開く(口, 命令: str):
+    """名指しの移しの命令だけが、前の版の Drive を通す口を開ける（命令＝repo の根からの path）。表に無い命令は 版が違う で止める。"""
+    if 命令 not in 移しの命令:
+        raise 版が違う(f"前の版の Drive を通す口を開いてよい命令の表（drive口.移しの命令）に「{命令}」が無い＝開かない")
+    return 口 if 移しの命令か(口) == 命令 else _移す口(口, 命令)
+
+
+def 移しの命令か(口) -> str | None:
+    """包みの中（._口 で包む物）を辿り、移しを開く の口なら命令の名を返す（無ければ None）。"""
+    for _ in range(10):
+        if isinstance(口, _移す口):
+            return 口.移しの命令
+        口 = vars(口).get("_口") if hasattr(口, "__dict__") else None
+        if 口 is None:
+            return None
+    return None
+
+
+# 版を照らす入口（drive口/置き場.py の名）。どれも 事務所の物 を通り、版が違えば 版が違う で止まる（試験が作り物で確かめる）。
+版を照らす入口 = ("事務所の物", "事務所の物を控える", "置き場を引く", "会社の置き場")
 
 
 def 消さない(名: str) -> None:

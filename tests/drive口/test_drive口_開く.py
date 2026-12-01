@@ -28,7 +28,8 @@ def _根():
 
 def test_変数に鍵が無ければ変数の名を言って止める(monkeypatch):
     monkeypatch.delenv("GOOGLE_DRIVE_SA_JSON", raising=False)
-    with pytest.raises(開けない, match="GOOGLE_DRIVE_SA_JSON"):
+    monkeypatch.delenv("GOOGLE_DRIVE_SA_JSON_B64", raising=False)
+    with pytest.raises(開けない, match="GOOGLE_DRIVE_SA_JSON・GOOGLE_DRIVE_SA_JSON_B64"):
         開く()
 
 
@@ -38,7 +39,7 @@ def test_形の違う鍵は値を出さずに止める(monkeypatch):
         開く(鍵の変数名="作り物の鍵の変数")
     assert 秘密の印 not in str(e.value)
     monkeypatch.setenv("作り物の鍵の変数", "{" + 秘密の印)
-    with pytest.raises(開けない, match="JSON でない") as e:
+    with pytest.raises(開けない, match="JSON でも JSON の base64 でもない") as e:
         開く(鍵の変数名="作り物の鍵の変数")
     assert 秘密の印 not in str(e.value)
 
@@ -160,3 +161,34 @@ def test_Googleの口の作ったシートにタブを持たせるは足りな�
     s = _呼び([{"sheets": [{"properties": {"sheetId": 0, "title": "1_一"}}, {"properties": {"sheetId": 3, "title": "2_二"}}]}], 記録)
     _google.Googleの口(None, s).作ったシートにタブを持たせる("作り物-表", ["1_一", "2_二"])
     assert [n for n, _ in 記録 if n == "batchUpdate"] == []
+
+
+@pytest.mark.parametrize("形", ["そのまま", "base64", "base64の改行つき", "url_base64"])
+def test_鍵はそのままのJSONとbase64の両方の形で読む(monkeypatch, 形):
+    """台帳 K30: パックは生の JSON・環境は base64 で渡していた。どちらの形も同じ鍵として読む（値は作り物）。"""
+    import base64
+    字 = json.dumps(作り物の鍵)
+    値 = {"そのまま": 字, "base64": base64.b64encode(字.encode()).decode(),
+          "base64の改行つき": "\n".join(base64.encodebytes(字.encode()).decode().split()),
+          "url_base64": base64.urlsafe_b64encode(字.encode()).decode().rstrip("=")}[形]
+    monkeypatch.setenv("作り物の鍵の変数", 値)
+    assert _google.鍵を読む(鍵の変数名="作り物の鍵の変数", 鍵のファイル=None)["private_key"] == 秘密の印
+
+
+def test_変数が空なら名に_B64を付けた変数も読む(monkeypatch):
+    """台帳 K30: 環境の変数の名が違う（GOOGLE_DRIVE_SA_JSON と GOOGLE_DRIVE_SA_JSON_B64）。既定の名が空なら _B64 の名も見る。"""
+    import base64
+    monkeypatch.delenv("作り物の鍵の変数", raising=False)
+    monkeypatch.setenv("作り物の鍵の変数_B64", base64.b64encode(json.dumps(作り物の鍵).encode()).decode())
+    assert _google.鍵を読む(鍵の変数名="作り物の鍵の変数", 鍵のファイル=None)["private_key"] == 秘密の印
+    monkeypatch.setenv("作り物の鍵の変数", json.dumps(dict(作り物の鍵, private_key="作り物の別の鍵")))
+    assert _google.鍵を読む(鍵の変数名="作り物の鍵の変数", 鍵のファイル=None)["private_key"] == "作り物の別の鍵"   # 名どおりの変数が先
+    assert drive口.鍵の変数名の既定 + _google.鍵のbase64の尾 == "GOOGLE_DRIVE_SA_JSON_B64"
+
+
+def test_base64でも形の違う鍵は値を出さずに止める(monkeypatch):
+    import base64
+    monkeypatch.setenv("作り物の鍵の変数", base64.b64encode(json.dumps({"type": "user", "x": 秘密の印}).encode()).decode())
+    with pytest.raises(開けない, match="サービスアカウントの鍵の形でない") as e:
+        開く(鍵の変数名="作り物の鍵の変数")
+    assert 秘密の印 not in str(e.value)

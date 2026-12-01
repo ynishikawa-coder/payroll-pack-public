@@ -14,7 +14,8 @@ from 作る_計算 import 回す, 決まり
 
 from 芯 import 設定
 
-範囲の項目 = sorted(n for n, e in 設定.表().items() if e.get("範囲"))
+# 時間の欄の範囲（時間.月の所定時間 など・時間で書く）は tests/作り物/test_作り物_字と値の正本.py が照らす
+範囲の項目 = sorted(n for n, e in 設定.表().items() if e.get("範囲") and e["形"] != "時間")
 _組の率 = "社保.組合の率"   # 値が {鍵: 率} の組（ほかは率 1 つ）
 
 

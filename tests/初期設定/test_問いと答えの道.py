@@ -42,19 +42,21 @@ def _する(手順):
 
 
 # ---- C1: 分からない・その他 の答えは行き止まりにせず、誰に聞き直すかと次の問いを言う（値は置かない） ----
-@pytest.mark.parametrize("見出し, 誰に", [("分からない", "先方"), ("その他", "事務所")])
-def test_C1_開いたままの答えは誰に聞き直すかと次の問いの文を返す(見出し, 誰に):
+@pytest.mark.parametrize("見出し", ["分からない", "その他"])
+def test_C1_開いたままの答えは事務所待ちで次の問いの文を返す(見出し):
     t = _表(("Q1", "作り物の問い", qa.聞いている, 月))
     q = t.問いたち[0]
     道 = qa.聞き直しの道(q, 見出し)
-    assert 道["誰に"] == 誰に and q.鍵 in 道["訳"] and 道["次の問いの文"].startswith("作り物の問い")
+    assert "誰に" not in 道 and q.鍵 in 道["訳"] and 道["次の問いの文"].startswith("作り物の問い")
     r = qa.聞き直す(t, q, 見出し, "2099-02", "2099-02-03", "確認/作り物2.html")
-    assert r["誰に"] == 誰に and r["問い"].鍵 != q.鍵 and r["問い"].文 == 道["次の問いの文"]
-    # 前の問いは 取り下げ・次の問いを 1_問い に足す。振り分け（値）は 1 行も書かない
-    assert ("値を書く", "1_問い") in _する(r["手順"]) or any(x.get("タブ") == "1_問い" for x in r["手順"])
+    assert "誰に" not in r and r["問い"].鍵 != q.鍵 and r["問い"].文 == 道["次の問いの文"]
+    # 前の問いは 取り下げ・次の問いを 1_問い に足す。振り分けは待ちの行だけ（値は次の問いの鍵・給与の値は置かない）
     assert any(x["する"] == "行を足す" and x["タブ"] == "1_問い" for x in r["手順"])
-    assert not any(x.get("タブ") == "3_振り分け" for x in r["手順"])
+    振り = [x for x in r["手順"] if x.get("タブ") == "3_振り分け"]
+    字 = json.dumps(振り, ensure_ascii=False)
+    assert 振り and qa.事務所待ち in 字 and r["問い"].鍵 in 字
     assert qa.取り下げ in json.dumps(r["手順"], ensure_ascii=False)
+    assert "宛先" not in qa.見出し("問い")
 
 
 @pytest.mark.parametrize("見出し", ["はい", "いいえ"])
@@ -87,7 +89,7 @@ def test_C2_答えの行が無ければ振り分けで閉じない(場合, 答�
     手順 = qa.答えを振り分ける(q, _反映しない, t, チャットの答え=チャット)
     assert [x["する"] for x in 手順[:len(頭のする)]] == 頭のする, 場合
     if チャット:
-        assert any(x.get("タブ") == "2_答え" and x["値"][0][答え頭.index("問いの鍵")] == "Q1" for x in 手順)
+        assert any(x.get("タブ") == "2_答え" and x["値"][0]["問いの鍵"] == "Q1" for x in 手順)
     assert any(x.get("タブ") == "3_振り分け" for x in 手順)
 
 
@@ -237,7 +239,7 @@ def _足した表(前, 行, 支給月=月):
         ensure_ascii=False)))
     for x in 手順:
         if x["する"] == "行を足す" and x["タブ"] == "1_問い":
-            表["1_問い"] += x["値"]
+            表["1_問い"] += qa.足す行を置く(qa.ファイル(), x["タブ"], 表["1_問い"], x["値"])
     return 表, q.鍵
 
 
@@ -250,7 +252,7 @@ def _聞き直す(表, 鍵, 見出し="分からない", 支給月=月):
                                             for r in 表["1_問い"][1:]]}
     for x in 返し["手順"]:
         if x["する"] == "行を足す" and x["タブ"] == "1_問い":
-            次["1_問い"] += x["値"]
+            次["1_問い"] += qa.足す行を置く(qa.ファイル(), x["タブ"], 次["1_問い"], x["値"])
     return 次, 返し
 
 
@@ -358,7 +360,7 @@ def _マスタ():
 def test_C5_書いた振り分けを読んで書き戻すまで同じ列の名で通る():
     (足す,) = qa.振り分けを書く([_振("マスタ/社員", _標準, "250000", 対象="E01", 鍵="Q1")])
     assert 足す["タブ"] == "3_振り分け"
-    読んだ = qa.読む({"3_振り分け": [振り頭, *足す["値"]]}).振り分けたち
+    読んだ = qa.読む({"3_振り分け": [振り頭, *qa.足す行を置く(qa.ファイル(), 足す["タブ"], [振り頭], 足す["値"])]}).振り分けたち
     assert [(f.鍵, f.対象, f.反映先, f.何を, f.値) for f in 読んだ] == [("Q1", "E01", "マスタ/社員", _標準, "250000")]
     r = 書.振り分けの書き戻し(読んだ, 顧, "2099-02", 今日="2099-02-01", マスタ=_マスタ())
     assert r["赤"] == [] and r["書いた"] == ["Q1"]
@@ -497,7 +499,7 @@ def test_C9_質問と回答と設問を_file_の_path_で手載せしない(名)
      lambda o: "URL" in o["赤"]),
     ("聞き直しの道", {"表": {"1_問い": [問い頭, _行(問い頭, 問いの鍵="Q1", 顧客ID=顧, 聞いた支給月=月, 問いの文="作り物の問い",
                                                  状態=qa.聞いている)]}, "問いの鍵": "Q1", "選んだ見出し": "分からない"}, 0,
-     lambda o: o["誰に"] == "先方"),
+     lambda o: "誰に" not in o and o["次の問いの文"].startswith("作り物の問い")),
     ("知らない口", {}, 2, lambda o: "知らない口" in o["赤"]),
 ])
 def test_C9_CLIは同じ口を呼び_赤は終わりの字2で返す(口, 入力, 終わり, 見る):
@@ -505,3 +507,28 @@ def test_C9_CLIは同じ口を呼び_赤は終わりの字2で返す(口, 入力
                        capture_output=True, text=True, cwd=根)
     assert p.returncode == 終わり, p.stderr
     assert 見る(json.loads(p.stdout)), p.stdout
+
+
+def test_C4_前の式で組んだ月ごとの証は止める():
+    """直す前の 月ごとの証（公の値の sha256）は誰でも組めた＝今は手元の鍵の証でないと止まる。"""
+    import hashlib
+    import json
+    r = dict(_行たち[_月次])
+    字 = json.dumps([str(r.get(k) or "") if k != "月ごと" else r.get(k) for k in ("会社", "支給月", "質問", "月ごと")],
+                   ensure_ascii=False)
+    r["月ごとの証"] = hashlib.sha256(("設問の月ごと:" + 字).encode()).hexdigest()[:16]
+    with pytest.raises(ValueError, match="月ごとの証"):
+        _足す(_生の表(), r, 文=r["質問"])
+
+
+def test_C4_鍵が作り直された問いの行は訳と戻し方を言って止める(tmp_path, monkeypatch):
+    """前の番の 設問.まとめる が返した問いの行を、鍵が作り直された後（窓の立ち直り・別の機械）に渡すと止まる。
+    文は 2 つの訳と、同じ窓で設問から組み直す戻し方を言い、内の名を出さない。"""
+    import re
+    r = dict(_行たち[_月次])
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "立ち直った窓"))
+    with pytest.raises(ValueError) as e:
+        _足す(_生の表(), r, 文=r["質問"])
+    文 = str(e.value)
+    assert "鍵が作り直された" in 文 and "手で組んだ" in 文 and "組み直" in 文, 文
+    assert re.search(r"(^|[^\w])_\w", 文) is None, 文

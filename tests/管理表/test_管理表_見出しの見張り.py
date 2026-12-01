@@ -17,7 +17,7 @@ def _型():
 def test_見出しの並びは型の列の順のまま():
     型 = _型()
     並び = {t["タブ"]: [c["名"] for c in t["列"]] for t in 型["タブ"]}
-    assert 管理表.型()["版"] == 型["版"]
+    assert "版" not in 型 and "版" not in 管理表.型()   # 型の版はパックの版の印 1 つ（型.json に持たない）
     assert 管理表.全部の見出し() == 並び
     for 名, 列たち in 並び.items():
         assert 管理表.見出し(名) == 列たち
@@ -25,6 +25,9 @@ def test_見出しの並びは型の列の順のまま():
 
 def test_どのタブも1列目と鍵の先頭が顧客ID():
     for t in _型()["タブ"]:
+        if t["タブ"] == "既定":   # 既定は事務所の 項目 の表＝会社の行を持たない（鍵も顧客ID も無い）
+            assert "鍵" not in t and "顧客ID" not in {c["名"] for c in t["列"]}
+            continue
         assert t["列"][0]["名"] == "顧客ID", t["タブ"]
         assert t["鍵"][0] == "顧客ID", t["タブ"]
         assert set(t["鍵"]) <= {c["名"] for c in t["列"]}, t["タブ"]
