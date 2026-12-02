@@ -39,8 +39,10 @@ def test_選べる値は列ごとの正本から読み_型jsonに写しを置か
     from 初期設定 import 対応表
     for 列 in ("種", "給与ソフトへ"):
         assert 値[("対応表", 列)] == 対応表.選べる値(列)
-    for 名 in ("支給控除の項目", "変更の記録", "対応表"):
-        assert not [c["名"] for c in _タブ(名)["列"] if "選べる値" in c]
+    芯の列 = {"支給控除の項目": set(設定.部品の列()), "変更の記録": {"確かめ"}, "対応表": {"種", "給与ソフトへ"}}
+    for 名, 列たち in 芯の列.items():   # 正本が芯・段の解決・対応表の口に在る列は 型.json に写さない（変更の記録.仕事 は 型.json が正本）
+        assert not [c["名"] for c in _タブ(名)["列"] if "選べる値" in c and c["名"] in 列たち]
+    assert 値[("変更の記録", "仕事")] == tuple(next(c for c in _タブ("変更の記録")["列"] if c["名"] == "仕事")["選べる値"])
     for k, v in 値.items():
         assert len(v) == len(set(v)), k
 

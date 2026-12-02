@@ -33,7 +33,7 @@ def _回す(monkeypatch, capsys, 会社の値):
     monkeypatch.setattr(関, "入る", lambda *a, **k: None)   # 段の関所は通す（tests/出す/conftest.py と同じ・関所は tests/月次 が確かめる）
     d, 根id, _ = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=会社の値)
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2027-02", "--回", "給与", "--根", 根id])
+    code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id])
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and out["出した"] is True, out
     return out

@@ -13,8 +13,9 @@ from 芯.計算 import 法の線の読み方 as 読み
 
 
 def test_集計が引く名は読み方の表にある():
-    assert set(読み.集計の要る + 読み.集計の任意) <= set(読み.読み方)
-    assert not set(読み.集計の要る) & set(読み.集計の任意)
+    assert set(読み.集計の要る + 読み.集計の見張り) <= set(読み.読み方)
+    assert not set(読み.集計の要る) & set(読み.集計の見張り)
+    assert set(読み.集計の要る) <= 読み.値として読む and not set(読み.集計の見張り) & 読み.値として読む
 
 
 def test_線と欄の組は読み方の外の芯に書かない():

@@ -23,7 +23,7 @@ def _読む(名, path):
 
 
 直 = _読む("古い問いの文を直す", 根 / "道具" / "古い問いの文を直す.py")
-組 = _読む("移しの点検の試験_借り_文", Path(__file__).with_name("test_作り物_移しの点検.py"))
+組 = _読む("移しの点検の試験_借り_文", Path(__file__).resolve().parents[1] / "移し" / "test_作り物_移しの点検.py")
 組.書けない作り物 = 作り物のDrive
 今 = datetime(2099, 3, 10, 9, 30, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
 リ = "確認ページへのリンク"
@@ -127,3 +127,33 @@ def test_事務所に質問と回答が無ければ読めないで止める(caps
     d.物[k]["name"] = "作り物の別の名"
     assert _回す(d, r) == 2
     assert "作り物-" not in capsys.readouterr().err
+
+
+def _最初の表の書きで落とす(d, 頭):
+    """最初の表の書きの時に 9_履歴 の記録（頭で引く）を写して落とす作り物 → 写しの dict（"記録": [記録の中身]）。"""
+    見た = {}
+    for m in ("表へ書く", "表へ足す", "タブを足す", "行を消す", "式を書く", "格子を広げる"):
+        def 落ちる(*a, **k):
+            見た.setdefault("記録", [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(頭)])
+            raise RuntimeError("作り物の落ち")
+        setattr(d, m, 落ちる)
+    return 見た
+
+
+def _記録たち(d, 頭):
+    return [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(頭)]
+
+
+def test_最初の書きの前に当て中の記録が在り_落ちたら同じ記録を止まったにする(capsys):
+    d, r = _組む()
+    assert _回す(d, r) == 0
+    印 = json.loads(capsys.readouterr().out)["印"]
+    見た = _最初の表の書きで落とす(d, 直.記録の頭)
+    try:
+        rc = _回す(d, r, "--当てる", "--印", 印)
+    except RuntimeError:
+        rc = None
+    assert rc != 0
+    assert len(見た["記録"]) == 1 and 見た["記録"][0]["状態"].startswith("当て中")
+    後 = _記録たち(d, 直.記録の頭)
+    assert len(後) == 1 and 後[0]["状態"] == "止まった"

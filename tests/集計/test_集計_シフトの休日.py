@@ -23,13 +23,13 @@ def _決(**足す):
 def test_週に休日が在れば仮にしない():
     休む = {(date(2026, 11, 1) + timedelta(days=7 * w + 3)).isoformat() for w in range(5)}
     x = 数える(*_月(休む), _決())
-    assert x["人"][0]["状態"] == "確認済", x["問い"]
+    assert x["人"][0]["締めで足りない物"] == [], x["問い"]
 
 
 def test_休日の無い週の勤務の日は仮():
     休む = {(date(2026, 11, 1) + timedelta(days=7 * w + 3)).isoformat() for w in range(5) if w != 1}
     x = 数える(*_月(休む), _決())
-    assert x["人"][0]["状態"] == "仮"
+    assert x["人"][0]["締めで足りない物"] != []
     (q,) = [q for q in x["問い"] if "シフトの人" in q["何が無いか"]]
     assert q["日付"][0] == "2026-11-08" and len(q["日付"]) == 7
 
