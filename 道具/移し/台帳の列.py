@@ -26,36 +26,25 @@ def _字(v) -> str:
     return "" if v is None else str(v).strip()
 
 
-def 足す列(今の見出し: list, 型の見出したち: list[list[str]]) -> list[tuple[str, str]] | None:
+def 足す列(今の見出し: list, 型の見出し: list[str]) -> list[tuple[str, str]] | None:
     """今の見出し → 右の端へ足す [(セル, 列の名)]（足す物が無ければ []・並びは問わない＝書く口は名で照らす）。
-    型の見出したち＝[和の見出し, 同居の各役の見出し…]。1 つの役の列だけの見出しはその役の見出しと、2 つの役の列が
-    混ざる見出しは 和 と比べる（書く口 月次/台帳へ書く._今の見出し が役ごとに通す見出しと同じ）。
     型に無い列・同じ名の列が 2 つ在れば None（書かずに問う）。純な組み。"""
     h = [_字(c) for c in (今の見出し or [])]
     while h and not h[-1]:
         h.pop()
     if not h:
         return []   # 空のタブ＝見出しは書く口が置く
-    和 = 型の見出したち[0]
-    if any(c not in 和 for c in h) or len(set(h)) != len(h):
+    型 = list(型の見出し)
+    if any(c not in 型 for c in h) or len(set(h)) != len(h):
         return None
-    # 1 つの役の列だけの見出し（同居しない作りのタブ）はその役の見出しと、2 つの役の列が混ざる見出しは和と比べる
-    # （書く口は、役の書きごとに 自分の役の外の列を持つ見出しを和で照らす＝混ざった見出しは和の列が全部要る）
-    型 = next((x for x in 型の見出したち[1:] if set(h) <= set(x)), 和)
     無い = [c for c in 型 if c not in h]
     return [(f"{芯の字.列の字(len(h) + 1 + n)}1", c) for n, c in enumerate(無い)]
 
 
-def _台帳の役() -> dict[str, list[list[str]]]:
-    """Drive のタブを持つ台帳の役（同居の持ち主だけ）→ 書く口が通す見出し（和の見出し・同居の各役の見出し）。"""
+def _台帳の役() -> dict[str, list[str]]:
+    """Drive のタブを持つ台帳の役 → 型の見出し（書く口が通す見出し）。"""
     台帳 = 型の口.名("台帳")
-    out = {}
-    for 役, (シート, _) in 台帳の形.タブたち.items():
-        if シート != 台帳 or 台帳の形.同居の役(役)[0] != 役:
-            continue
-        型たち = [台帳の形.Driveのタブの見出し(役), *(台帳の形.見出し(t) for t in 台帳の形.同居の役(役))]   # 書く口が通す見出し
-        out[役] = [list(x) for x in dict.fromkeys(tuple(x) for x in 型たち)]
-    return out
+    return {役: list(台帳の形.見出し(役)) for 役, (シート, _) in 台帳の形.タブたち.items() if シート == 台帳}
 
 
 def 照らす(場) -> None:
@@ -73,12 +62,12 @@ def 照らす(場) -> None:
             continue
         c, sid = p[鍵], p["ID"]
         タブたち = 場.口.タブを並べる(sid)
-        for 役, 型たち in 役たち.items():
+        for 役, 型 in 役たち.items():
             D = 台帳の形.在るタブの名(役, タブたち)
             if D not in タブたち:
                 continue   # タブの有無は点検の本体（型のタブが無い）が見る
             格子 = 場.口.表を読む(sid, f"'{D}'!A1:ZZ1")[:1]   # 見出しの行だけ
-            案 = 足す列(格子[0] if 格子 else [], 型たち)
+            案 = 足す列(格子[0] if 格子 else [], 型)
             if 案 is None:
                 r.誤り(c, "台帳の見出しが型の外", f"{p['物']} の「{D}」")
                 r.案(c, "問う物", {"本": p["物"], "タブ": D, "列": "見出し",

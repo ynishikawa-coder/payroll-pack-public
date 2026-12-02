@@ -27,7 +27,7 @@ def _回す(monkeypatch, capsys, 事務所のルール):
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     呼んだ = []
     monkeypatch.setattr(月次, "月を回す", lambda *a, **k: 呼んだ.append(k) or {})
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2099-01", "--回", "給与", "--根", 根])
+    code = 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", "給与", "--根", 根])
     return code, json.loads(capsys.readouterr().out), 呼んだ
 
 

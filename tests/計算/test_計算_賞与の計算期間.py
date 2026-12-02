@@ -71,26 +71,27 @@ def test_始めと終わりの日で渡す_境は6か月ちょうど(tmp_path):
         assert _確定(r)
 
 
-def test_月額表の道で計算期間が無い時は6か月以下で見当して仮と問い1つ(tmp_path):
-    for i, r in enumerate([_賞与(tmp_path / "a", None), _賞与(tmp_path / "b", None, 渡す=False),
-                           _賞与(tmp_path / "c", None, 前月=150000)]):
-        assert _源泉(r) in (91920, 199680), i
-        assert r["人"][0]["状態"] == "仮"
-        assert [q["何が無いか"] for q in r["問い"]] == ["賞与の計算期間が渡されていない"]
-        源泉 = next(x for x in r["行"] if x["項目"] == "源泉所得税")
-        差引 = next(x for x in r["行"] if x["項目"] == "差引支給額")
-        assert 源泉["状態"] == "仮" and 差引["状態"] == "仮" and 源泉["問いの番号"] == "計1"
-        assert next(x for x in r["行"] if x["項目"] == "社会保険計")["状態"] == "確定"
+def _止まった(r, 先):
+    """計算期間が決まらない人は 6 か月で見当せず止める: 項目の行を出さず、名と訳を挙げ、問い 1 つ（仕事＝計算）。"""
+    人 = r["人"][0]
+    assert 人["状態"] == "止まった" and r["行"] == []
+    assert [x["項目"] for x in 人["計算で足りない物"]] == ["賞与の計算期間"]
+    assert len(r["問い"]) == 1 and r["問い"][0]["仕事"] == "計算"
+    assert r["問い"][0]["何が無いか"].startswith(先)
 
 
-def test_読めない計算期間は仮と問い(tmp_path):
+def test_月額表の道で計算期間が無い時は見当せず止める(tmp_path):
+    for r in [_賞与(tmp_path / "a", None), _賞与(tmp_path / "b", None, 渡す=False),
+              _賞与(tmp_path / "c", None, 前月=150000)]:
+        _止まった(r, "賞与の計算期間が渡されていない")
+
+
+def test_読めない計算期間は止める(tmp_path):
     for i, 期間 in enumerate(["半年", 0, {"始め": "2027-01-31", "終わり": "2026-08-01"}, ("2026-08-01",)]):
-        r = _賞与(tmp_path / str(i), 期間)
-        assert _源泉(r) == 91920 and r["人"][0]["状態"] == "仮"
-        assert len(r["問い"]) == 1 and r["問い"][0]["何が無いか"].startswith("賞与の計算期間「")
+        _止まった(_賞与(tmp_path / str(i), 期間), "賞与の計算期間「")
 
 
-def test_算出率の道は計算期間を使わず仮にしない(tmp_path):
+def test_算出率の道は計算期間を使わず止めない(tmp_path):
     """前月 300,000 円・社保控除後 2,400,000 円（10 倍以下）＝算出率の表。計算期間が無くても確定・どの期間でも同じ額。"""
     額たち = {_源泉(_賞与(tmp_path / str(i), 期間, 前月=300000)) for i, 期間 in enumerate([None, 6, 12, "読めない"])}
     assert len(額たち) == 1

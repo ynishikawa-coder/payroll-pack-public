@@ -27,8 +27,8 @@ def _問いを書く(d, 本: str, 表) -> None:
     d.表へ書く(本, f"'{問答.Driveのタブ('問い')}'!A1", [問答.見出し("問い"), *[問答._行の値("問い", x) for x in 行たち]])
 
 
-def _置いて回す(monkeypatch, capsys, 回: str = "月", *, 前に=None, 試し: bool = True, 緑: bool = True):
-    """聞いている問い（答えの無い問い）を置いて出す.main を試しで回す → (月次が受けた kw, 出す の JSON)。
+def _置いて回す(monkeypatch, capsys, 回: str = "月", *, 前に=None, 緑: bool = True):
+    """聞いている問い（答えの無い問い）を置いて出す.main を回す → (月次が受けた kw, 出す の JSON)。
     前に(d, ids) は回す前に置き場へ足す物・緑=False の時は (code, out, d) を返す。"""
     import drive口
     import 月次
@@ -51,10 +51,10 @@ def _置いて回す(monkeypatch, capsys, 回: str = "月", *, 前に=None, 試�
     monkeypatch.setattr(月次, "賞与の元を読む", lambda *a, **k: {"賞与の引数": {}, "支給一覧": [], "支給日": "2099-01-25"})
     monkeypatch.setattr(月次, "賞与を回す", lambda 支給月, 会社, タブ, 支給一覧, **kw: 回した物(支給月, 会社, kw, 回の字="賞与"))
     monkeypatch.setattr(年, "前の年の確定した勤怠", lambda *a, **k: {"前の確定した勤怠": [], "前の確定した勤怠の区間": [],
-                                                                "前の締めの記録": []})
+                                                                "前の締まった勤怠": []})
     if 前に:
         前に(d, ids)
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2099-01", "--回", 回, "--根", 根, *(["--試しに書かない"] if 試し else [])])
+    code = 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", 回, "--根", 根])
     out = json.loads(capsys.readouterr().out)
     if not 緑:
         return code, out, d
@@ -109,14 +109,13 @@ def test_読む途中の上限は別の訳に化けず何も書かずに止め�
     def 上限で読めない(*a, **k):
         raise drive口.上限("作り物の読み")
     monkeypatch.setattr(d, "表を読む", 上限で読めない)
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2099-01", "--回", "月", "--根", 根])
+    code = 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", "月", "--根", 根])
     out = json.loads(capsys.readouterr().out)
     assert code == 2 and out["出した"] is False, out
     assert any("上限" in r for r in out["赤"]) and not any("計算の元が欠ける" in r for r in out["赤"]), out
 
 
-@pytest.mark.parametrize("試し", [True, False])
-def test_管理表の読めない支給月は物を置く前に止める_試しも同じ赤(monkeypatch, capsys, 試し):
+def test_管理表の読めない支給月は物を置く前に止める(monkeypatch, capsys):
     """出した物のタブの同じ会社の行の支給年月が読めない字＝新しい版を置く・前の版を移す前に止める（書く途中で止めない）。"""
     import copy
     from 管理表 import 管理表 as 表
@@ -130,7 +129,7 @@ def test_管理表の読めない支給月は物を置く前に止める_試し�
         タブ.append([{"支給年月": "2099-01", "会社": 手.会社, "顧客ID": 顧客.自社, "組": 元.組, "回": "月"}.get(k, "") for k in h])
         前の物["物"] = copy.deepcopy(d.物)
     前の物 = {}
-    code, out, d = _置いて回す(monkeypatch, capsys, 前に=置いて覚える, 試し=試し, 緑=False)
+    code, out, d = _置いて回す(monkeypatch, capsys, 前に=置いて覚える, 緑=False)
     assert code == 2 and out["出した"] is False, out
     assert any("2099-01" in r for r in out["赤"]) and not any("書く途中" in r for r in out["赤"]), out
     assert d.物 == 前の物["物"]   # 何も置かず・移さず・管理表へ書かない

@@ -230,3 +230,36 @@ def test_別の人の同じ言い回しの問いは答え済みにしない():
     assert res["answered"] == {}
     res = P.照らす([{"key": "L1", "question": "作り物 四郎さんの 1 月 7 日の退勤の時刻は何時でしたか"}], rows(行))
     assert "L1" in res["answered"]
+
+
+def test_前の月の答えは今の月の問いを閉じない(tmp_path):
+    """11 月の答えを 12 月の同じ問いの答えに読んだ（支給月を見ていなかった・2026-12-02）。前の月に答えた問いは、
+    今の月の問いでは開いたまま（同じ鍵の問いも、字の同じ問いも）。月ごと が 一度 の問いは月をまたいで閉じる。"""
+    格子 = 格子たち(ROWS)
+    問 = 格子[qa.Driveのタブ("問い")]
+    列 = 問[0].index("月ごと")
+    for r in 問[1:]:
+        r.extend([""] * (len(問[0]) - len(r)))
+        r[列] = "毎月"
+    行 = P.表の行たち(qa.読む(格子))   # 問いは全部 2099-01 に聞いて答えた
+    qs = [{"key": P.鍵("Q1"), "question": "休憩は退勤の時刻の境で引きますか"},
+          {"key": "L1", "question": "休憩は退勤の時刻の境で引きますか？"}]
+    assert set(P.照らす(qs, 行, "作り物の会社", "2099-01")["answered"]) == {P.鍵("Q1"), "L1"}
+    今 = P.照らす(qs, 行, "作り物の会社", "2099-02")
+    assert 今["answered"] == {} and set(今["checked"]) == {P.鍵("Q1"), "L1"}
+    # 月ごと が 一度（会社の決まり）の問いは月をまたいで閉じる
+    for r in 問[1:]:
+        r[列] = "一度"
+    assert P.鍵("Q1") in P.照らす(qs, P.表の行たち(qa.読む(格子)), "作り物の会社", "2099-02")["answered"]
+    # 命令: 月を渡せば同じ振る舞い。月に縛る問いが 2 つの月に在るのに月を渡さなければ照らさず 2
+    for r in 問[1:]:
+        r[列] = "毎月"
+    問.append(["Q9", "作り物の会社", "2099-02", "2099-02-05", "残業の上限はありますか", "", "聞いている", "毎月", ""])
+    path = _表(tmp_path, 格子)
+    入 = json.dumps({"format": "qa-prior/1", "questions": qs})
+    out = io.StringIO()
+    import contextlib
+    with contextlib.redirect_stdout(out):
+        assert P.main(["--rows", path, "--company", "作り物の会社", "--month", "2099-02"], io.StringIO(入)) == 0
+    assert json.loads(out.getvalue())["answered"] == {}
+    assert P.main(["--rows", path, "--company", "作り物の会社"], io.StringIO(入)) == 2

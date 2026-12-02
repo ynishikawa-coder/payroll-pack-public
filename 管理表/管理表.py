@@ -22,6 +22,7 @@
 import json
 import re
 import sys
+from datetime import date as _日付
 from pathlib import Path
 
 ここ = Path(__file__).resolve().parent
@@ -83,11 +84,17 @@ def 年月(v, 何: str = "年月") -> str:
 
 
 def 日(v, 何: str = "日") -> str:
-    """日の字 → 8 桁の YYYYMMDD。`YYYY-MM-DD` は 8 桁へ直す。ほかは拒む。"""
-    x = str(v if v is not None else "").strip().replace("-", "")
-    if not re.fullmatch(r"\d{4}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])", x):
-        raise 拒む(f"{何} {v!r} は 8 桁の YYYYMMDD で渡す（例 20261130）")
-    return x
+    """日の字 → 8 桁の YYYYMMDD（管理表の日の形の正本・Drive の型 §5）。`YYYY-MM-DD`・`YYYY/M/D`（月日は 1 桁も）は 8 桁へ直す。
+    暦に無い日（20260231 など）と、ほかの字は拒む（見当で直さない）。"""
+    x = str(v if v is not None else "").strip()
+    m = re.fullmatch(r"(\d{4})(?:(\d{2})(\d{2})|-(\d{2})-(\d{2})|/(\d{1,2})/(\d{1,2}))", x)
+    if m:
+        年, 月, 日の字 = m.group(1), m.group(2) or m.group(4) or m.group(6), m.group(3) or m.group(5) or m.group(7)
+        try:
+            return _日付(int(年), int(月), int(日の字)).strftime("%Y%m%d")
+        except ValueError:
+            pass
+    raise 拒む(f"{何} {v!r} は暦に在る日の 8 桁の YYYYMMDD で渡す（例 20261130・YYYY-MM-DD と YYYY/M/D は直す）")
 
 
 def 回(v) -> str:
@@ -197,16 +204,27 @@ def _鍵の値(名: str, k: str, v, 何: str):
         raise 拒む(f"{名}: {何}の支給年月 {v!r} が 6 桁の YYYYMM でない（例 202611）") from None
 
 
+def _日の鍵(v) -> str:
+    """日の鍵の比べる字: 日の字なら 8 桁・読めなければ字のまま（読めない行は読めない字のまま比べる＝別の日と取り違えない）。"""
+    try:
+        return 日(v)
+    except 拒む:
+        return str(v if v is not None else "").strip()
+
+
 def _探す(名: str, 行たち: list[dict], 鍵の値: dict) -> int | None:
     """鍵の列で行を探す。顧客ID は字のまま（前後の空白だけ外す）で比べる＝1 字違いは別の会社。支給年月は 6 桁・ほかは 字.同じ。"""
     鍵 = タブ(名)["鍵"]
     探す = {k: _鍵の値(名, k, 鍵の値[k], "探す鍵") for k in 鍵}
+    日の列 = {c["名"] for c in タブ(名)["列"] if c.get("形") == "日"}
 
     def 当たる(r: dict, k: str) -> bool:
         if k == "支給年月":
             return True
         if k == 顧客ID:
             return str(r[k]).strip() == str(鍵の値[k])
+        if k in 日の列:   # 日の鍵は 8 桁にそろえて比べる（前の形 YYYY-MM-DD の行も同じ日の行＝別の行を起こさない・値を消さない）
+            return _日の鍵(r[k]) == _日の鍵(鍵の値[k])
         return 字.同じ(r[k], 鍵の値[k])
 
     当たり = []
@@ -342,7 +360,7 @@ def 書く(入力: dict) -> list[dict]:
             raise 拒む(f"{名}: 顧客ID {c[顧客ID]}（{c['会社']}）は受け持つ組 {受け持つ} の会社でない（会社の一覧の組 {c['組']}）")
         行 = {k: v for k, v in 行.items() if k not in 見せる列}   # 見せる列は会社の一覧から書く（窓の字を書かない）
         if 名 in (月の表, 出した物) and "更新日" not in 行 and 入力.get("今日"):
-            行 = {**行, "更新日": 日(入力["今日"], "今日") if 名 == 月の表 else 入力["今日"]}
+            行 = {**行, "更新日": 日(入力["今日"], "今日")}
         外 = set(行) - set(h)
         if 外:
             raise 拒む(f"{名}: 型に無い列 {sorted(外)}")

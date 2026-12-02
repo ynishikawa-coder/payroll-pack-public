@@ -39,6 +39,7 @@ from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 初期設定 import 質問と回答  # noqa: E402
 from 芯.字 import 列の字  # noqa: E402
+from 道具.移し import _記録の口 as 記  # noqa: E402
 
 記録の頭 = "質問と回答を移した記録_"   # 名の形の正本は docs/設計/Drive の型.md §2「口の記録」の行
 日本 = ZoneInfo("Asia/Tokyo")
@@ -205,17 +206,9 @@ def _宛先を抜いた格子(g: list[list[str]], 位置: int) -> list[list[str]
     return out
 
 
-def _記録を置く(口, 根id: str, 記録: dict, 今: datetime) -> str:
-    名 = 型の口.名("履歴")
-    在る = 口.名で引く(根id, 名)
-    親 = 在る["id"] if 在る else 口.フォルダを作る(根id, 名)
-    file名 = f"{記録の頭}{今:%Y-%m-%d_%H%M%S}.json"
-    口.ファイルを置く(親, file名, json.dumps(記録, ensure_ascii=False, indent=1).encode("utf-8"), "application/json")
-    return file名
-
-
 def 当てる(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
-    """控えを取る → 宛先 の列を外す → お客さん待ちを直す → 0_一覧 を足す → 記録を置く。"""
+    """控えを取る → 控えの名つきの記録を 9_履歴 に 当て中 で置く → 宛先 の列を外す → お客さん待ちを直す → 0_一覧 を足す
+    → 記録を 済んだ／止まった に書き換える（記録の置き方は _記録の口）。"""
     今 = 今 or datetime.now(日本)
     if 案["要る列が無い"]:
         raise 止める("要る列かタブが無い＝書かない: " + "／".join(f"{t}: {'・'.join(cs)}" for t, cs in 案["要る列が無い"].items()))
@@ -229,6 +222,7 @@ def 当てる(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dic
     記録 = {"いつ": 今.isoformat(timespec="seconds"), "道具": "道具/移し/質問と回答.py", "印": 印(案), "控え": 控え,
             "宛先の列を外した": False, "お客さん待ちを直した行の数": 0, "0_一覧を足した": False,
             "前の形の項目の行を直した数": 0}
+    記録の名, fid = 記.始める(口, 根id, 記録の頭, 記録, 今)   # 置けなければ何も書かない
     try:
         if 案["宛先の位置"] is not None:
             名 = 質問と回答.Driveのタブ("問い")
@@ -250,10 +244,10 @@ def 当てる(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dic
             記録["0_一覧を足した"] = True
     except Exception as e:  # noqa: BLE001 — 当てた所までを記録して止める
         記録["止まった"] = _訳(e)
-        名 = _記録を置く(口, 根id, 記録, 今)
-        raise 止める(f"当てる途中で止まった。当てた所までを 9_履歴/{名} に置いた（控え {控え} から戻せる）") from e
-    名 = _記録を置く(口, 根id, 記録, 今)
-    return {"記録": 名, "控え": 控え, "宛先の列を外した": 記録["宛先の列を外した"],
+        記.終える(口, fid, 記録, 記.止まった)
+        raise 止める(f"当てる途中で止まった。当てた所までを 9_履歴/{記録の名} に置いた（控え {控え} から戻せる）") from e
+    記.終える(口, fid, 記録, 記.済んだ)
+    return {"記録": 記録の名, "控え": 控え, "宛先の列を外した": 記録["宛先の列を外した"],
             "お客さん待ちを直した行の数": 記録["お客さん待ちを直した行の数"], "0_一覧を足した": 記録["0_一覧を足した"],
             "前の形の項目の行を直した数": 記録["前の形の項目の行を直した数"]}
 

@@ -106,6 +106,22 @@ def test_本番か本番の中か空でない写しの根は何も作らずに�
     assert d.物 == 前
 
 
+@pytest.mark.parametrize("版", ["v999.0.0", "", "読めない"])
+def test_本番の版がパックより新しいか空か読めなければ何も作らずに止める(版):
+    """写しの元（本番）の版も照らす（drive口/置き場.py の 写しの元の物）: パックの版と同じか前の版の印だけを写す。
+    新しい・空・読めない版の Drive は、木をたどる前に 版が違う で止め、写しの根にも本番にも何も作らない。"""
+    from drive口 import 置き場 as 置き場の口
+    d, 本番, 外, ids = _本番()
+    if 版 == "読めない":
+        d.物[ids["管理"]]["タブ"] = {}
+    else:
+        d.表へ書く(ids["管理"], f"'{既定のタブ()}'!B2", [[版]])
+    前 = copy.deepcopy(d.物)
+    with pytest.raises(置き場の口.版が違う):
+        道具.写す(d, 本番, 外)
+    assert d.物 == 前
+
+
 def test_命令は本番の根と同じ写しの根を鍵を開く前に拒む(monkeypatch, capsys):
     monkeypatch.setenv("PAYROLL_OFFICE_ROOT_ID", "作り物-本番")
     monkeypatch.setattr(道具.drive口, "開く", lambda **k: pytest.fail("鍵を開いた"))
@@ -131,12 +147,35 @@ def test_写しの管理表に写しの印を書き_本番には書かない():
     assert 置き場の口.Driveの版と写しを読む(d, {型の口.Driveの名(所["シート"]): ids["管理"]}) == ("v0.0.1", "")
 
 
-def test_管理表の無い木は写しの印を書けず止める():
+def test_前の形の管理表の写しは前の名のタブに写しの印を書く():
+    """新しい「既定」のタブが無く前の名のタブ（道具/移し/ の部品が知る）だけの Drive の写しは、前の名のタブに印を書く
+    （移しを当てる.py --Driveの版を書く がそのタブを丸ごと新しいタブへ移す時に印も移る）。本番は変えない。"""
+    s = importlib.util.spec_from_file_location("作り物_写し_前の形", 根 / "道具" / "移し" / "_新しい形.py")
+    形 = importlib.util.module_from_spec(s)
+    s.loader.exec_module(形)
+    d, 本番, 外, ids = _本番()
+    t = d.物[ids["管理"]]["タブ"]
+    t[形.前の形の既定のタブ] = t.pop(既定のタブ())
+    前 = copy.deepcopy(d.物[ids["管理"]])
+    道具.写す(d, 本番, 外)
+    assert d.物[ids["管理"]] == 前
+    所 = 型の口.Driveの版の所()
+    写しの管理 = _木(d, 外)["/" + 型の口.Driveの名(所["シート"])]["id"]
+    assert 既定のタブ() not in d.タブを並べる(写しの管理)   # 新しいタブは作らない（移すのは --Driveの版を書く）
+    格子 = d.表を読む(写しの管理, f"'{形.前の形の既定のタブ}'!A1:ZZ")
+    assert [r[:2] for r in 格子[1:]] == [[所["項目"], "v0.0.1"], [所["写しの項目"], 道具.写しの印の値()]]
+
+
+def test_管理表の無い木は版も写しの印も無く何も作らずに止める():
+    """管理表が無い本番は版が読めない＝木をたどる前に 版が違う で止める（写しの印の無い写しを作らない）。"""
+    from drive口 import 置き場 as 置き場の口
     d, 本番, 外, ids = _本番()
     d.物.pop(ids["管理"])
     d.版の履歴.pop(ids["管理"], None)
-    with pytest.raises(道具.写せない, match="写しの印"):
+    前 = copy.deepcopy(d.物)
+    with pytest.raises(置き場の口.版が違う, match="管理表"):
         道具.写す(d, 本番, 外)
+    assert d.物 == 前
 
 
 def test_書いた記録は写しの根の9_履歴へだけ置き_本番へは書かない():

@@ -1,0 +1,35 @@
+"""書く道具の 9_履歴 の記録を、書く前に置き・終わりに書き換える口（道具/移しを当てる.py と 道具/移し/・道具/古い問いの文を直す.py が使う 1 つ）。
+
+  - 始める: 控えの直後・最初の書きの前に、控えの名を持つ記録を 事務所の根/9_履歴/<頭><YYYY-MM-DD_HHMMSS>.json へ 状態 当て中 で置く。
+    置けなければ呼ぶ側は何も書かずに止める（記録の無い書きをしない）。
+  - 終える: 同じ file を終わりの数と状態（済んだ／止まった）で書き換える（名・親は変えない・新しい file を作らない）。
+プロセスが殺されても、控えの名を持つ記録が 9_履歴 に残る（人が記録を手で置かない）。表の命令は import しない（tests/test_骨.py）。
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime
+
+from 初期設定 import 型の口
+
+当て中 = "当て中（終わりの記録が無い＝途中で落ちたか止められた。当てた数は数えていない。控えはこの記録の 控え）"
+済んだ = "済んだ"
+止まった = "止まった"
+
+
+def 中身(記録: dict) -> bytes:
+    return json.dumps(記録, ensure_ascii=False, indent=1).encode("utf-8")
+
+
+def 始める(口, 根id: str, 頭: str, 記録: dict, 今: datetime) -> tuple[str, str]:
+    """記録を 状態 当て中 で 9_履歴 に置く（無ければ 9_履歴 を作る）→ (file の名, file id)。"""
+    名 = 型の口.名("履歴")
+    在る = 口.名で引く(根id, 名)
+    親 = 在る["id"] if 在る else 口.フォルダを作る(根id, 名)
+    file名 = f"{頭}{今:%Y-%m-%d_%H%M%S}.json"
+    return file名, 口.ファイルを置く(親, file名, 中身({**記録, "状態": 当て中}), "application/json")
+
+
+def 終える(口, fid: str, 記録: dict, 状態: str) -> None:
+    """始めた記録を、終わりの数と状態で書き換える。"""
+    口.ファイルを書き換える(fid, 中身({**記録, "状態": 状態}))

@@ -23,27 +23,51 @@ _spec = importlib.util.spec_from_file_location("頭から終わりまで_作り�
 作 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(作)
 
-from 月次_試験の例 import 例をMDに, 例の問い, 例の振り分け, 例の表  # noqa: E402
+from 月次_試験の例 import 給与のルールの字, 例の問い, 例の振り分け, 例の表  # noqa: E402
 import 作り物の顧客ID as 顧客  # noqa: E402
 
 手, 出す = 置.手, 置.出す
 
 
-def _締めの記録(C, 状態: dict | None = None):
-    """締めの記録の格子（型の見出し）。状態: {NO: 締めの状態}（無い NO は 締まった・値が None の NO は行なし）。"""
-    import 月次
-    頭 = list(月次.勤怠の照らし.締めの列)
-    状 = {NO: "締まった" for NO in 作.人たち} | (状態 or {})
-    return [頭, *[[{"会社": C, "支給月": 作.支給月, "NO": NO, "締めの状態": v}.get(c, "") for c in 頭]
-                 for NO, v in 状.items() if v is not None]]
+def _締まった勤怠(C, 状態: dict | None = None):
+    """締まった勤怠を置く手伝い（置._事務所 が Drive を組んだ後に呼ぶ）。締めの口（出す.py --締める）で締める＝行は数えた月の語つき
+    （計算の口が数え直して照らす）。状態: {NO: 締めの状態}（値が None の NO は締めた行を消す・ほかの値は締めの状態を書き替える）。"""
+    def 締める(d, 根id, ids):
+        import contextlib
+        import io
+        import drive口
+        from 月次 import 締めの関所 as 締め
+        元の開く, buf = drive口.開く, io.StringIO()
+        drive口.開く = lambda **_: d
+        # 締めたのは問いが来る前（締めの口は問いの残る人を締めない）＝締める間だけ 質問と回答 を見出しだけにし、後で戻す
+        問答 = d.物[ids["質問と回答"]]["タブ"]
+        元の問答 = {t: [list(r) for r in g] for t, g in 問答.items()}
+        問答.update({t: g[:1] for t, g in 問答.items()})
+        try:
+            with contextlib.redirect_stdout(buf):
+                code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id, "--締める", "2027-02-20"])
+        finally:
+            drive口.開く = 元の開く
+            問答.update(元の問答)
+        out = json.loads(buf.getvalue())
+        assert code == 0 and out["締めた"], out
+        タブ = d.物[ids[2027]]["タブ"][置.締めのタブの名()]
+        h = タブ[0]
+        for NO, v in (状態 or {}).items():
+            [i] = [i for i, r in enumerate(タブ) if i and str(r[h.index("NO")]) == NO]
+            if v is None:
+                del タブ[i]
+            else:
+                タブ[i][h.index("締めの状態")] = v
+    return 締める
 
 
 _始めの日が空の人 = "0003"
 
 
 def _会社の値(締めの状態: dict | None = None, 質問と回答=None):
-    """作り物の会社 1 社分（マスタ・確定した勤怠・締めの記録・決まり・質問と回答）。呼び名は 手.会社。
-    締めの状態: _締めの記録 へ渡す（既定は全員 締まった）。質問と回答: 3 タブを読んだ表（既定は例の表＝止まり無し）。"""
+    """作り物の会社 1 社分（マスタ・確定した勤怠・締まった勤怠・決まり・質問と回答）。呼び名は 手.会社。
+    締めの状態: _締まった勤怠 へ渡す（既定は全員 締めた）。質問と回答: 3 タブを読んだ表（既定は例の表＝止まり無し）。"""
     import 月次
     作.C = 手.会社
     C = 作.C
@@ -55,25 +79,9 @@ def _会社の値(締めの状態: dict | None = None, 質問と回答=None):
     台帳 = 月次.台帳の形.勤怠の表たち(確定=True, 勤怠=読["表A"], 勤怠の区間=読["表B"])
     return {"マスタ": タブ,
             "台帳": {**台帳, "読んだままの勤怠": 読["読んだままの勤怠"], "読んだままの勤怠の区間": 読["読んだままの勤怠の区間"],
-                     "締めの記録": _締めの記録(C, 締めの状態)},
-            "給与のルール": 例をMDに(作._例(C)), "作業のルール": "# 作業のルール（作り物）\n",
+                     "締まった勤怠": _締まった勤怠(C, 締めの状態)},
+            "給与のルール": 給与のルールの字(), "作業のルール": "# 作業のルール（作り物）\n",
             "質問と回答": 例の表(顧客.自社) if 質問と回答 is None else 質問と回答}
-
-
-@pytest.mark.parametrize("回", ["給与", "月"])
-def test_置き場から1命令で回すと取り込みと支給控除一覧が両方できる(monkeypatch, capsys, 回):
-    import drive口
-    d, 根id, ids = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=_会社の値())
-    monkeypatch.setattr(drive口, "開く", lambda **_: d)
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2027-02", "--回", 回, "--根", 根id])
-    out = json.loads(capsys.readouterr().out)
-    assert code == 0 and out["出した"] is True, out
-    assert out["除いた人"] == [], out
-    出す物 = ids[f"2027.02支給（1月分）/{置.元.名と版.出す置き場}"]
-    置いた = {x["物"].split("_")[0]: x["名"] for x in out["置いた"]}
-    assert set(置いた) == {"取り込み", "支給控除一覧", "有給休暇管理表"}, out   # 有給休暇管理表も毎月出す
-    for 名 in 置いた.values():
-        assert d.名で引く(出す物, 名) is not None, 名   # 月の 2_出す物 へ書いた
 
 
 def test_有給の始めの日が空の人は給与を出し_有給休暇管理表の行だけ出さず始めの日を聞く(monkeypatch):
@@ -131,7 +139,8 @@ def test_有給の始めの日の問いは設問と確認ページを通って�
                "今ある名": [], "宛先": "copy"})
     assert r["赤"] == [], r["赤"]
     # 問いを出す時に振り分けを 3_振り分け の候補の行へ書く → 原本を読み直すと問いに戻る（確認ページは振り分けを持たない）
-    q, 足す手 = 問答.問いを足す(問答.表(), 顧, "2027-02", "2027-02-01", 行["質問"], "", 選択肢の振り分け=頁.選択肢の振り分け(行, 顧))
+    q, 足す手 = 問答.問いを足す(問答.表(), 顧, "2027-02", "2027-02-01", 行["質問"], "", 選択肢の振り分け=頁.選択肢の振り分け(行, 顧),
+                         問いの行=行)   # 毎月の問いかは設問の行の列 月ごと が決める（行を渡す）
     格子 = {}
     for x in 足す手:
         if x["する"] == "行を足す":
@@ -183,7 +192,7 @@ def _回す(monkeypatch, d, 根id, 回, 取る=None):
     import io, contextlib
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
-        code = 出す.main(["--会社", 手.会社, "--支給月", "2027-02", "--回", 回, "--根", 根id])
+        code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", 回, "--根", 根id])
     return code, json.loads(buf.getvalue())
 
 
@@ -275,14 +284,14 @@ def test_作り物のDriveは無いタブへの書きで止まる():
     assert d.タブを並べる(sid) == ["シート1"]
 
 
-# ── 締めの記録の照らし（作り物の Drive から 1 命令で。締めの記録は 6_計算の結果（人ごと）に同居する） ──
+# ── 計算の口は 締まった勤怠 で 締めた 人だけを計算へ渡す（作り物の Drive から 1 命令で） ──
 def _出す(monkeypatch, capsys, 会社の値, 壊す=None):
     import drive口
     d, 根id, ids = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=会社の値)
     if 壊す:
         壊す(d, ids)
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
-    code = 出す.main(["--会社", 手.会社, "--支給月", "2027-02", "--回", "給与", "--根", 根id])
+    code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id])
     return code, json.loads(capsys.readouterr().out)
 
 
@@ -295,9 +304,9 @@ def _除いた(out):
     return {n: str(v) for n, v in 訳.items()}
 
 
-@pytest.mark.parametrize("状態, 訳", [("まだ", "締めの記録が「まだ」"), (None, "締めの記録に行が無い")])
+@pytest.mark.parametrize("状態, 訳", [("開いた", "締めの状態が「開いた」"), (None, "締めた行が無い")])
 def test_締まっていない人と締めの行の無い人だけ除かれほかの人は出る(monkeypatch, capsys, 状態, 訳):
-    """締めの記録が まだ の人・その支給月の締めの行が無い人は仮で出口へ出さない。ほかの人は待たせず出す。値は全部作り物。"""
+    """締め直して開いた人・その支給月の締めた行が無い人は計算へ渡さず出口へ出さない。ほかの人は待たせず出す。値は全部作り物。"""
     code, out = _出す(monkeypatch, capsys, _会社の値(締めの状態={"0002": 状態}))
     assert code == 0 and out["出した"] is True, out
     除 = _除いた(out)
@@ -314,7 +323,7 @@ def _問いの値(振り分けたち=(), 問いたち=(), **kw):
 
 def test_人の振り分けがまだ反映されていなければその人だけ除かれほかの人は出る(monkeypatch, capsys):
     """対象＝社員ID の振り分けが反映済みでない＝その人だけ仮（出口へ出ない）。ほかの人は待たせず出す。値は全部作り物。"""
-    振 = 例の振り分け("Q-作り物-091", 顧, 対象="0002", 反映先="マスタ/社員", 何を="基本給", 値="1")
+    振 = 例の振り分け("Q-作り物-091", 顧, 対象="0002", 反映先="マスタ/計算のルール", 何を="基本給", 値="1")
     code, out = _出す(monkeypatch, capsys, _問いの値([振]))
     assert code == 0 and out["出した"] is True, out
     除 = _除いた(out)
@@ -369,12 +378,11 @@ def test_止まりは全部1回で見え_形の崩れも止める(monkeypatch, c
     assert any("Q-作り物-083" in x and "通すには" in x for x in out["形の崩れ"]), out
 
 
-def test_締めの記録が読めないと空と読まず止まる(monkeypatch, capsys):
-    """6_計算の結果（人ごと）に締めの状態の列が無い＝締めの記録が読めない。誰も締まっていないと読まず、何も出さず止まる。値は全部作り物。"""
-    from 初期設定 import 型の口
+def test_締まった勤怠が読めないと空と読まず止まる(monkeypatch, capsys):
+    """締まった勤怠に締めの状態の列が無い＝誰が締めたか読めない。誰も締めていないと読まず、何も出さず止まる。値は全部作り物。"""
+    from 月次 import 締めの関所 as 締め
     def 壊す(d, ids):
-        台帳 = 型の口.名("台帳")
-        g = d.物[ids[2027]]["タブ"][型の口.タブの名(台帳, "人ごとの月の数字")]
+        g = d.物[ids[2027]]["タブ"][置.締めのタブの名()]
         g[0] = ["壊した列" if c == "締めの状態" else c for c in g[0]]
     code, out = _出す(monkeypatch, capsys, _会社の値(), 壊す)
     assert code != 0 and out["出した"] is False, out

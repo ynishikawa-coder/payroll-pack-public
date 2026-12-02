@@ -126,9 +126,6 @@ def 止まりを残しただけ(口, 置き場, 前, out):
         if 名 != 月のタブ:
             assert 今[名] == 格子, 名
     月前, 月今 = タブたち[月のタブ], 今[月のタブ]
-    if "管理表に残した" not in out:   # 試し（書かない）は止まっても何も書かない
-        assert 月今 == 月前, out
-        return
     if out["管理表に残した"] is not True:
         assert out.get("管理表に残した") is False and 月今 == 月前, out
         assert any(r.startswith("管理表: 止まった事を残せない") for r in out["赤"]), out
@@ -272,24 +269,14 @@ def test_載せた人を持たない出す物は何も書かず止める(人, �
     止まりを残しただけ(口, 置き場, 前, out)
 
 
-def test_試しに書かないは緑でも書かない():
-    口, 置き場 = 置き場を作る()
-    前 = _中身(口)
-    code, out = 出す.出す(口, 置き場, "2099-01", "給与", 書かない=True, 回す=回す口())
-    assert code == 0 and out["出した"] is False and out["通す"] is True
-    assert _中身(口) == 前
-
-
 @pytest.mark.parametrize("タブ, 見出し", [("出した物", [["会社", "支給年月"]]), ("出した物", [])])
-@pytest.mark.parametrize("書かない", [False, True])
-def test_管理表の列が足りなければ何も置かず止める(タブ, 見出し, 書かない):
-    """列の欠けは物を置く前に分かる（置いてから管理表で落ちると 2_出す物 だけ新しい版の半端が残った）。
-    試し（書かない）も同じ赤（試しが緑で本番だけ赤にならない）。"""
+def test_管理表の列が足りなければ何も置かず止める(タブ, 見出し):
+    """列の欠けは物を置く前に分かる（置いてから管理表で落ちると 2_出す物 だけ新しい版の半端が残った）。"""
     口, 置き場 = 置き場を作る(前の版=True)
     移せる(口)
     口.物[置き場["管理表"]]["タブ"][表.Driveのタブ(タブ)] = 見出し
     前 = _中身(口), copy.deepcopy(口.物[置き場["管理表"]]["タブ"])
-    code, out = 出す.出す(口, 置き場, "2099-01", "給与", 書かない=書かない, 回す=回す口())
+    code, out = 出す.出す(口, 置き場, "2099-01", "給与", 回す=回す口())
     assert code == 2 and out["出した"] is False and "書いた" not in out
     assert any(r.startswith("管理表の行: ") and f"「{タブ}」" in r for r in out["赤"]), out
     止まりを残しただけ(口, 置き場, 前, out)
@@ -311,7 +298,7 @@ def test_同じ月の月次と賞与は出した物の行がぶつからない()
 
 def test_根が無ければ止める(monkeypatch, capsys):
     monkeypatch.delenv("PAYROLL_OFFICE_ROOT_ID", raising=False)
-    assert 出す.main(["--会社", 手.会社, "--支給月", "2099-01", "--回", "給与"]) == 2
+    assert 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", "給与"]) == 2
     assert "根" in json.loads(capsys.readouterr().out)["赤"][0]
 
 

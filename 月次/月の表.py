@@ -9,6 +9,8 @@ Drive の口を持たない純な道具（届いた物・確認ページ・答�
 """
 from __future__ import annotations
 
+import argparse
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -32,12 +34,31 @@ def 支給年月(v) -> str:
     return 支給月の字.字にする(*x, "年月")
 
 
+class _前の名の字(str):
+    """前の名 `--支給月` で渡された字の印（引数の支給年月 が止める）。"""
+
+
+class _前の名(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, _前の名の字(values))
+
+
 def 支給年月の引数(ap, *, required: bool = True, help: str = "") -> None:
-    """命令の月の引数の 1 か所: `--支給年月`（6 桁の YYYYMM）。前の名 `--支給月` も同じ引数として受ける（a.支給年月 は渡した字のまま）。
-    字は呼ぶ側が `支給年月`（前の字 YYYY-MM・YYYY.MM支給 も読んで 6 桁へ・読めない字は 拒む）で読み、命令の終わりの値と赤で止める
+    """命令の月の引数の 1 か所: `--支給年月`（6 桁の YYYYMM）。前の名 `--支給月` は受けて印を付け、`引数の支給年月` が正しい形を見せて止める。
+    字は呼ぶ側が `引数の支給年月`（6 桁だけ・前の名と前の字 YYYY-MM・YYYY.MM支給 は 拒む）で読み、命令の終わりの値と赤で止める
     （argparse で止めると命令の赤の形が崩れる）。月の引数を持つ命令はここを通す（tests/作り物/test_作り物_月の引数は6桁.py が見る）。"""
-    ap.add_argument("--支給年月", "--支給月", dest="支給年月", required=required,
-                    help=help or "6 桁の YYYYMM（例 202611・前の字 YYYY-MM・YYYY.MM支給 も読む）")
+    g = ap.add_mutually_exclusive_group(required=required)
+    g.add_argument("--支給年月", dest="支給年月", help=help or "6 桁の YYYYMM（例 202611）")
+    g.add_argument("--支給月", dest="支給年月", action=_前の名, help=argparse.SUPPRESS)
+
+
+def 引数の支給年月(v) -> str:
+    """命令の引数の月 → 6 桁の YYYYMM。6 桁の YYYYMM だけ通し、前の名 `--支給月`・前の字（YYYY-MM・YYYY.MM支給）は正しい形を見せて 拒む。"""
+    if isinstance(v, _前の名の字):
+        raise 表.拒む(f"前の名 --支給月 は止めた。--支給年月 YYYYMM（例 202611）で渡す（渡した字 {str(v)!r}）")
+    if not re.fullmatch(r"\d{6}", str(v or "").strip()):
+        raise 表.拒む(f"--支給年月 は 6 桁の YYYYMM（例 202611）で渡す（渡した字 {v!r}・前の字 YYYY-MM・YYYY.MM支給 は止めた）")
+    return 支給年月(str(v).strip())
 
 
 def 回(v) -> str:

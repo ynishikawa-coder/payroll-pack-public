@@ -44,9 +44,9 @@ def test_印が真の例は日の所定で額が変わる(tmp_path, 決の値, �
     assert _委託分(tmp_path, "8", 決の値, 人の値) != _委託分(tmp_path, "10", 決の値, 人の値)
 
 
-def test_段の解決は芯の印を引くだけ():
-    """式の知識（どの式が日の所定を使うか）を初期設定に 2 つ目として書き直さない。"""
+def test_段の解決は式の知識を2つ目に持たない():
+    """式の知識（どの式が日の所定を使うか）を初期設定に 2 つ目として書かない。
+    段の解決は空の 時間.日の所定 を 8 で埋めず止める（63c41762）＝芯の印を引く所も無くなった。"""
     from pathlib import Path
     本文 = (Path(__file__).resolve().parents[2] / "初期設定" / "段の解決.py").read_text(encoding="utf-8")
-    assert "委託.日の所定を使うか(" in 本文
-    assert "日ごとに時給か日当" not in 本文.split("def 委託で日の所定を使うか")[1].split("\ndef ")[0]
+    assert "日ごとに時給か日当" not in 本文 and "def 委託で日の所定を使うか" not in 本文

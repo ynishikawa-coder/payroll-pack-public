@@ -5,11 +5,11 @@
 使い方:
   python3 月次/口.py <口> < 入力.json > 手順.json         # 純な口（Drive を開かない）が 書く手順 を返す
   python3 月次/書く手順を当てる.py --会社 <顧客ID> [--支給年月 YYYYMM --段 <1-6> [--回 月|賞与]] [--根 <id>]
-                                 [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>] [--試しに書かない] < 手順.json
+                                 [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>] < 手順.json
 
 - --支給年月 の時（月の置き場へ書く時）は、書く前に段の関所（月次/段の関所.py の 入る）を --段（1〜6）・--回（既定 月）で通る。
   --段 が無い・管理表「月の表」の前の段の 済んだ日 が空の時は何も書かず止める（exit 2）。止まり が 前の形で済み の行は
-  何も書かず {"飛ばした"} と exit 3（回さない）。試し（書かない）は通らない。月の置き場のフォルダの名は今のまま（支給年月から引く）。
+  何も書かず {"飛ばした"} と exit 3（回さない）。月の置き場のフォルダの名は今のまま（支給年月から引く）。
 - 月の表の済んだ日（純な口が書く手順に入れる頼み＝月次/月の表.py の 頼み）は 月次/月の表.py の 頼みを当てる で当てる
   （管理表.済んだ日 が組む＝在る 済んだ日 は書き直さない・前の形で済み の行は書かない）。
 
@@ -57,7 +57,7 @@
     落ちた後に名で引けない              → 作る手順のまま＝次の打ちの ① が在る物を見つければ作り直さず止める
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
-exit: 0＝当てた（か試しで通る）／2＝止めた（① で止めた時は何も書いていない・② で落ちた時は 当てた と 残りの手順 を返す）。
+exit: 0＝当てた／2＝止めた（① で止めた時は何も書いていない・② で落ちた時は 当てた と 残りの手順 を返す）。
 """
 from __future__ import annotations
 
@@ -336,9 +336,9 @@ def _写しへ当てる(写し: dict, s: str, x: dict, 間引く: bool = False) 
     return 足す
 
 
-def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = None, 書かない: bool = False) -> tuple[int, dict]:
+def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = None) -> tuple[int, dict]:
     """書く手順を会社の置き場の Drive へ当てる。返り: (exit, stdout に出す JSON)。"""
-    code, out = _当てる(口, 会社の置き場, 入力, 支給月=支給月, 書かない=書かない)
+    code, out = _当てる(口, 会社の置き場, 入力, 支給月=支給月)
     if out.get("赤"):
         out["赤"] = 伏せる(out["赤"])
     return code, out
@@ -374,7 +374,7 @@ def _タブへ結ぶ(口, 引く: "_引く", 手順: list) -> list:
     return 出す
 
 
-def _当てる(口, 置き場: dict, 入力, *, 支給月, 書かない) -> tuple[int, dict]:
+def _当てる(口, 置き場: dict, 入力, *, 支給月) -> tuple[int, dict]:
     def 止める(赤, 当てた=(), 残り=()):
         return 2, {"当てた": list(当てた), "残りの手順": list(残り), "赤": list(赤)}
 
@@ -630,16 +630,11 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 書かない) -> tupl
             if 訳:
                 raise _止める(f"{w['名']}「{w['タブ']}」へ形の外の値を書く（当てない・1 つも書かない）: " + "／".join(訳))
         if md手順:
-            code, mo = md口.当てる(口, 置き場, {"手順": md手順}, 書かない=True)
+            code, mo = md口.照らす(口, 置き場, {"手順": md手順})
             if code:
                 return 止める([f"md: {m}" for m in mo.get("赤", [])])
     except _止める as e:
         return 止める([str(e)])
-
-    if 書かない:
-        return 0, {"当てた": [], "残りの手順": 手順, "試し": "書いていない", **({"知らせ": 知らせ, "知らせの問い": 知らせの問い} if 知らせ else {}),
-                   "当てる": [f"{x['する']}: {x.get('ファイル') or x.get('名') or x.get('先') or '管理表'}"
-                            f"{'／' + _タブの字(x['タブ']) if x.get('タブ') else ''}" for x in 手順]}
 
     # ── ② 順に当てる ──
     当てた: list[str] = []
@@ -769,13 +764,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
-    ap.add_argument("--試しに書かない", action="store_true")
     a = ap.parse_args(argv)
 
     def 出す(code, out):
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return code
 
+    if a.支給年月 is not None:
+        try:
+            _月の表.引数の支給年月(a.支給年月)   # 6 桁だけ通す（前の名・前の字は正しい形を見せて止める）
+        except 表.拒む as e:
+            return 出す(2, {"当てた": [], "残りの手順": [], "赤": [f"形: {e}"]})
     try:
         入力 = json.load(sys.stdin)
     except ValueError as e:
@@ -787,7 +786,7 @@ def main(argv: list[str] | None = None) -> int:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
         置き場 = 置.会社の置き場(口, 根, a.会社)
-        if a.支給年月 and not a.試しに書かない:   # 月の置き場へ書く時は段の関所を通る（通らなければ何も書かない）
+        if a.支給年月:   # 月の置き場へ書く時は段の関所を通る（通らなければ何も書かない）
             from 月次 import 段の関所 as 関   # 関所が 出口.出す を読むので、ここで遅れて読む
             try:
                 if not a.段:
@@ -800,8 +799,8 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:  # noqa: BLE001  開けない・置き場が引けない＝何も書かない
         return 出す(2, {"当てた": [], "残りの手順": [], "赤": 伏せる([f"Drive: {type(e).__name__}: {e}"])})
     try:
-        code, out = 当てる(口, 置き場, 入力, 支給月=a.支給年月, 書かない=a.試しに書かない)
-        if code == 0 and a.支給年月 and not a.試しに書かない:
+        code, out = 当てる(口, 置き場, 入力, 支給月=a.支給年月)
+        if code == 0 and a.支給年月:
             out = _計算の済んだ日(口, 置き場, a, out)
         return 出す(code, out)
     except drive口.上限 as e:   # ① の読む所の上限＝まだ何も書いていない（② の上限は 当てる が当てた物と返す）

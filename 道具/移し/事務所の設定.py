@@ -32,6 +32,7 @@ import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯 import 字 as 芯の字  # noqa: E402
+from 道具.移し import _記録の口 as 記  # noqa: E402
 
 前の本の名 = "事務所の設定"   # 58.5 で畳んだ前の本の名・この移しだけが読む
 前のタブ = {"既定": "1_既定", "会社": "2_会社の一覧", "置き場": "3_置き場"}   # 前の本の Drive のタブの名 → 管理表の役の名
@@ -120,16 +121,6 @@ def 案を組む(口, 根id: str) -> dict:
     return {"前id": 前["id"], "管id": 管id, "タブ": 案}
 
 
-def _記録を置く(口, 根id: str, 記録: dict, 今: datetime) -> str:
-    """事務所の根/9_履歴/ へ記録を 1 つ置く（無ければ 9_履歴 を作る）。表の命令は import しない（tests/test_骨.py）。"""
-    名 = 型の口.名("履歴")
-    在る = 口.名で引く(根id, 名)
-    親 = 在る["id"] if 在る else 口.フォルダを作る(根id, 名)
-    file名 = f"{記録の頭}{今:%Y-%m-%d_%H%M%S}.json"
-    口.ファイルを置く(親, file名, json.dumps(記録, ensure_ascii=False, indent=1).encode("utf-8"), "application/json")
-    return file名
-
-
 def 印(案: dict) -> str:
     return hashlib.sha256(json.dumps(案["タブ"], ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
@@ -166,26 +157,33 @@ def 照らす(場) -> None:
 
 
 def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
-    """管理表を控えてから写し、記録を置く。控えが置けなければ何も書かない。"""
+    """管理表を控え → 控えの名つきの記録を 9_履歴 に 当て中 で置く → 写す → 記録を 済んだ／止まった に書き換える。
+    控えか記録が置けなければ何も書かない（記録の置き方は _記録の口）。"""
     今 = 今 or datetime.now(日本)
     控え = 置き場の口.事務所の物を控える(口, 根id, 型の口.Driveの名(管理表), 今)
     管id = 案["管id"]
     数 = {}
-    for 名, t in 案["タブ"].items():
-        if t["タブが無い"]:
-            口.タブを足す(管id, [名])
-        行の数, 列の数 = 口.格子を読む(管id).get(名, drive口.新しいタブの格子)
-        if len(t["頭"]) > 列の数:
-            口.格子を広げる(管id, 名, 行の数, len(t["頭"]))
-        if t["足す列"] or t["頭が無い"]:   # タブが在っても空なら見出しから書く
-            口.表へ書く(管id, drive口.範囲(名, "A1"), [t["頭"]])
-        for i, j, v in t["セル"]:
-            口.表へ書く(管id, drive口.範囲(名, f"{芯の字.列の字(j)}{i}"), [[v]])
-        if t["足す行"]:
-            口.表へ足す(管id, drive口.範囲(名, "A1"), t["足す行"])
-        数[名] = {"足した列": len(t["足す列"]), "埋めたセル": len(t["セル"]), "足した行": len(t["足す行"])}
     記録 = {"道具": "道具/移し/" + Path(__file__).name, "いつ": 今.isoformat(), "控え": 控え, "写した": 数}
-    return {"控え": 控え, "記録": _記録を置く(口, 根id, 記録, 今), "写した": 数}
+    名, fid = 記.始める(口, 根id, 記録の頭, 記録, 今)
+    try:
+        for 名前, t in 案["タブ"].items():
+            if t["タブが無い"]:
+                口.タブを足す(管id, [名前])
+            行の数, 列の数 = 口.格子を読む(管id).get(名前, drive口.新しいタブの格子)
+            if len(t["頭"]) > 列の数:
+                口.格子を広げる(管id, 名前, 行の数, len(t["頭"]))
+            if t["足す列"] or t["頭が無い"]:   # タブが在っても空なら見出しから書く
+                口.表へ書く(管id, drive口.範囲(名前, "A1"), [t["頭"]])
+            for i, j, v in t["セル"]:
+                口.表へ書く(管id, drive口.範囲(名前, f"{芯の字.列の字(j)}{i}"), [[v]])
+            if t["足す行"]:
+                口.表へ足す(管id, drive口.範囲(名前, "A1"), t["足す行"])
+            数[名前] = {"足した列": len(t["足す列"]), "埋めたセル": len(t["セル"]), "足した行": len(t["足す行"])}
+    except Exception as e:  # noqa: BLE001 — 写した所までを記録に書き換えてから止める（訳は型の名だけ）
+        記.終える(口, fid, {**記録, "止まった": type(e).__name__}, 記.止まった)
+        raise
+    記.終える(口, fid, 記録, 記.済んだ)
+    return {"控え": 控え, "記録": 名, "写した": 数}
 
 
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
