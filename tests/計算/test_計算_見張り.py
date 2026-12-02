@@ -120,24 +120,20 @@ def test_式の無い選び方は止める(tmp_path):
 
 # ---- 引く口（docs/設計/法の表.md §1.2・§2.2）
 
-def _表(d: Path, 名, 欠けた時, 行):
+def _表(d: Path, 名, 行):
     d.mkdir(exist_ok=True)
-    (d / f"{名}.json").write_text(json.dumps({"表の名": 名, "基準": "月分", "引く鍵": [], "欠けた時": 欠けた時, "行": 行},
+    (d / f"{名}.json").write_text(json.dumps({"表の名": 名, "基準": "月分", "引く鍵": [], "行": 行},
                                             ensure_ascii=False), encoding="utf-8")
 
 
-def test_引く口の欠けと重なり_欠けた時の書き方を読まず止める(tmp_path):
+def test_引く口の欠けと重なり_前の行の値で代えず止める(tmp_path):
     行 = [{"鍵": {}, "効く始め": "2026-03", "効く終わり": "2027-02", "状態": "出た", "値": {"率%": 1}},
           {"鍵": {}, "効く始め": "2027-03", "効く終わり": None, "状態": "まだ", "値": None}]
-    _表(tmp_path, "止める表", "止める", 行)
-    _表(tmp_path, "仮の表", "仮で計算し問う", 行)
-    _表(tmp_path, "重なる表", "止める", [dict(行[0]), dict(行[0])])
+    _表(tmp_path, "止める表", 行)
+    _表(tmp_path, "重なる表", [dict(行[0]), dict(行[0])])
     assert 引く("止める表", "2027-02-15", 置き場=tmp_path).値 == {"率%": 1}
-    with pytest.raises(欠け):
+    with pytest.raises(欠け):                                                       # まだ の行は前の行の値で代えない
         引く("止める表", "2027-03", 置き場=tmp_path)
-    with pytest.raises(欠け):                                                       # 表に「仮で計算し問う」と書いてあっても前の行の値で代えない
-        引く("仮の表", "2027-03", 置き場=tmp_path)
-    assert 引く("仮の表", "2027-02", 置き場=tmp_path).値 == {"率%": 1}
     with pytest.raises(表の誤り):
         引く("重なる表", "2026-05", 置き場=tmp_path)
     with pytest.raises(欠け):

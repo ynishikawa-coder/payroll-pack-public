@@ -31,4 +31,4 @@ def test_法の表の全部が引く口の基準で引ける():
     for p in sorted((根 / "法の表").glob("*.json")):
         t = 引く口.表(p.stem)
         assert t is not None and t["表の名"] == p.stem, p.name
-        assert t["基準"] in 引く口.基準たち and t["欠けた時"] in ("止める", "仮で計算し問う"), p.name
+        assert t["基準"] in 引く口.基準たち and "欠けた時" not in t, p.name  # 欠けはどの表も止める（引く口が決める・表ごとに書かない）
