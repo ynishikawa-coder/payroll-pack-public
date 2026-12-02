@@ -24,15 +24,17 @@
 
 パックは Drive を開かない。質問と回答（3 タブ・{タブの名: 格子}）は窓が読んで JSON の file に置き、その path を渡す:
   確認ページ（check.mjs --run-prior が呼ぶ・標準入力に qa-prior/1）:
-      環境 PAYROLL_QA_ROWS=<質問と回答の JSON の path>・PAYROLL_QA_COMPANY=<顧客ID>（任意）
+      環境 PAYROLL_QA_ROWS=<質問と回答の JSON の path>・PAYROLL_QA_COMPANY=<顧客ID>（任意）・PAYROLL_QA_MONTH=<問いの支給月 YYYY-MM>
       （命令は値の表の repo の根＝パックの根で走る＝check.mjs の約束。道具の場所を環境や今の dir から引かない）
-  文面の問い（各社の窓の〔口: 問いの関所〕が呼ぶ）: python3 確認ページ/前の答え.py --rows <path> [--company <会社>] [--questions <1 行 1 問の file>]
+  文面の問い（各社の窓の〔口: 問いの関所〕が呼ぶ）: python3 確認ページ/前の答え.py --rows <path> [--company <会社>] [--month <YYYY-MM>] [--questions <1 行 1 問の file>]
   この口を呼ぶのは窓だけ（窓は質問と回答のシートを自分で読んで表の file を置く）。窓が組んだ表で直に回した結果は〔口: 問いの関所〕を
   通った事にならない（配る口と文面の関所は窓を回す）。
 出力: {"answered": {鍵: "<前の問いの鍵>（<訳>）"}, "checked": {鍵: "照らした: 質問と回答 N 行・答え済み M 問"},
       "詰め直し": {鍵: {"前の問い": [問いの鍵…], "前の答え": [字…], "回目": N}}}（詰め直しは checked の鍵にも訳を添える）。
 exit: 0＝照らした（--questions の時は答え済みが 1 つでもあれば 2）／2＝照らせない（表が無い・読めない・入力の形が違う・
-  渡した顧客ID の問いが無くほかの顧客ID の問いがある＝名の打ち違い・上の 止める形）。
+  渡した顧客ID の問いが無くほかの顧客ID の問いがある＝名の打ち違い・月に縛る問いの支給月が 2 つ以上あるのに支給月が
+  渡されない・上の 止める形）。支給月を渡せば、同じ支給月に聞いた問い（と 月ごと が 一度 の問い）の答えだけで閉じる
+  ＝11 月の答えを 12 月の問いの答えにしない（根治 2026-12-02）。
 照らせない時は何も出さず 2 で終わる＝check.mjs が赤にする（黙って全部 checked にしない）。
 """
 from __future__ import annotations
@@ -52,7 +54,7 @@ from 芯 import 字 as _字  # noqa: E402  字のそろえ方の正本（答え�
 分からない = "分からない"
 出し直し = "出し直し"
 # 答えが決まったか（答え済みに数えるか）と答えの値の読み。正本はここ 1 か所の `読む(行)`＝値（答えの芯）と決まったか
-# （決まり切らない）は同じ 1 つの読みから出る。設問・入口の文脈・例の確かめ・書き戻し・取り下げ はここを呼ぶ。
+# （決まり切らない）は同じ 1 つの読みから出る。設問・入口の文脈・書き戻し・取り下げ はここを呼ぶ。
 # まず問いの選択肢に当て、字の形では当てない（根治 2026-11-28・同じ類の赤が 2 回で設計に戻した。英字だけの「A」「B」・
 # 「ほかの答え＋字」で答えた決まった答えを止めていた）。行（dict）を渡す＝選択肢を問いの行から読む:
 #   A. 確認ページの答え（回答 に「 ／ 受付: R…」が付く＝確認ページ.貼り戻し が書いた行）: 答えの語が全部ふつうの選択肢なら
@@ -489,7 +491,8 @@ def _ならす(s: str) -> str:
 
 
 def 表の行たち(表) -> list[dict]:
-    """3 タブの 質問と回答（`初期設定/質問と回答.読む` の戻りの 表）→ 照らす行（{問いの番号, 会社, 質問, 回答, 反映先, 対象, 答え方の例}）。
+    """3 タブの 質問と回答（`初期設定/質問と回答.読む` の戻りの 表）→ 照らす行（{問いの番号, 会社, 質問, 回答, 反映先, 対象, 答え方の例,
+    聞いた支給月, 月ごと}）。
     問いの鍵ごとに、問いの行 1 つ（回答は空＝この問いそのものの行）と、答え の行を答えた順に 1 つずつ（一番下が今の答え）。
     取り下げた問いは照らさない。反映先・対象は 振り分け の答えから書いた行（同じ鍵・同じ顧客ID）、答え方の例は
     振り分け の候補の行の見出し（選択肢）。問いの無い答えの行は読まない（問いの鍵は 問い の行が正本）。"""
@@ -507,7 +510,8 @@ def 表の行たち(表) -> list[dict]:
         人 = next((f.対象 for f in fs if f.対象 and f.対象 != "会社"), "")
         頭 = {"問いの番号": q.鍵, "会社": q.顧客ID, "質問": q.文,
              "反映先": "・".join(dict.fromkeys(f.反映先 for f in fs if f.反映先)),
-             "対象": f"人 {人}" if 人 else ("会社" if fs else ""), "答え方の例": "／".join(q.選択肢の振り分け or {})}
+             "対象": f"人 {人}" if 人 else ("会社" if fs else ""), "答え方の例": "／".join(q.選択肢の振り分け or {}),
+             "聞いた支給月": q.聞いた支給月, "月ごと": q.月ごと}
         out.append({**頭, "回答": ""})
         out.extend({**頭, "回答": x.回答} for x in 答えたち.get(q.鍵, []))
     return out
@@ -630,11 +634,31 @@ def _名指す(字: str, 対象) -> bool:
     return bool(名) and 名 in _ならす(字)
 
 
-def 照らす(問いたち: list[dict], 行たち: list[dict], 会社: str | None = None) -> dict:
+def 月の行たち(行たち: list[dict], 月: str) -> list[dict]:
+    """支給月 月 の問いに照らしてよい行: 同じ支給月に聞いた問いの行と、月ごと が「一度」（会社の決まり＝月をまたいで閉じる）の行。
+    ほかの月に聞いた問いの答え（11 月の答え）は 12 月の問いの答えに数えない＝月が違えば答えていない（根治 2026-12-02）。
+    同じ月かの決まりは `質問と回答.月の形`（`同じ問いたち` と同じ 1 か所）。月ごと が空（前の版で足した問い）・聞いた支給月 の
+    無い行も月に縛る側へ倒す（黙って別の月の答えで閉じない）。"""
+    月の形 = _質問と回答().月の形
+    m = 月の形(月)
+    return [r for r in 行たち if str(r.get("月ごと", "")).strip() == "一度" or 月の形(r.get("聞いた支給月", "")) == m]
+
+
+def 月が混じる(行たち: list[dict]) -> list[str]:
+    """月に縛る行（月ごと が 一度 でない）の聞いた支給月が 2 つ以上ある時その月たち（月を渡さずに照らせない）。1 つ以下は []。"""
+    月の形 = _質問と回答().月の形
+    月たち = sorted({月の形(r.get("聞いた支給月", "")) for r in 行たち if str(r.get("月ごと", "")).strip() != "一度"})
+    return 月たち if len(月たち) > 1 else []
+
+
+def 照らす(問いたち: list[dict], 行たち: list[dict], 会社: str | None = None, 月: str | None = None) -> dict:
     """同じ番号の答え／同じ設定の項目に映った答え（人の問いは対象の人も同じ）／字のほぼ同じ問い の 3 つで答え済み。
-    答え済みに当たらず、決まり切らない前の答え（不明・確かめる など）に当たる問いは 詰め直し（何度目か・前の答えを添える）。"""
+    答え済みに当たらず、決まり切らない前の答え（不明・確かめる など）に当たる問いは 詰め直し（何度目か・前の答えを添える）。
+    月（問いの支給月）を渡せば、ほかの月に聞いた問いの答えは数えない（`月の行たち`）。"""
     if 会社:
         行たち = [r for r in 行たち if str(r.get("会社", "")).strip() in (会社, "")]
+    if 月:
+        行たち = 月の行たち(行たち, 月)
     済 = 答え済みの行(行たち)
     未決 = 決まり切らない行(行たち)
     未決の下 = {no: rs[-1] for no, rs in 未決.items()}
@@ -685,6 +709,8 @@ def main(argv: list[str], stdin=None) -> int:
                     help="質問と回答の 3 タブの JSON（{タブの名: 格子}）の path。既定は環境 PAYROLL_QA_ROWS")
     ap.add_argument("--company", default=os.environ.get("PAYROLL_QA_COMPANY") or None,
                     help="この顧客ID の問いだけで照らす。既定は環境 PAYROLL_QA_COMPANY")
+    ap.add_argument("--month", default=os.environ.get("PAYROLL_QA_MONTH") or None,
+                    help="問いの支給月（YYYY-MM）。ほかの月に聞いた問いの答えは数えない。既定は環境 PAYROLL_QA_MONTH")
     ap.add_argument("--questions", help="文面の問い（1 行 1 問の file）。無ければ標準入力の qa-prior/1")
     a = ap.parse_args(argv)
     if not a.rows:
@@ -713,6 +739,11 @@ def main(argv: list[str], stdin=None) -> int:
         print(f"会社 {a.company!r} の行が質問と回答に 1 つも無い（在る会社: {'・'.join(名たち)}）＝照らせない"
               "（名を表の 顧客ID の欄と同じ字で渡す）", file=sys.stderr)
         return 2
+    照らす行 = [r for r in 行たち if not a.company or str(r.get("会社", "")).strip() in (a.company, "")]
+    if not a.month and 月が混じる(照らす行):
+        print(f"質問と回答に支給月 {'・'.join(月が混じる(照らす行))} の問いが混じるのに、問いの支給月が渡されない＝照らせない"
+              "（ほかの月の答えで今の月の問いを閉じない。--month か環境 PAYROLL_QA_MONTH に YYYY-MM を渡す）", file=sys.stderr)
+        return 2
     if a.questions:
         lines = [x.strip() for x in Path(a.questions).read_text(encoding="utf-8").splitlines() if x.strip()]
         qs = [{"key": f"L{i + 1}", "question": t} for i, t in enumerate(lines)]
@@ -727,7 +758,7 @@ def main(argv: list[str], stdin=None) -> int:
             print(f"標準入力が {形の名} でない（check.mjs <page> --prior-input の出力を渡す）", file=sys.stderr)
             return 2
         qs = data["questions"]
-    res = 照らす(qs, 行たち, a.company)
+    res = 照らす(qs, 行たち, a.company, a.month)
     print(json.dumps(res, ensure_ascii=False, indent=1))
     if a.questions and res["answered"]:
         for k, v in res["answered"].items():

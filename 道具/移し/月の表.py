@@ -303,6 +303,9 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     try:
         if a.規則 and a.規則の日:
             raise 止める("--規則 と --規則の日 を両方渡さない（どちらの規則か決まらない）")
+        if not a.規則 and not a.規則の日:
+            raise 止める("月の表の規則が無い＝--規則の日 <日> で事務所の 9_履歴/月の表の規則_<日>.json を渡す"
+                       "（顧客ごとの扱いが無い事務所も {} の file を置く・空の規則を仮に当てて回さない）")
         規則 = json.loads(Path(a.規則).read_text(encoding="utf-8")) if a.規則 else {}
         規則の名 = f"手元の {Path(a.規則).name}" if a.規則 else None
         根id = 置き場の口.根を受け取る(a.根)

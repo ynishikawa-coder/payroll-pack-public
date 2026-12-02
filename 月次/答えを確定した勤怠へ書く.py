@@ -3,8 +3,7 @@
 月の 1_届いた物 へ置いた 組んだ原本 を読み、答えで変わった日を 3_確定した勤怠 へ書く 1 つの命令（窓が原本を手で組まない）。
 
 使い方:
-  python3 月次/答えを確定した勤怠へ書く.py --会社 <顧客ID> --支給月 YYYY-MM [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]
-                                       [--試しに書かない]
+  python3 月次/答えを確定した勤怠へ書く.py --会社 <顧客ID> --支給年月 YYYYMM [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]
 
 - 読む物（Drive の上・どれも無ければ止めて名を挙げる＝仮の値で埋めない）:
   - 組んだ原本: 3_月ごと/<月>/1_届いた物/ の `組んだ原本_<会社>_<YYYY-MM>_<印>.json`（名は 型.json の 名の形 組んだ原本・
@@ -18,7 +17,7 @@
   書くのは 月次/書く手順を当てる.py の `当てる`（行は消さない・同じ名で中身の違う物は上書きせず止める）。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
-exit: 0＝書いた（か試しで通る）／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
+exit: 0＝書いた／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
 """
 from __future__ import annotations
 
@@ -88,7 +87,7 @@ def _組んだ原本たちを読む(口, 置き場: dict, 支給月: str) -> lis
         if 欠け:
             raise _止める(f"{名}: {'・'.join(欠け)} が無い＝1 回目を回し直してください")
         if 支給月の字.そろえる(本["支給月"], "中") != 支給月 or _社字(本["会社名"]) != _社字(置き場.get("会社", "")):
-            raise _止める(f"{名}: 中の 支給月 {本['支給月']!r}・会社名 {本['会社名']!r} が --支給月・--会社 と違う")
+            raise _止める(f"{名}: 中の 支給月 {本['支給月']!r}・会社名 {本['会社名']!r} が --支給年月・--会社 と違う")
         たち.append((名, 本))
     return たち
 
@@ -121,7 +120,7 @@ def _今の原本で組む(たち: list[tuple[str, dict]], 共: dict, 支給月:
     return 合う[0][1]
 
 
-def 書く(口, 置き場: dict, 支給月: str, *, 書かない: bool = False) -> tuple[int, dict]:
+def 書く(口, 置き場: dict, 支給月: str) -> tuple[int, dict]:
     """会社の置き場（drive口/置き場.会社の置き場 の戻り）と支給月 → (code, {当てた, 残りの手順, まだ要確認, 止まった答え,
     人の状態, 知らせ, 赤})。"""
     def 止める(赤):
@@ -180,7 +179,7 @@ def 書く(口, 置き場: dict, 支給月: str, *, 書かない: bool = False) 
     except _止める as e:
         return 止める(str(e))
     手順 = 組んだ.get("書く手順") or []   # タブの名は 当てる が 1 か所で結ぶ
-    code, out = 当てる口.当てる(口, 置き場, {**組んだ, "書く手順": 手順}, 支給月=月, 書かない=書かない)
+    code, out = 当てる口.当てる(口, 置き場, {**組んだ, "書く手順": 手順}, 支給月=月)
     return code, {"赤": [], **out, **{k: 組んだ.get(k, v) for k, v in _空.items() if k not in out}}
 
 
@@ -192,7 +191,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
-    ap.add_argument("--試しに書かない", action="store_true")
     a = ap.parse_args(argv)
     from 芯 import 支給月の字 as _字
 
@@ -200,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return code
     try:
-        a.支給月 = _字.そろえる(_月の表.支給年月(a.支給年月), "中")   # 中の字 YYYY-MM（書く口が読む字）
+        a.支給月 = _字.そろえる(_月の表.引数の支給年月(a.支給年月), "中")   # 中の字 YYYY-MM（書く口が読む字）
     except Exception as e:  # noqa: BLE001 — 読めない月の字
         return 出す(2, {**_空, "赤": [f"形: {e}"]})
 
@@ -214,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:  # noqa: BLE001  開けない・置き場が引けない＝何も書かない
         return 出す(2, {**_空, "赤": 伏せる([f"Drive: {type(e).__name__}: {e}"])})
     try:
-        return 出す(*書く(口, 置き場, a.支給月, 書かない=a.試しに書かない))
+        return 出す(*書く(口, 置き場, a.支給月))
     except Exception as e:  # noqa: BLE001  読む所の誤り（Drive の HttpError など）＝訳の id を伏せる
         return 出す(2, {**_空, "赤": 伏せる([f"Drive を読む所で止まった: {type(e).__name__}: {e}"])})
 

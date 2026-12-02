@@ -2,12 +2,11 @@
 
 - 期間: `支払.締め日`（1〜28・末）と `支払.支給の月`（当月・翌月・翌々月）と支給月から、締めた期間の始めと終わりを出す。
 - 支給日: `支払.支給日`（1〜28・末）。`支払.支給日が休日`（前倒し・後ろ倒し）で土日・祝日を避ける。
-- 会社の暦: `時間.暦` = {"休みの曜日": ["土", "日"], "祝日": "休み"|"出勤", "会社の休み": ["YYYY-MM-DD", …]}。無ければ 土日祝が休みで数える（見当。仮と問いは 要る値 の `暦が要るか` と入口の文脈が出す＝黙って決めない）。
+- 会社の暦: `時間.暦` = {"休みの曜日": ["土", "日"], "祝日": "休み"|"出勤", "会社の休み": ["YYYY-MM-DD", …]}。無ければ数えない（要る人は 要る値.確かめる が止める＝黙って土日祝にしない）。書いた暦に `祝日` の鍵が無ければ祝日は休み（`祝日の既定`）。
 """
 from __future__ import annotations
 
 import calendar
-import copy
 from datetime import date, timedelta
 
 from 芯 import 設定, 支給月の字
@@ -17,7 +16,7 @@ from . import 引く口 as 口
 曜日 = "月火水木金土日"
 祝日の扱い = ("休み", "出勤")   # 時間.暦 の 祝日 の選べる値（正本はここ。初期設定/段の解決.py が引いて照らす）
 シフトの語 = "勤務した日"   # 時間.暦 の {"シフト": "勤務した日"}＝勤務した日が所定の日（正本はここ）
-既定の暦 = copy.deepcopy(設定.表()["時間.暦"]["見当"])   # 暦が無い時の見当（正本は 芯/設定の表.json。要る人だけ＝仮と問いは 要る値 と入口の文脈が出す）
+祝日の既定 = 祝日の扱い[0]   # 書いた暦に 祝日 の鍵が無い時の読み（暦そのものが無い時の埋め草ではない）
 
 
 def 暦を読む(x):
@@ -30,10 +29,10 @@ def 暦を読む(x):
     曜 = x.get("休みの曜日", [])
     if not (isinstance(曜, list) and all(isinstance(w, str) and len(w) == 1 and w in 曜日 for w in 曜)):
         return None
-    if x.get("祝日", 既定の暦["祝日"]) not in 祝日の扱い or not isinstance(x.get("会社の休み", []), list):
+    if x.get("祝日", 祝日の既定) not in 祝日の扱い or not isinstance(x.get("会社の休み", []), list):
         return None
     return x
-assert 設定.表()["時間.暦"].get("要る人だけ") and 既定の暦["祝日"] in 祝日の扱い
+assert 設定.表()["時間.暦"].get("要る人だけ")
 
 
 def 月を足す(年: int, 月: int, n: int) -> tuple[int, int]:
@@ -70,38 +69,39 @@ def 期間(支給月: str, 締め日, 支給の月) -> tuple[date, date]:
     return 始め, 終わり
 
 
-def 祝日(年: int, 置き場=None) -> tuple[set[date], str, bool]:
-    """その年の祝日（と出所・仮か）。表が無い・欠けは 口.欠け を投げる。"""
+def 祝日(年: int, 置き場=None) -> tuple[set[date], str]:
+    """その年の祝日と出所。表が無い・欠け・前の年の値で代えた物は 口.欠け を投げる（代えて数えない＝呼ぶ側がその人を止める）。"""
     r = 口.引く("祝日", f"{年}-01-01", 置き場=置き場)
-    return {date.fromisoformat(str(d)) for d in r.値["日"]}, r.出所, r.仮
+    return {date.fromisoformat(str(d)) for d in r.値["日"]}, r.出所
 
 
 def 休みか(d: date, 暦: dict, 祝日たち: set[date]) -> bool:
     if 曜日[d.weekday()] in (暦.get("休みの曜日") or []):
         return True
-    if 暦.get("祝日", 既定の暦["祝日"]) == 祝日の扱い[0] and d in 祝日たち:
+    if 暦.get("祝日", 祝日の既定) == 祝日の扱い[0] and d in 祝日たち:
         return True
     return d.isoformat() in {str(x) for x in 暦.get("会社の休み") or []}
 
 
-def 所定日数(始め: date, 終わり: date, 暦: dict | None, 置き場=None) -> tuple[int, list[str], bool]:
-    """始め〜終わり（両端を含む）の会社の暦の所定日数・出所・仮か。"""
-    暦 = 暦 or 既定の暦
-    祝, 出所, 仮 = set(), [], False
+def 所定日数(始め: date, 終わり: date, 暦: dict | None, 置き場=None) -> tuple[int, list[str]]:
+    """始め〜終わり（両端を含む）の会社の暦の所定日数と出所。暦が無ければ数えない（要る値.確かめる が先にその人を止める）。
+    祝日の表が引けない年があれば 口.欠け を投げる（呼ぶ側がその人を止める）。"""
+    if not 暦:
+        raise ValueError("時間.暦 が無い（所定日数を数えない。要る値.確かめる で止める人）")
+    祝, 出所 = set(), []
     for y in range(始め.year, 終わり.year + 1):
-        s, o, k = 祝日(y, 置き場)
+        s, o = 祝日(y, 置き場)
         祝 |= s
         出所.append(o)
-        仮 |= k
     n, d = 0, 始め
     while d <= 終わり:
         n += not 休みか(d, 暦, 祝)
         d += timedelta(days=1)
-    return n, 出所, 仮
+    return n, 出所
 
 
 def 支給日(支給月: str, 日, 休日の時: str = "前倒し", 置き場=None) -> date:
-    """支給日（土日・祝日なら前倒し・後ろ倒し）。祝日が引けなければ 口.欠け を投げる（呼ぶ側が仮にする）。"""
+    """支給日（土日・祝日なら前倒し・後ろ倒し）。祝日が引けなければ 口.欠け を投げる（呼ぶ側がその人を止める）。"""
     y, m = 支給月を読む(支給月)
     d = 日にする(y, m, 日)
     祝 = 祝日(y, 置き場)[0]

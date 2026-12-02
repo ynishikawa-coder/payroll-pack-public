@@ -13,6 +13,10 @@ _spec = importlib.util.spec_from_file_location("初期設定_段の解決_保険
 段 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(段)
 
+from 作る_ルール import 縦で解く  # noqa: E402
+
+
+
 C = "作り物の会社"
 
 
@@ -21,7 +25,7 @@ C = "作り物の会社"
 
 def _解く(支給月, 記録, 会社=翌月):
     社員 = [{"会社": C, "NO": "0001", "氏名": "作り物 一郎", "社保.標準報酬": "340000"}]
-    return 段.解く(支給月, 社員=社員, 変更の記録=記録, 会社=list(会社))
+    return 縦で解く(段, 支給月, 社員=社員, 変更の記録=記録, 会社=list(会社))
 
 
 def _記録(字, 確かめ="確認済"):

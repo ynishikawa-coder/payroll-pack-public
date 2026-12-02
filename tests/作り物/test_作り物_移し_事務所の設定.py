@@ -188,3 +188,30 @@ def test_照らすは写す物が残る間だけ誤りに出し写した後と�
     場 = _場(d, r)
     移.照らす(場)
     assert 場.結果.誤り達 == []
+
+
+def _最初の表の書きで落とす(d, 頭):
+    """最初の表の書きの時に 9_履歴 の記録（頭で引く）を写して落とす作り物 → 写しの dict（"記録": [記録の中身]）。"""
+    見た = {}
+    for m in ("表へ書く", "表へ足す", "タブを足す", "行を消す", "式を書く", "格子を広げる"):
+        def 落ちる(*a, **k):
+            見た.setdefault("記録", [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(頭)])
+            raise RuntimeError("作り物の落ち")
+        setattr(d, m, 落ちる)
+    return 見た
+
+
+def _記録たち(d, 頭):
+    return [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(頭)]
+
+
+def test_最初の書きの前に控えの名つきの当て中の記録が在り_落ちたら同じ記録を止まったにする(capsys):
+    d, r, 前, 管 = _事務所()
+    _, 乾 = _回す(d, r, capsys=capsys)
+    見た = _最初の表の書きで落とす(d, 移.記録の頭)
+    rc, _ = _回す(d, r, "--当てる", "--印", 乾["印"], capsys=capsys)
+    assert rc != 0
+    assert len(見た["記録"]) == 1 and 見た["記録"][0]["状態"].startswith("当て中")
+    assert 見た["記録"][0]["控え"].startswith("控え_")
+    後 = _記録たち(d, 移.記録の頭)
+    assert len(後) == 1 and 後[0]["状態"] == "止まった" and 後[0]["控え"] == 見た["記録"][0]["控え"]

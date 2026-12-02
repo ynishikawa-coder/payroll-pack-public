@@ -116,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
                 段の名(a.段)
         if a.する == "止める" and not a.訳.strip():
             raise 止めた("訳: 止める は --訳 が要る（止まりの訳）")
-        月.支給年月(a.支給年月)
+        月.引数の支給年月(a.支給年月)
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
         会社の置き場 = 置.会社の置き場(口, 根, a.会社)

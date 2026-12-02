@@ -37,8 +37,8 @@ def test_顧客の値を持たない():
 
 
 def _移しの点検の試験():
-    """作り物の事務所を組む口は tests/作り物/test_作り物_移しの点検.py の 1 か所（写さずに借りる）。"""
-    spec = importlib.util.spec_from_file_location("移しの点検の試験", 根 / "tests" / "作り物" / "test_作り物_移しの点検.py")
+    """作り物の事務所を組む口は tests/移し/test_作り物_移しの点検.py の 1 か所（写さずに借りる）。"""
+    spec = importlib.util.spec_from_file_location("移しの点検の試験", 根 / "tests" / "移し" / "test_作り物_移しの点検.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m

@@ -161,17 +161,12 @@ def test_2回目は組んだ原本と質問と回答から書き_同じ中身は
     assert bool(out["要確認"]) == bool(仮の人)
 
 
-@pytest.mark.parametrize("書かない", [True, False])
-def test_試しに書かないは何も書かず_書くと確定した勤怠が埋まる(書かない):
+def test_書くと確定した勤怠が埋まる():
     d, 置き場, 入, _ = _会社()
     _一回目(d, 置き場, 入, 一次だけ=True)   # 1 回目の読んだままの勤怠と原本が在り確定した勤怠は空
-    前 = copy.deepcopy(d.物)
-    code, out = 書.書く(d, 置き場, 月, 書かない=書かない)
+    code, out = 書.書く(d, 置き場, 月)
     assert code == 0, out
-    if 書かない:
-        assert d.物 == 前
-    else:
-        assert _行の数(d, 置き場, "読んだままの勤怠") == 84 and _行の数(d, 置き場, "確定した勤怠") == 84
+    assert _行の数(d, 置き場, "読んだままの勤怠") == 84 and _行の数(d, 置き場, "確定した勤怠") == 84
 
 
 def _置き場から外す(鍵):
@@ -239,7 +234,7 @@ def test_読めない支給月は止める(支給月):
 
 def test_根が無ければ何も開かず止める(monkeypatch, capsys):
     monkeypatch.delenv(drive口.根の変数名の既定, raising=False)
-    assert 書.main(["--会社", "C1", "--支給月", 月]) == 2
+    assert 書.main(["--会社", "C1", "--支給年月", 月.replace("-", "")]) == 2
     assert "根" in json.loads(capsys.readouterr().out)["赤"][0]
 
 
