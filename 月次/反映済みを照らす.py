@@ -19,11 +19,10 @@
 - 合わない行は書かない（人が反映し直すか、振り分けを直す）。返りの 合わない に行の番号・鍵・対象・反映先・何を を置く。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。消す道は持たない。
-exit: 0＝書いた（か済にする行が無い）／2＝止めた（読む所で止めた時は何も書いていない）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝書いた（か済にする行が無い）／2＝止めた（読む所で止めた時は何も書いていない）。
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import importlib.util
 import json
@@ -36,6 +35,7 @@ from pathlib import Path
 根の場所 = ここ.parent
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
@@ -202,7 +202,7 @@ def 照らして当てる(口, 置き場: dict, 今日: str) -> tuple[int, dict]
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="質問と回答 の振り分けを反映先の実物と照らし、合った行だけ 反映済み=済 を書く")
+    ap = 口の引数.引数の読み(description="質問と回答 の振り分けを反映先の実物と照らし、合った行だけ 反映済み=済 を書く")
     ap.add_argument("--会社", required=True)
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)

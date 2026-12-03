@@ -30,11 +30,10 @@ Drive へは書かない・消さない（読む口＝drive口.読む面 の名�
 
 使い方: python 道具/移しの点検.py [--根 <事務所の根の id>]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。代わりの人（委任）で開く時は --代理の人の変数名 <宛名を持つ環境の変数の名>。
-  終わりの値: 0＝誤り無し・1＝誤りが在る・2＝道具が読めない（根・鍵・型のタブが無い）。
+  終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝誤り無し・1＝誤りが在る・2＝道具が読めない（根・鍵・型のタブが無い）。
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import re
@@ -44,6 +43,7 @@ from pathlib import Path
 
 根 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -597,7 +597,7 @@ def 誤りの数(結果: dict) -> int:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description="移しの誤りを読むだけで照らす（Drive へは書かない）")
+    p = 口の引数.引数の読み(description="移しの誤りを読むだけで照らす（Drive へは書かない）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     a = p.parse_args(argv)

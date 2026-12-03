@@ -15,7 +15,7 @@
   書くのは `ファイルを書き換える`（在る file の中身だけ・名と親を変えない）。書いた後に読み直して最後の本文と照らす。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
-exit: 0＝当てた（か当てる md 手順が無い）／2＝止めた（1 つも書いていない。書く途中で落ちた時だけ 書いた に
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝当てた（か当てる md 手順が無い）／2＝止めた（1 つも書いていない。書く途中で落ちた時だけ 書いた に
 当てた md が残る＝打ち直せば当たった md は飛ばす）。止めた時は 残りの手順 を返さない（書き戻しは全部か無しか）。
 返す形は〔口: 書く手順を当てる〕と同じ {当てた, 残りの手順, 赤}（当てた＝「md を書き換える: <先>」・既に当たっていた md は
 「（既に当たっていた）」付き）に、書いた・既に当たっていた（md の名だけの並び）を添える。どこで落ちても生の traceback を
@@ -23,7 +23,6 @@ exit: 0＝当てた（か当てる md 手順が無い）／2＝止めた（1 つ
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -34,6 +33,7 @@ from pathlib import Path
 根の場所 = ここ.parent
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
@@ -173,7 +173,7 @@ def _当てる(口, 会社の置き場: dict, 入力, *, 照らすだけ: bool) 
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="答えの書き戻し の md を書き換える 手順を 1_決まり の md へ当てる")
+    ap = 口の引数.引数の読み(description="答えの書き戻し の md を書き換える 手順を 1_決まり の md へ当てる")
     ap.add_argument("--会社", required=True)
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)

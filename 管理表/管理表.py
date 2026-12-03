@@ -32,6 +32,7 @@ if str(ここ.parent) not in sys.path:
 from 芯 import 支給月の字  # noqa: E402  支給月の字の正本（鍵の 支給月 はここで読む＝字を写さない）
 from 月次 import 台帳へ書く as _書  # noqa: E402  戻す手順を組む 1 か所（頭の 形を照らす を置く）
 from 芯 import 字  # noqa: E402  字のそろえ方の正本（鍵・状態の字はそろえて比べる＝書く字はそろえない）
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import importlib.util as _imp  # noqa: E402
 _spec = _imp.spec_from_file_location("管理表_型の口", ここ.parent / "初期設定" / "型の口.py")
@@ -913,13 +914,16 @@ def 事務所のタブを寄せる(入力: dict) -> dict:
 
 
 if __name__ == "__main__":
+    口たち = {"書く": 書く, "月の行": 月の行, "会社の行": 会社の行,
+             "立ち上げ": 立ち上げ, "済んだ日": 済んだ日, "止まり": 止まり,
+             "出した物のタブ": lambda x: 出した物のタブ(), "置き場の登録を移す": 置き場の登録を移す,
+             "事務所のタブを寄せる": 事務所のタブを寄せる, "月の段": 月の段}
+    if len(sys.argv) != 2 or sys.argv[1] not in 口たち:   # 口の名が無い・知らない＝使い方の誤り（止めたの 2 と混ぜない）
+        口の引数.使い方を誤った(f"知らない口: {sys.argv[1:]!r}（{'・'.join(口たち)} のどれか）")
     何 = sys.argv[1]
     入力 = json.load(sys.stdin)
     try:
-        out = {"書く": 書く, "月の行": 月の行, "会社の行": 会社の行,
-               "立ち上げ": 立ち上げ, "済んだ日": 済んだ日, "止まり": 止まり,
-               "出した物のタブ": lambda x: 出した物のタブ(), "置き場の登録を移す": 置き場の登録を移す,
-               "事務所のタブを寄せる": 事務所のタブを寄せる, "月の段": 月の段}[何](入力)
+        out = 口たち[何](入力)
     except 拒む as e:
         json.dump({"拒む": str(e)}, sys.stdout, ensure_ascii=False)
         print()

@@ -44,11 +44,10 @@ Google へ打つ間は drive口 の実の口が決める（Sheets の 1 分の�
   既定は乾いた回し（何をするかを出すだけ）。--当てる の時だけ、管理表を 9_履歴 へ控えてから書き、記録を置く。
   Drive をパックの版の型へ移し終えた後に 1 度回す物（照らすのは drive口/置き場.py の 事務所の物・違えば何も回さない）。
   版を照らさずに事務所の物を引くのはこの命令だけ（版の違う Drive に版を書く道は 1 つ＝ほかの命令は版が違えば止まる）。
-  終わりの値: 0＝済んだ（当てる物が無い時も）・2＝読めない／渡した会社・絞りが案に無い・3＝照らして違う／当てる途中で止まった。
+  終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝済んだ（当てる物が無い時も）・2＝読めない／渡した会社・絞りが案に無い・3＝照らして違う／当てる途中で止まった。
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import importlib.util
 import json
@@ -59,6 +58,7 @@ from zoneinfo import ZoneInfo
 
 根 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -537,7 +537,7 @@ def 消しを開けた口(口):
 
 
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
-    p = argparse.ArgumentParser(description="移しの点検の案を Drive へ当てる（既定は乾いた回し）")
+    p = 口の引数.引数の読み(description="移しの点検の案を Drive へ当てる（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     p.add_argument("--会社", default=None, help="この顧客ID だけ当てる")

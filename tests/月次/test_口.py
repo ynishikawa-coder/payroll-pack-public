@@ -28,9 +28,9 @@ def _打つ(口, 入力):
     return r.returncode, json.loads(r.stdout)
 
 
-def test_知らない口と欠けた入力は拒む():
+def test_知らない口は使い方の誤り_欠けた入力は拒む():
     code, out = _打つ("無い口", {})
-    assert code == 2 and "知らない口" in out["拒む"]
+    assert code == 64 and "知らない口" in out["拒む"]   # 使い方の誤り＝止めたの 2 と混ぜない
     code, out = _打つ("届いた物の写す手順", {"届いた物": []})
     assert code == 2 and "今ある名" in out["拒む"]
     r = subprocess.run([sys.executable, str(命令), "止まりを集める"], input="{", capture_output=True, text=True)

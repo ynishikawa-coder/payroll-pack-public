@@ -31,7 +31,7 @@
   通った事にならない（配る口と文面の関所は窓を回す）。
 出力: {"answered": {鍵: "<前の問いの鍵>（<訳>）"}, "checked": {鍵: "照らした: 質問と回答 N 行・答え済み M 問"},
       "詰め直し": {鍵: {"前の問い": [問いの鍵…], "前の答え": [字…], "回目": N}}}（詰め直しは checked の鍵にも訳を添える）。
-exit: 0＝照らした（--questions の時は答え済みが 1 つでもあれば 2）／2＝照らせない（表が無い・読めない・入力の形が違う・
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝照らした（--questions の時は答え済みが 1 つでもあれば 2）／2＝照らせない（表が無い・読めない・入力の形が違う・
   渡した顧客ID の問いが無くほかの顧客ID の問いがある＝名の打ち違い・月に縛る問いの支給月が 2 つ以上あるのに支給月が
   渡されない・上の 止める形）。支給月を渡せば、同じ支給月に聞いた問い（と 月ごと が 一度 の問い）の答えだけで閉じる
   ＝11 月の答えを 12 月の問いの答えにしない（根治 2026-12-02）。
@@ -39,7 +39,6 @@ exit: 0＝照らした（--questions の時は答え済みが 1 つでもあれ�
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -47,6 +46,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # パックの根（check.mjs が file を直に呼ぶ）
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 from 芯 import 字 as _字  # noqa: E402  字のそろえ方の正本（答え・番号・対象の字の揺れをそろえて比べる）
 
 形の名 = "qa-prior/1"
@@ -704,7 +704,7 @@ def _質問と回答():
 
 
 def main(argv: list[str], stdin=None) -> int:
-    ap = argparse.ArgumentParser(description="給与の問いを質問と回答の答え済みと照らす（qa-prior/1）")
+    ap = 口の引数.引数の読み(description="給与の問いを質問と回答の答え済みと照らす（qa-prior/1）")
     ap.add_argument("--rows", default=os.environ.get("PAYROLL_QA_ROWS"),
                     help="質問と回答の 3 タブの JSON（{タブの名: 格子}）の path。既定は環境 PAYROLL_QA_ROWS")
     ap.add_argument("--company", default=os.environ.get("PAYROLL_QA_COMPANY") or None,

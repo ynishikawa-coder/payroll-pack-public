@@ -19,11 +19,10 @@
 使い方: python 道具/写しを作る.py --写しの根 <写しのフォルダの id> [--根 <本番の事務所の根の id>]
   本番の根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。
   写しの根の id も秘密と同じに扱う（repo・PR・記録に書かない）。
-  終わりの値: 0＝写した・2＝止めた（写しの根が本番か本番の中・写しの根が空でない・本番の版が照らせない・根や鍵が無い）。
+  終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝写した・2＝止めた（写しの根が本番か本番の中・写しの根が空でない・本番の版が照らせない・根や鍵が無い）。
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from pathlib import Path
@@ -31,6 +30,7 @@ from pathlib import Path
 根 = Path(__file__).resolve().parents[1]
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import importlib.util  # noqa: E402
 
@@ -175,7 +175,7 @@ def 写しの印を書く(口, 写しの根: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="事務所の Drive を本番の根の外のフォルダへ丸ごと写す（本番へは書かない）")
+    ap = 口の引数.引数の読み(description="事務所の Drive を本番の根の外のフォルダへ丸ごと写す（本番へは書かない）")
     ap.add_argument("--写しの根", required=True, help="写しを置く空のフォルダの id（本番の根の外）")
     ap.add_argument("--根", help="本番の事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）で開く時の、宛名を持つ環境の変数の名")

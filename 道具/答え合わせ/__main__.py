@@ -22,12 +22,13 @@ JSON を受けて JSON を返す。Drive を開かない。
   （足りない値ごと。芯の行・人の状態 は 照らす の 芯.json と同じ形。殻が候補ごとに芯を回して渡す・パックは候補を置かない）。
 逆算.json: {"決めた": [逆算.候補を決める の返し...], "記録の行": [...], "候補の額": {...}}（種の差し替えは 逆算.種を差し替える）。
 戻す: 差.json＝毎月の突き合わせの差の行（会社・NO・項目・差・差の見立て の dict の並び）、直し.json＝事務所の直し [{会社, 項目, NO?, 値}]。
-どの口も、道具そのものが壊れた（読めない file・形の違う JSON・使い方の誤りなど）時は 2＝結果ではない（出す file は書かれない・毎月へ進まない）。
+どの口も、道具そのものが壊れた（読めない file・形の違う JSON など）時は 2＝結果ではない（出す file は書かれない・毎月へ進まない）。
+64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）。
 過去の結果の照らし（過去の結果の照らしの字（書き方の正本は `道具/答え合わせ/過去の結果.py` の `過去の結果の書き方`））を出所にした値は --照らし の差の表で差 0 の時だけ通す。
 """
 from __future__ import annotations
 
-import argparse
+import 口の引数  # 根は -m で回す時の cwd（使い方の誤りは終わりの値 64）
 import json
 import sys
 from pathlib import Path
@@ -140,7 +141,7 @@ def 戻す(a) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="python3 -m 道具.答え合わせ", description="初期設定の照らし（過去の結果と人×項目で照らし、初期設定（0 段）で回す手順）")
+    ap = 口の引数.引数の読み(prog="python3 -m 道具.答え合わせ", description="初期設定の照らし（過去の結果と人×項目で照らし、初期設定（0 段）で回す手順）")
     sub = ap.add_subparsers(dest="口", required=True)
     p = sub.add_parser("読む")
     p.add_argument("--形", choices=("一覧表", "明細"), required=True)

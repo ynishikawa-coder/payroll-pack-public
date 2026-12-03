@@ -16,11 +16,10 @@
 - 反映先が 台帳/確定した勤怠（日の問い）の行は ここでは書かない（`答えを確定した勤怠へ書く.py` の道）＝赤で止める。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の訳から Drive の id の形は伏せる。消す道は持たない（行を消す手順は 書く手順を当てる が止める）。
-exit: 0＝書いた（か書く行が無い）／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝書いた（か書く行が無い）／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
 """
 from __future__ import annotations
 
-import argparse
 import datetime as _dt
 import importlib.util
 import json
@@ -32,6 +31,7 @@ from pathlib import Path
 根の場所 = ここ.parent
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
@@ -160,7 +160,7 @@ def 段まで当てる(口, 置き場: dict, 支給月: str, 今日: str, 回: s
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="質問と回答 の振り分け（決まり・答え）を反映先のマスタ・台帳・md へ書き、照らして済にする")
+    ap = 口の引数.引数の読み(description="質問と回答 の振り分け（決まり・答え）を反映先のマスタ・台帳・md へ書き、照らして済にする")
     ap.add_argument("--会社", required=True)
     from 月次 import 月の表 as _月の表
     _月の表.支給年月の引数(ap)   # 効く月が空の行に効かせる支給月（6 桁の YYYYMM）

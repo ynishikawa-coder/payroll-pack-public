@@ -37,6 +37,7 @@ from 芯.字 import 列の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 from 初期設定 import 型の口 as 口  # noqa: E402
 from 初期設定 import _書く口の証 as _証  # noqa: E402  (証を出す・照らすただ 1 か所)
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 シート = "質問と回答"
 原本の役 = "答えの原本"
@@ -2474,7 +2475,7 @@ def 呼ぶ(名: str, 入力: dict):
     if 名 == "答えを原本へ入れる":
         return 答えを原本へ入れる(_問いを選ぶ(t, 入力), 入力["選んだ見出し"], 入力["回答"], 入力["回答日"],
                          入力.get("受付", ""), 入力.get("原本の本文"), 入力.get("年度", ""))
-    raise ValueError(f"口 {名!r} は {'・'.join(口たち)} のどれか")
+    raise 口の引数.知らない口(f"知らない口: {名!r}（{'・'.join(口たち)} のどれか）")
 
 
 def _JSONへ(x):
@@ -2491,9 +2492,15 @@ def main(argv=None, 入=None, 出=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
         print(f"使い方: python3 -m 初期設定.質問と回答 <{'|'.join(口たち)}> < 入力.json", file=sys.stderr)
-        return 2
+        return 口の引数.使い方の誤り
+    if argv[0] not in 口たち:   # stdin を読む前に名を照らす（打ち間違いの名に空・崩れた stdin が来ても 2 でなく 64）
+        print(json.dumps({"赤": f"知らない口: {argv[0]}（{'・'.join(口たち)}）"}, ensure_ascii=False), file=出 or sys.stdout)
+        return 口の引数.使い方の誤り
     try:
         out = 呼ぶ(argv[0], json.load(入 or sys.stdin))
+    except 口の引数.知らない口 as e:   # 使い方の誤り＝64（判断の赤の 2 と混ぜない）
+        print(json.dumps({"赤": str(e)}, ensure_ascii=False), file=出 or sys.stdout)
+        return 口の引数.使い方の誤り
     except (ValueError, KeyError) as e:
         print(json.dumps({"赤": str(e)}, ensure_ascii=False), file=出 or sys.stdout)
         return 2

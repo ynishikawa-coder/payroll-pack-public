@@ -517,9 +517,9 @@ def test_C9_質問と回答と設問を_file_の_path_で手載せしない(名)
     ("聞き直しの道", {"表": {"1_問い": [問い頭, _行(問い頭, 問いの鍵="Q1", 顧客ID=顧, 聞いた支給月=月, 問いの文="作り物の問い",
                                                  状態=qa.聞いている, 仕事="締め")]}, "問いの鍵": "Q1", "選んだ見出し": "分からない"}, 0,
      lambda o: "誰に" not in o and o["次の問いの文"].startswith("作り物の問い")),
-    ("知らない口", {}, 2, lambda o: "知らない口" in o["赤"]),
+    ("知らない口", {}, 64, lambda o: "知らない口" in o["赤"]),   # 使い方の誤り＝64（判断の赤の 2 と混ぜない）
 ])
-def test_C9_CLIは同じ口を呼び_赤は終わりの字2で返す(口, 入力, 終わり, 見る):
+def test_C9_CLIは同じ口を呼び_赤は2_知らない口は64で返す(口, 入力, 終わり, 見る):
     p = subprocess.run([sys.executable, "-m", "初期設定.質問と回答", 口], input=json.dumps(入力, ensure_ascii=False),
                        capture_output=True, text=True, cwd=根)
     assert p.returncode == 終わり, p.stderr

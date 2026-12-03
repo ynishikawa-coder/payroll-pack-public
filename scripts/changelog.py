@@ -28,13 +28,16 @@ CHANGELOG.d/<YYYYMMDD>-<話題>.txt を 1 つ足し（枝の名と同じ＝2 本
 無ければ骨の自己検査が赤（`合図の無い版の節`。v0.58.0 までの節は合図の決まりの前に出たので見ない）。
 
 終わりの値: 0 緑・済んだ／1 赤・止めた（形が赤・出す物が無い・節が既に在る・ぶつかった印が残る）／
-2 道具が働けない（使い方の誤り・取り込む先が読めない・道具そのものが壊れた）。2 は結果ではない（1 と混ぜない）。
+2 道具が働けない（取り込む先が読めない・道具そのものが壊れた）／64 使い方の誤り（知らない口・形の違う版や日＝人に聞かず
+命令を直す）。2 と 64 は結果ではない（1 と混ぜない）。
 """
 from __future__ import annotations
 
 import re
 import subprocess
 import sys
+
+使い方の誤り = 64   # パックの命令の使い方の誤りと同じ終わりの値（この道具は写しの木でも単独で回る＝パックの根を import しない）
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -179,7 +182,7 @@ def gathered_lines(root: Path = ROOT, ref: str = "HEAD") -> list[str]:
 
 
 def _働けない(訳: str) -> None:
-    """使い方の誤り・読めない元＝道具が働けない。終わりの値 2（1 の「赤・止めた」と混ぜない）で抜ける。"""
+    """読めない元＝道具が働けない。終わりの値 2（1 の「赤・止めた」と混ぜない）で抜ける。"""
     print(f"✗ {訳}", file=sys.stderr)
     raise SystemExit(2)
 
@@ -217,7 +220,8 @@ def release(version: str, date: str, 合図: str | None, root: Path = ROOT) -> s
 
     合図＝出してよいと決めた決定DB の行の URL。無い・形が違えば何も書かずに止める（終わりの値 1）。"""
     if not re.fullmatch(r"v\d+\.\d+\.\d+", version) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
-        _働けない("版は vX.Y.Z・日は YYYY-MM-DD")
+        print("✗ 版は vX.Y.Z・日は YYYY-MM-DD", file=sys.stderr)
+        sys.exit(使い方の誤り)
     合図の印 = 合図のURLの形.fullmatch(合図.strip()) if 合図 else None
     if not 合図の印:
         raise SystemExit(合図が無い時の訳)
@@ -294,8 +298,8 @@ def main(argv: list[str]) -> int:
         for line in moved:
             print(f"  {line[:80]}")
         return 0
-    print(USAGE, file=sys.stderr)  # 知らない口は既定で止める（一覧へ落として緑で返さない）
-    return 2
+    print(USAGE, file=sys.stderr)  # 知らない口は既定で止める（一覧へ落として緑で返さない）＝使い方の誤り
+    return 使い方の誤り
 
 
 if __name__ == "__main__":

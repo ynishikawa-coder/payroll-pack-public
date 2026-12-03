@@ -25,11 +25,10 @@
   先方に確かめた印（既定は付けない＝今まで通り、勤怠の無い人は仮で出さない）。付けると勤怠の無い人を 0 日として回す
   （月次.月を回す の 勤務の無い月と確かめた）。締まった勤怠 の 締めた 行・勤怠の照らしの挙がりは印が在っても要る。
   勤怠の行が在る月・賞与の回では止める。
-exit: 0＝出した／2＝止めた（出す物は書いていない・管理表「月の表」のこの回の行の 止まり・止まりの訳 へ「止まった: 訳」を残す）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝出した／2＝止めた（出す物は書いていない・管理表「月の表」のこの回の行の 止まり・止まりの訳 へ「止まった: 訳」を残す）。
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import os
@@ -42,6 +41,7 @@ from typing import Callable
 根の場所 = Path(__file__).resolve().parents[1]
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 出口 import 名と版  # noqa: E402
@@ -1054,7 +1054,7 @@ def 締め直す(口, 置き場: dict, 支給月: str, NOたち: list[str], 理�
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="1 会社・1 支給月・1 回を出す")
+    ap = 口の引数.引数の読み(description="1 会社・1 支給月・1 回を出す")
     ap.add_argument("--会社", required=True)
     from 月次 import 月の表 as 月
     月.支給年月の引数(ap)

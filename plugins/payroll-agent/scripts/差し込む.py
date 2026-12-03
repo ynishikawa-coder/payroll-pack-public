@@ -4,6 +4,7 @@
 使い方:
   python3 差し込む.py inject   SessionStart の hook が呼ぶ。決まり.md を窓の文脈へ差し込む。
 inject は何が起きても 0 で抜ける（窓の起動を止めない）。読めない・壊れた時は stderr に訳を出す。
+inject 以外の口は使い方の誤り＝終わりの値 64（パックの 口の引数.使い方の誤り と同じ値・plugin は単独で入るので読まない）。
 """
 from __future__ import annotations
 
@@ -36,7 +37,7 @@ def 走らせる(cmd: str) -> int:
     """口を回す。道具そのものが壊れても 0（窓の起動を止めない）。"""
     if cmd != "inject":
         print(__doc__, file=sys.stderr)
-        return 2
+        return 64   # 使い方の誤り（止めたの 2 と混ぜない）
     try:
         return inject()
     except Exception as e:

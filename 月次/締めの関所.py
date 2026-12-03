@@ -21,9 +21,10 @@ from pathlib import Path
 if str(ここ.parent) not in sys.path:
     sys.path.insert(0, str(ここ.parent))
 
-from 月次.口の入口 import 拒む, 回す  # noqa: E402  拒むの約束（どの崩れも {"拒む"}・終わりの値 2）は入口の 1 つだけ
+from 月次.口の入口 import 拒む, 知らない口, 回す  # noqa: E402  拒むの約束（どの崩れも {"拒む"}・終わりの値 2）は入口の 1 つだけ
 from 芯.字 import 同じ会社か  # noqa: E402  (会社の照らしの正本)
-from 月次.台帳の形 import 締めの列  # noqa: E402  締めの列の正本は台帳の形の 1 つ
+from 芯.計算 import 勤務の無い理由の答え  # noqa: E402
+from 月次.台帳の形 import 締めた0日の理由の列, 締めの列, 締めの必須列  # noqa: E402  締めの列の正本は台帳の形の 1 つ
 
 締めのタブ = "締まった勤怠"
 鍵 = ("会社", "支給月", "NO")
@@ -91,6 +92,12 @@ def 締める(会社: str, 支給月: str, 人たち, *, 締めた日: str, パ�
         行 = {"会社": 会社, "支給月": 支給月, "NO": NO}
         行.update({k: v for k, v in 人.items() if k not in ("NO", 足りない物の欄, *締めの列)})
         行.update({"締めの状態": 締めた, "締めた日": 締めた日, "締めた時のパックの版": パックの版, "締め直しの理由": ""})
+        個人の理由 = str(人.get(締めた0日の理由の列) or "").strip()
+        if 個人の理由:
+            if 個人の理由 == "分からない" or 個人の理由 not in 勤務の無い理由の答え:
+                赤.append(f"形: NO {NO} の {締めた0日の理由の列} が確定していない")
+                continue
+            行[締めた0日の理由の列] = 個人の理由
         書く.append(行)
     if 赤:
         return {"赤": 赤}
@@ -101,7 +108,7 @@ def _行たち(表) -> list[dict]:
     if not isinstance(表, list) or not 表 or not isinstance(表[0], list):
         raise 拒む(f"{締めのタブ} の見出しが無い")
     h = [str(x) for x in 表[0]]
-    欠け = [c for c in (*鍵, *締めの列) if c not in h]
+    欠け = [c for c in (*鍵, *締めの必須列) if c not in h]
     if 欠け:
         raise 拒む(f"{締めのタブ} の見出しに {'・'.join(欠け)} が無い")
     return [{c: (r[i] if i < len(r) else "") for i, c in enumerate(h)} for r in 表[1:] if isinstance(r, list)]
@@ -147,8 +154,8 @@ def _口(何: str, x: dict) -> dict:
     if 何 == "締め直す":
         return 締め直す(x.get("締まった勤怠"), str(x.get("会社", "")).strip(), str(x.get("支給月", "")).strip(),
                      x.get("NOたち"), x.get("理由"))
-    raise 拒む(f"知らない口: {何}")
+    raise 知らない口(f"知らない口: {何}")
 
 
 if __name__ == "__main__":
-    回す(_口)
+    回す(_口, ("締める", "締め直す"))

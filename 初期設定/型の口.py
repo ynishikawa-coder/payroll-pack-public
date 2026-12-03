@@ -2,6 +2,8 @@
 
   python3 初期設定/型の口.py 見出し      # 全部のシート×タブの見出しの並び（JSON）
   python3 初期設定/型の口.py md          # md の雛形の見出しの並び（JSON）
+  python3 初期設定/型の口.py 木          # 名つきの木（JSON）
+知らない口は使い方の誤り＝終わりの値 64。
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ if str(ここ.parent) not in sys.path:   # 支給月の字の正本（芯/支給
     sys.path.insert(0, str(ここ.parent))
 from 芯 import 支給月の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 
 def 型() -> dict:
@@ -846,7 +849,10 @@ def 製品を読む(行たち: list[dict]) -> dict[str, str]:
 
 
 if __name__ == "__main__":
+    口たち = {"見出し": 全部の見出し, "木": 名つきの木, "md": 全部の_md_の見出し}
     何 = sys.argv[1] if len(sys.argv) > 1 else "見出し"
-    out = 全部の見出し() if 何 == "見出し" else 名つきの木() if 何 == "木" else 全部の_md_の見出し()
+    if len(sys.argv) > 2 or 何 not in 口たち:   # 知らない口を md に落とさない＝使い方の誤り
+        口の引数.使い方を誤った(f"知らない口: {sys.argv[1:]!r}（{'・'.join(口たち)} のどれか）")
+    out = 口たち[何]()
     json.dump({"版": 版(), 何: out}, sys.stdout, ensure_ascii=False, indent=1)
     print()
