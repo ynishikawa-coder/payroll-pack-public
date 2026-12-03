@@ -17,11 +17,10 @@
   書くのは 月次/書く手順を当てる.py の `当てる`（行は消さない・同じ名で中身の違う物は上書きせず止める）。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
-exit: 0＝書いた／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝書いた／2＝止めた（読む所・組む所で止めた時は何も書いていない）。
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -32,6 +31,7 @@ from pathlib import Path
 根の場所 = ここ.parent
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
@@ -184,7 +184,7 @@ def 書く(口, 置き場: dict, 支給月: str) -> tuple[int, dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="答えが返った後、組んだ原本と質問と回答から 3_確定した勤怠 を書く（2 回目）")
+    ap = 口の引数.引数の読み(description="答えが返った後、組んだ原本と質問と回答から 3_確定した勤怠 を書く（2 回目）")
     ap.add_argument("--会社", required=True)
     from 月次 import 月の表 as _月の表
     _月の表.支給年月の引数(ap)

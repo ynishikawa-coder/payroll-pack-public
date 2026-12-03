@@ -16,11 +16,10 @@
 - 入る: 段①は行が無くても通る（行を起こすのは事務所の道具＝① か事務所の段 月の行・月の段）。②から先は行が無い・前の段の 済んだ日 が空・止まり が 止めた の時は止める。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
 - 前の形を外す: --理由 が空なら拒む。理由にはオーナーの決めた記録の所（例 決定DB の行）を書く。止まり が 前の形で済み でない行は拒む。
-exit: 0＝通った（止める／外す／前の形を外す は書いた）／2＝止めた（訳は stdout の JSON の 赤）／3＝前の形で済み で飛ばした（何もしない・待ちに数えない）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝通った（止める／外す／前の形を外す は書いた）／2＝止めた（訳は stdout の JSON の 赤）／3＝前の形で済み で飛ばした（何もしない・待ちに数えない）。
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import sys
@@ -31,6 +30,7 @@ from zoneinfo import ZoneInfo
 根の場所 = Path(__file__).resolve().parents[1]
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 管理表 import 管理表 as 表  # noqa: E402
@@ -131,7 +131,7 @@ def 前の形を外す(口, 会社の置き場: dict, 支給年月, 回, 理由:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="毎月の流れの段の入口の関所と止まり（月の表）")
+    ap = 口の引数.引数の読み(description="毎月の流れの段の入口の関所と止まり（月の表）")
     ap.add_argument("する", choices=("入る", "止める", "外す", "前の形を外す"))
     ap.add_argument("--段")
     ap.add_argument("--訳", default="")

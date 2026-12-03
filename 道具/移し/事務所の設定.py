@@ -13,11 +13,10 @@
 移しの点検の部品の口 照らす(場) も持つ（写す物が残る・管理表と値が違うを誤りに出すだけ・書かない・_当て を付けない）。
 
 使い方: python3 道具/移し/<この file> [--根 <事務所の根の id>] [--代理の人の変数名 <変数名>] [--当てる --印 <印>]
-終わりの値: 0＝済んだ・2＝読めない／止めた・3＝印が違う／書く途中で落ちた。
+終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝済んだ・2＝読めない／止めた・3＝印が違う／書く途中で落ちた。
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import sys
@@ -27,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 根 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -187,7 +187,7 @@ def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
 
 
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
-    p = argparse.ArgumentParser(description="前の本の既定・会社・置き場を管理表へ写す（既定は乾いた回し）")
+    p = 口の引数.引数の読み(description="前の本の既定・会社・置き場を管理表へ写す（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     p.add_argument("--当てる", action="store_true", help="書く（--印 と一緒の時だけ）")

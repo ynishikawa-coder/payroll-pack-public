@@ -12,11 +12,10 @@ commit・窓・操作・file・範囲）。この点検は、見る file の版�
 使い方: python 道具/書いた記録の点検.py [--根 <事務所の根の id>] [--月 YYYY-MM] [--許す分 10]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。版の照らし（事務所の物）を通る。
   出す字: 数と、記録の無い書き込みごとの いつ・誰・物の名（名の分からない物は「名の分からない file」）。id・鍵は出さない。
-  終わりの値: 0＝記録の無い書き込みは無い・1＝在る・2＝点検できない（根・鍵が無い・版が違う・読めない）。
+  終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝記録の無い書き込みは無い・1＝在る・2＝点検できない（根・鍵が無い・版が違う・読めない）。
 """
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from datetime import datetime, timedelta
@@ -26,6 +25,7 @@ from zoneinfo import ZoneInfo
 根 = Path(__file__).resolve().parents[1]
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -112,7 +112,7 @@ def 突き合わせる(口, 根id: str, 月: str, *, 許す分: int = 10) -> dic
 
 
 def main(argv: list[str] | None = None, *, 口=None) -> int:
-    ap = argparse.ArgumentParser(description="Drive の版の履歴と書いた記録を突き合わせ、記録の無い書き込みを出す（読むだけ）")
+    ap = 口の引数.引数の読み(description="Drive の版の履歴と書いた記録を突き合わせ、記録の無い書き込みを出す（読むだけ）")
     ap.add_argument("--根", help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     ap.add_argument("--月", default=None, help="YYYY-MM（既定は今の月・日本の時刻）")
     ap.add_argument("--許す分", type=int, default=10, help="版の時刻と記録の時刻の許すずれ（分）")

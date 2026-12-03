@@ -17,11 +17,10 @@
 記録に読んだ規則の名を残す（手元の file から読む道は持たない）。
 
 使い方: python 道具/移し/月の表.py [--根 <id>] --規則の日 <日> [--当てる --印 <印>] [--代理の人の変数名 <名>]
-終わりの値: 0＝済んだ・2＝読めない・3＝印が違う／止めた。出す字に Drive の id を入れない。
+終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝済んだ・2＝読めない・3＝印が違う／止めた。出す字に Drive の id を入れない。
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import re
@@ -33,6 +32,7 @@ from zoneinfo import ZoneInfo
 根の場所 = Path(__file__).resolve().parents[2]
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -292,7 +292,7 @@ def 移す(口, 根id: str, 規則: dict | None, *, 当てる: bool = False, 印
 
 
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
-    p = argparse.ArgumentParser(description="前の形の管理表を 1_月の表 へ移す（既定は乾いた回し）")
+    p = 口の引数.引数の読み(description="前の形の管理表を 1_月の表 へ移す（既定は乾いた回し）")
     p.add_argument("--根", default=None)
     p.add_argument("--規則の日", default=None, help="事務所の Drive の 9_履歴/月の表の規則_<日>.json の <日>（顧客ごとの扱い）")
     p.add_argument("--当てる", action="store_true")

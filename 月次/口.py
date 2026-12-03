@@ -53,7 +53,7 @@ from pathlib import Path
 if str(ここ.parent) not in sys.path:
     sys.path.insert(0, str(ここ.parent))
 
-from 月次.口の入口 import 拒む, 回す  # noqa: E402
+from 月次.口の入口 import 拒む, 知らない口, 回す  # noqa: E402
 from 芯.字 import 同じ会社か  # noqa: E402  (会社の照らしの正本)
 
 # 組んだ原本（1 回目が置き、2 回目 月次/答えを確定した勤怠へ書く.py が読む JSON）が持つ鍵。読みの引数は在る物だけ
@@ -381,9 +381,9 @@ def _口(何: str, x: dict) -> dict:
     if not isinstance(x, dict):
         raise 拒む("入力は JSON の表で渡す")
     if 何 not in 口たち:
-        raise 拒む(f"知らない口: {何}（{'・'.join(口たち)}）")
+        raise 知らない口(f"知らない口: {何}（{'・'.join(口たち)}）")
     return 口たち[何](x)
 
 
 if __name__ == "__main__":
-    回す(_口)
+    回す(_口, 口たち)

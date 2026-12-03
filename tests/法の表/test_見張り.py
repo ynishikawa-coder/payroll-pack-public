@@ -165,7 +165,7 @@ def test_注入_呼ぶ人の申告で見る日_日数_置き場をずらせな�
     """誤りの類: 日をずらす・日数を 0 にする・空の置き場を指す申告 1 つで「無し」で通る。→ 呼び口は引数を受けずに止まる。"""
     with pytest.raises(SystemExit) as e:
         見張り.main(引数)
-    assert e.value.code == 2
+    assert e.value.code == 64   # 使い方の誤り（口の引数）
 
 
 def test_注入_無しの訳で外した表を毎回名指しで出す(tmp_path, capsys):

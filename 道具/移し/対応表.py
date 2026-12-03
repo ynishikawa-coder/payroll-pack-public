@@ -29,11 +29,10 @@
                                  [--当てる --印 <乾いた回しの印>] [--代理の人の変数名 <変数名>]
   --支給年月 は「この月の計算から 6_対応表 を読む」月（説明と記録に書く）。
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。
-  終わりの値: 0＝済んだ（移す行が無い時も）・1＝乾いた回しで誤りが在る・2＝読めない・3＝止めた（片方の旗・印の違い・誤り・途中で落ちた）。
+  終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝済んだ（移す行が無い時も）・1＝乾いた回しで誤りが在る・2＝読めない・3＝止めた（片方の旗・印の違い・誤り・途中で落ちた）。
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import importlib.util
 import json
@@ -44,6 +43,7 @@ from zoneinfo import ZoneInfo
 
 根 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
@@ -423,7 +423,7 @@ def _訳(e: Exception) -> str:
 
 
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
-    p = argparse.ArgumentParser(description="マスタの 6_つなぎ を 6_対応表 へ移す（既定は乾いた回し）")
+    p = 口の引数.引数の読み(description="マスタの 6_つなぎ を 6_対応表 へ移す（既定は乾いた回し）")
     from 月次 import 月の表 as 月の表の口
     月の表の口.支給年月の引数(p, help="この月の計算から 6_対応表 を読む（6 桁の YYYYMM・例 202611）")
     p.add_argument("--会社", default=None, help="顧客ID（無ければ全部の会社）")

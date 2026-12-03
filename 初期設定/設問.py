@@ -30,6 +30,7 @@ from pathlib import Path
 根 = ここ.parent
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 
 def _読み込む(名: str, path: Path):
@@ -1573,6 +1574,8 @@ def md_の節(本文: str, 見出し: str) -> str:
 
 
 # ── 呼び口 ────────────────────────────────────────────────
+口たち = ("点検", "網", "その月だけの物", "種", "集まり", "まとめる")
+
 
 def _口(名: str, 入力: dict):
     if 名 == "点検":
@@ -1593,13 +1596,15 @@ def _口(名: str, 入力: dict):
                     根拠=入力.get("根拠"), 今月に当たる=入力.get("今月に当たる", ()))
     if 名 == "集まり":
         return 集まりへ直す(入力["種"], 入力["タブ"], 入力["会社"])
-    raise SystemExit(f"口 {名!r} は 点検・網・その月だけの物・種・集まり・まとめる のどれか")
+    raise 口の引数.知らない口(f"知らない口: {名!r}（{'・'.join(口たち)} のどれか）")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("使い方: python3 初期設定/設問.py <点検|網|その月だけの物|種|集まり|まとめる> < 入力.json")
-    out = _口(sys.argv[1], json.load(sys.stdin))
+    名 = 口の引数.口の名(sys.argv[1:], 口たち, f"使い方: python3 初期設定/設問.py <{'|'.join(口たち)}> < 入力.json")
+    try:
+        out = _口(名, json.load(sys.stdin))
+    except 口の引数.知らない口 as e:
+        口の引数.使い方を誤った(str(e))
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
     print()
     sys.exit(2 if isinstance(out, dict) and out.get("赤") else 0)

@@ -13,6 +13,8 @@ import os
 import sys
 from datetime import datetime
 
+import 口の引数  # 根は -m で回す時の cwd（使い方の誤りは終わりの値 64）
+
 import re
 
 from drive口 import Drive口, 根の変数名の既定, 移しの命令か, 記録の根を決める, 範囲, 訳
@@ -512,7 +514,7 @@ def _口(argv: list[str], 入: str) -> tuple[int, str, str]:
     {"会社の一覧": 格子, "呼び": 顧客ID・呼び名・組の名, "止めたも": 真偽（省けば偽）} → (終わりの番号, stdout, stderr)。
     stdout は {"会社たち": [{顧客ID, 会社, 組, 状態}]}。殻（bin/pakku・bin/mae_terasu）は会社の一覧の格子を読んだ所からこれへ渡す。"""
     if argv[:1] != ["会社たち"] or len(argv) != 1:
-        return 2, "", "使い方: python3 -m drive口.置き場 会社たち < {\"会社の一覧\": 格子, \"呼び\": 字, \"止めたも\": 偽}\n"
+        return 口の引数.使い方の誤り, "", "使い方: python3 -m drive口.置き場 会社たち < {\"会社の一覧\": 格子, \"呼び\": 字, \"止めたも\": 偽}\n"
     try:
         d = json.loads(入)
         if not isinstance(d, dict) or not isinstance(d.get("会社の一覧"), list) or not isinstance(d.get("呼び"), str):

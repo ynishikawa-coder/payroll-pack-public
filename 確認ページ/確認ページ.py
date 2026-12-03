@@ -26,6 +26,7 @@ from types import SimpleNamespace
 根 = ここ.parent
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 
 def _読み込む(名: str, path: Path):
@@ -1689,6 +1690,8 @@ def 段を済ます(支給年月, 回="月") -> dict:
 
 
 # ── 呼び口 ────────────────────────────────────────────────
+口たち = ("作る", "検査", "貼り戻し", "管理表の行", "段を済ます")
+
 
 def _口(名: str, 入力: dict):
     if 名 == "作る":
@@ -1707,13 +1710,15 @@ def _口(名: str, 入力: dict):
             return 段を済ます(入力.get("支給年月"), 入力.get("回") or "月")
         except Exception as e:  # noqa: BLE001  段・支給年月・回 が読めない＝頼みを返さず赤（終わりの値 2）
             return {"赤": [str(e)]}
-    raise SystemExit(f"口 {名!r} は 作る・検査・貼り戻し・管理表の行・段を済ます のどれか")
+    raise 口の引数.知らない口(f"知らない口: {名!r}（{'・'.join(口たち)} のどれか）")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("使い方: python3 確認ページ/確認ページ.py <作る|検査|貼り戻し|管理表の行|段を済ます> < 入力.json")
-    out = _口(sys.argv[1], json.load(sys.stdin))
+    名 = 口の引数.口の名(sys.argv[1:], 口たち, f"使い方: python3 確認ページ/確認ページ.py <{'|'.join(口たち)}> < 入力.json")
+    try:
+        out = _口(名, json.load(sys.stdin))
+    except 口の引数.知らない口 as e:
+        口の引数.使い方を誤った(str(e))
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
     print()
     sys.exit(2 if isinstance(out, dict) and out.get("赤") else 0)

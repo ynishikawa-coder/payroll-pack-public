@@ -60,11 +60,10 @@
     落ちた後に名で引けない              → 作る手順のまま＝次の打ちの ① が在る物を見つければ作り直さず止める
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。
-exit: 0＝当てた／2＝止めた（① で止めた時は何も書いていない・② で落ちた時は 当てた と 残りの手順 を返す）。
+exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝当てた／2＝止めた（① で止めた時は何も書いていない・② で落ちた時は 当てた と 残りの手順 を返す）。
 """
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -75,6 +74,7 @@ from pathlib import Path
 根の場所 = ここ.parent
 if str(根の場所) not in sys.path:
     sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
@@ -788,7 +788,7 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="口の返す 書く手順 を会社の置き場の Drive へ当てる")
+    ap = 口の引数.引数の読み(description="口の返す 書く手順 を会社の置き場の Drive へ当てる")
     ap.add_argument("--会社", required=True)
     from 月次 import 月の表 as _月の表
     _月の表.支給年月の引数(ap, required=False)
