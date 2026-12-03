@@ -1,6 +1,7 @@
 """月次/書く手順を当てる: 口の返す 書く手順 を 1 つの命令で会社の置き場の Drive へ当てる（殻が python を組まない）。
 ① 全部照らしてから ② 順に当てる・人の関所（行を消す）は当てない・途中で落ちたら当てた物と残りを返す。
 値は全部作り物（作り物のDrive・作り物の会社）。本物の Drive には触らない。"""
+import copy
 import importlib.util
 import io
 import json
@@ -17,6 +18,7 @@ import drive口  # noqa: E402
 from drive口.作り物 import 作り物のDrive  # noqa: E402
 import 作り物の顧客ID as 顧客  # noqa: E402
 from 芯 import 字  # noqa: E402
+from 管理表 import 管理表 as 表  # noqa: E402
 
 _s = importlib.util.spec_from_file_location("月次_書く手順を当てる_試験", 根 / "月次" / "書く手順を当てる.py")
 当 = importlib.util.module_from_spec(_s)
@@ -25,6 +27,19 @@ md口 = 当.md口
 印 = md口.md_の印
 
 月 = "2099-02"
+
+
+def _管理表を置く(d, 根id, 名="管理表"):
+    """現在の管理表の見出しと会社の登録だけを置く。業務の根拠・完了した月は作らない。"""
+    管 = d.シートを作る(根id, 名, [表.Driveのタブ(t) for t in 表.全部の見出し()])
+    for t, h in 表.全部の見出し().items():
+        タ = 表.Driveのタブ(t)
+        d.格子を広げる(管, タ, 1000, max(26, len(h)))
+        d.表へ書く(管, drive口.範囲(タ, "A1"), [h])
+    h = 表.見出し("会社")
+    一覧 = [h, [{"顧客ID": 顧客.自社, "会社": "作り物の会社", "組": "作り物の組", "状態": "毎月"}.get(c, "") for c in h]]
+    d.表へ書く(管, drive口.範囲(表.Driveのタブ("会社"), "A1"), 一覧)
+    return {"管理表": 管, "顧客ID": 顧客.自社, "会社": "作り物の会社", "組": "作り物の組", "会社の一覧の格子": 一覧}
 
 
 def _会社():
@@ -41,12 +56,45 @@ def _会社():
     届 = d.フォルダを作る(m, "1_届いた物")
     d.フォルダを作る(m, "2_出す物")
     元 = d.ファイルを置く(根id, "受け取り口の勤怠.xlsx", "作り物の中身".encode(), "application/octet-stream")
-    置き場 = {"1_決まり": 決, "2_マスタ": マ, "作り物の設定": つ, "3_月ごと": 月ごと, "給与計算": 根id, "顧客ID": 顧客.自社}
+    置き場 = {"1_決まり": 決, "2_マスタ": マ, "作り物の設定": つ, "3_月ごと": 月ごと, "給与計算": 根id,
+           "9_履歴": d.フォルダを作る(根id, "9_履歴"), **_管理表を置く(d, 根id)}
     return d, 置き場, {"md": md, "マ": マ, "つ": つ, "届": 届, "元": 元, "根": 根id}
 
 
 def _読む(d, fid, タブ):
     return d.表を読む(fid, drive口.範囲(タブ))
+
+
+def test_同期する月は全角と余白つきの会社IDを同じ会社として既存行と入力から選ぶ():
+    d, p, _ = _会社()
+    全角 = "　" + "".join(chr(ord(c) + 0xFEE0) for c in 顧客.自社) + " \t"
+    h = 表.見出し(表.月の表)
+    rows = [{"顧客ID": 全角, "支給年月": "209901", "回": "月"},
+            {"顧客ID": 顧客.他社, "支給年月": "209912", "回": "月"}]
+    d.表へ書く(p["管理表"], drive口.範囲(表.Driveのタブ(表.月の表), "A1"),
+               [h, *[[r.get(k, "") for k in h] for r in rows]])
+    plan = [{"する": "値を書く", "値": [{"顧客ID": 全角, "支給年月": "209902", "回": "賞与"},
+                  {"顧客ID": 顧客.他社, "支給年月": "209911", "回": "月"}]}]
+    assert 当._同期する月(d, p, plan, None, None) == [("209901", "月"), ("209902", "賞与")]
+
+
+def _業務の写し(d, p):
+    """失敗を残す月の状態・再開記録以外は、物・表・旧実行日を丸ごと比べる。"""
+    物 = copy.deepcopy(d.物)
+    管 = 物[p["管理表"]]
+    管.pop("版", None)  # 月の状態を保存すると本の版も進む。
+    g = 管["タブ"].get(表.Driveのタブ(表.月の表), [])
+    if g:
+        旧 = [*表.段たち, "止まり", "止まりの訳"]
+        rows = [dict(zip(g[0], r)) for r in g[1:]]
+        管["タブ"][表.Driveのタブ(表.月の表)] = [g[0], *[
+            {k: r.get(k, "") for k in ["顧客ID", "支給年月", "回", *旧]}
+            for r in rows if any(r.get(k) for k in 旧)]]
+    履歴の頭 = (f"月の状態_{p['顧客ID']}_", f"月の根拠_{p['顧客ID']}_")
+    for fid, f in list(物.items()):
+        if f.get("親") == p["9_履歴"] and f["name"].startswith(履歴の頭) and f["mimeType"] == "application/json":
+            del 物[fid]
+    return json.dumps(物, ensure_ascii=False, sort_keys=True, default=str)
 
 
 def test_値を書くと行を足すを当てる():
@@ -143,11 +191,11 @@ def test_問いの状態は読んだ問いの行のままの時だけ書く_並�
 ])
 def test_当てない手順は全部止めて何も書かない(x, 何):
     d, p, i = _会社()
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str)
+    前 = _業務の写し(d, p)
     code, out = 当.当てる(d, p, [{"する": "行を足す", "ファイル": "作り物の設定", "タブ": "作り物の鍵の表", "値": [{"鍵": "a"}]}, x], 支給月=月)
     assert code == 2 and any(何 in m for m in out["赤"]), out
     assert out["当てた"] == []
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str) == 前
+    assert _業務の写し(d, p) == 前
 
 
 def test_口が赤なら当てない():
@@ -190,8 +238,7 @@ def test_届いた物を月の置き場へ写す_打ち直しても同じ():
 def test_台帳を書く前に9_履歴へ控えると全部のタブが写る():
     """シートの写しが 1 枚目のタブだけにならない（6_計算の結果（人ごと）など 2 枚目以降も控えに残る）。元は変わらない。"""
     d, p, i = _会社()
-    履歴 = d.フォルダを作る(i["根"], "9_履歴")
-    p = {**p, "9_履歴": 履歴}
+    履歴 = p["9_履歴"]
     台帳 = d.シートを作る(i["根"], "作り物の台帳", ["1_読んだままの勤怠", "6_計算の結果（人ごと）"])
     d.表へ書く(台帳, drive口.範囲("1_読んだままの勤怠", "A1"), [["NO", "日"], ["1", "20"]])
     d.表へ書く(台帳, drive口.範囲("6_計算の結果（人ごと）", "A1"), [["NO", "額"], ["1", "100"]])
@@ -227,6 +274,44 @@ def test_途中で落ちたら当てた物と残りを返し_残りで続きか�
     monkeypatch.setattr(d, "表へ足す", 元の足す)
     code, out = 当.当てる(d, p, {"残りの手順": out["残りの手順"]})
     assert code == 0
+    assert [r[0] for r in _読む(d, i["つ"], "作り物の鍵の表")] == ["鍵", "作り物の鍵", "一", "二"]
+
+
+@pytest.mark.parametrize("二個目を保存", [False, True])
+def test_実CLIの二個目追加で中断しても保存済み手順と残りを返し二重追加せず再開する(monkeypatch, capsys, 二個目を保存):
+    d, p, i = _会社()
+    手順 = [{"する": "行を足す", "ファイル": "作り物の設定", "タブ": "作り物の鍵の表", "値": [{"鍵": "一", "値": "1"}]},
+          {"する": "行を足す", "ファイル": "作り物の設定", "タブ": "作り物の鍵の表", "値": [{"鍵": "二", "値": "2"}]}]
+    monkeypatch.setattr(drive口, "開く", lambda **k: d)
+    import drive口.置き場 as 置
+    monkeypatch.setattr(置, "会社の置き場", lambda 口, 根id, 会社: p)
+    元の足す, 呼んだ = d.表へ足す, []
+
+    def 二個目で中断(fid, 範囲, 行):
+        if fid == i["つ"]:
+            呼んだ.append(1)
+            if len(呼んだ) == 2:
+                if 二個目を保存:
+                    元の足す(fid, 範囲, 行)
+                raise KeyboardInterrupt("作り物の追加中断")
+        return 元の足す(fid, 範囲, 行)
+
+    monkeypatch.setattr(d, "表へ足す", 二個目で中断)
+    args = ["--会社", 顧客.自社, "--根", i["根"], "--支給年月", "209902", "--段", "2"]
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"書く手順": 手順})))
+    assert 当.main(args) == 2
+    out = json.loads(capsys.readouterr().out)
+    assert len(out["当てた"]) == 1 and out["残りの手順"] == 手順[1:], out
+    assert "KeyboardInterrupt" in out["赤"][0] and out["管理表更新"] == "完了"
+    assert [r[0] for r in _読む(d, i["つ"], "作り物の鍵の表")] == ["鍵", "作り物の鍵", "一", *(["二"] if 二個目を保存 else [])]
+    monthly = 表.行の辞書(表.月の表, _読む(d, p["管理表"], 表.Driveのタブ(表.月の表)))
+    assert len(monthly) == 1 and "追加中断" in monthly[0]["残件"]
+    # 返った残りをそのままCLIへ渡す。応答だけ失われて既に二行目が在る場合も二重に足さない。
+    monkeypatch.setattr(d, "表へ足す", 元の足す)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"残りの手順": out["残りの手順"]})))
+    assert 当.main(args) == 0
+    recovered = json.loads(capsys.readouterr().out)
+    assert len(recovered["当てた"]) == 1 and recovered["残りの手順"] == [], recovered
     assert [r[0] for r in _読む(d, i["つ"], "作り物の鍵の表")] == ["鍵", "作り物の鍵", "一", "二"]
 
 
@@ -306,6 +391,7 @@ def test_作ったシートを引くは印の合わない在るシートへ書�
 
 def test_命令は_Drive_を読む所の誤りを伏せた訳と_exit_2_で返す(monkeypatch, capsys):
     d, p, i = _会社()
+    前 = _業務の写し(d, p)
     monkeypatch.setenv(drive口.根の変数名の既定, "作り物の根")
     monkeypatch.setattr(drive口, "開く", lambda **k: d)
     import drive口.置き場 as 置
@@ -318,7 +404,8 @@ def test_命令は_Drive_を読む所の誤りを伏せた訳と_exit_2_で返�
         [{"する": "行を足す", "ファイル": "作り物の設定", "タブ": "作り物の鍵の表", "値": [{"鍵": "一", "値": "1"}]}])))
     assert 当.main(["--会社", "作り物の会社"]) == 2
     out = json.loads(capsys.readouterr().out)
-    assert out["当てた"] == [] and "何も書いていない" in out["赤"][0]
+    assert out["当てた"] == [] and "処理を中断した" in out["赤"][0]
+    assert _業務の写し(d, p) == 前
 
 
 # ── 作るシートの落ち所ごとの続き（作る前・作った後でタブの前・タブの後で書く途中・落ちた後に引けない）──
@@ -348,11 +435,12 @@ def test_作る前に落ちたら_作る手順のまま返し_続きで作る(mo
 
 
 @pytest.mark.parametrize("二度目も落ちる", [False, True])
-def test_file_を作った後でタブの前に落ちたら_引き直して足りないタブを持たせ続きを書く(monkeypatch, 二度目も落ちる):
+@pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
+def test_file_を作った後でタブの前に落ちたら_引き直して足りないタブを持たせ続きを書く(monkeypatch, 二度目も落ちる, error):
     d, p, i = _会社()
     手順 = _作るシートの手順()
     元 = d.作ったシートにタブを持たせる
-    monkeypatch.setattr(d, "作ったシートにタブを持たせる", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("作り物の落ち")))
+    monkeypatch.setattr(d, "作ったシートにタブを持たせる", lambda *a, **k: (_ for _ in ()).throw(error("作り物の落ち")))
     code, out = 当.当てる(d, p, {"書く手順": 手順})
     assert code == 2 and out["当てた"] == []
     f = d.名で引く(i["根"], "台帳_2099")
@@ -438,8 +526,7 @@ def test_作り物の作ったシートにタブを持たせるは足すだけ�
 
 def _移す会社():
     d, p, i = _会社()
-    履 = d.フォルダを作る(i["根"], "9_履歴")
-    p["9_履歴"] = 履
+    履 = p["9_履歴"]
     月の = d.名で引く(d.名で引く(p["3_月ごと"], "2099.02支給（2月分）")["id"], "2_出す物")["id"]
     古 = d.ファイルを置く(月の, "作り物の明細_v1.xlsx", "古い版".encode(), "application/octet-stream")
     return d, p, {**i, "履": 履, "出": 月の, "古": 古}
@@ -484,11 +571,16 @@ def test_file_を移すは今を見て移す_既に移した_名だけ変える�
 def test_file_を移すは前と後の両方に在れば選ばず止める():
     d, p, i = _移す会社()
     d.ファイルを置く(i["履"], "作り物の明細_v1.xlsx", "別の版".encode(), "application/octet-stream")
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str)
+    前 = _業務の写し(d, p)
     code, out = 当.当てる(d, p, [{"する": "file を移す", "前": "2_出す物/作り物の明細_v1.xlsx",
                                  "後": "9_履歴/作り物の明細_v1.xlsx", "後の根": "会社の根"}], 支給月=月)
     assert code == 2 and "両方に在る" in out["赤"][0] and out["当てた"] == []
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str) == 前
+    assert _業務の写し(d, p) == 前
+    assert out["管理表更新"] == "完了"
+    g = _読む(d, p["管理表"], 表.Driveのタブ(表.月の表))
+    r = dict(zip(g[0], g[1]))
+    assert (r["支給年月"], r["回"], r["全体状況"]) == ("209902", "月", "記録未確認")
+    assert "両方に在る" in r["残件"] and all(not r[k] for k in 表.段たち)
 
 
 def test_file_を移すは移した後で名を変える前に落ちたら_続きで名だけ変える(monkeypatch):
@@ -525,10 +617,10 @@ def test_file_を移すは途中で落ちた後の打ち直しで_同じ名の�
     # 落ちた後に、人が移した file を別の所へ動かし、後のフォルダへ同じ名の別の file を置いた
     d.移す(i["古"], i["出"]); d.名を変える(i["古"], "作り物の明細_v1_取っておく.xlsx")
     別 = d.ファイルを置く(i["履"], "作り物の明細_v1.xlsx", "別の版".encode(), "application/octet-stream")
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str)
+    前 = _業務の写し(d, p)
     code, out = 当.当てる(d, p, out["残りの手順"], 支給月=月)
     assert code == 2 and "この手順が移した印が無い" in out["赤"][0] and out["当てた"] == [], out
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str) == 前
+    assert _業務の写し(d, p) == 前
     assert d.物[別]["name"] == "作り物の明細_v1.xlsx"
     # 別の所から移した印の在る file も取り違えない（印の値は移す元の 親の id/名）
     d.印を書く(別, 当.移す元の印, f"{i['履']}/作り物の明細_v1.xlsx")
@@ -629,8 +721,8 @@ def test_月の表へは型の見出しの1行だけ足せる():
     d, p, _ = _会社()
     タ = 表.Driveのタブ(表.月の表)
     頭 = 表.見出し(表.月の表)
-    管 = d.シートを作る(p["給与計算"], "管理表", [タ])
-    p = {**p, "管理表": 管}
+    管 = p["管理表"]
+    d.物[管]["タブ"][タ] = []
     code, out = 当.当てる(d, p, [{"する": "値を書く", "ファイル": "管理表", "タブ": タ, "範囲": "A1:" + 字.列の字(len(頭)) + "1",
                                  "値": [頭], "書き方": "RAW"}])
     assert code == 0, out
@@ -649,15 +741,13 @@ def test_月の表への手順は支給月の有無にかかわらず何も書�
     """月の表へ直に書く手順は --支給年月 無し（関所の 入る を通らない道）でも有りでも 1 つも書かない。"""
     from 管理表 import 管理表 as 表
     d, p, _ = _会社()
-    管 = d.シートを作る(p["給与計算"], "管理表", [表.Driveのタブ(表.月の表)])
-    p = {**p, "管理表": 管}
     x = {**x, "タブ": 表.Driveのタブ(表.月の表)}
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str)
+    前 = _業務の写し(d, p)
     手順 = [{"する": "行を足す", "ファイル": "作り物の設定", "タブ": "作り物の鍵の表", "値": [{"鍵": "a"}]}, x]
     code, out = 当.当てる(d, p, 手順, **({"支給月": 月} if 支給月を渡す else {}))
     assert code == 2 and any("へ直には書かない" in m for m in out["赤"]), out
     assert out["当てた"] == []
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=str) == 前
+    assert _業務の写し(d, p) == 前
 
 
 def test_月の表の済んだ日の頼みはその段にだけ今日を書き_在る日は書き直さない():
@@ -666,10 +756,7 @@ def test_月の表の済んだ日の頼みはその段にだけ今日を書き_�
     d, p, _ = _会社()
     タ = 表.Driveのタブ(表.月の表)
     頭 = 表.見出し(表.月の表)
-    管 = d.シートを作る(p["給与計算"], "管理表", [タ])
-    一覧 = 表.型の口.見出し("管理表", "会社")
-    p = {**p, "管理表": 管, "組": "作り物の組",
-         "会社の一覧の格子": [一覧, [{"顧客ID": p["顧客ID"], "会社": "作り物の会社", "組": "作り物の組", "状態": "毎月"}.get(c, "") for c in 一覧]]}
+    管 = p["管理表"]
     行 = {"顧客ID": p["顧客ID"], "会社": "作り物の会社", "組": "作り物の組", "支給年月": "209902", "回": "月", 表.段たち[0]: "20990201"}
     d.表へ書く(管, drive口.範囲(タ, "A1"), [頭, [行.get(c, "") for c in 頭]])
     頼み = 月表.頼み(表.段たち[1], 月, "給与")
@@ -1199,7 +1286,10 @@ def test_型に無い列の名で足す行は止める():
 def _並びの違う管理表():
     """8_既定・6_会社 の見出しが型と違う並びの 管理表（作り物）。"""
     d, p, i = _会社()
-    設 = d.シートを作る(p["給与計算"], "管理表 2", ["8_既定", "6_会社"])
+    p = {**p, **_管理表を置く(d, p["給与計算"], "管理表 2")}
+    設 = p["管理表"]
+    d.物[設]["タブ"]["8_既定"] = []
+    d.物[設]["タブ"]["6_会社"] = []
     d.表へ書く(設, drive口.範囲("8_既定", "A1"), [["今の値", "適用開始", "項目"], ["作り物の値", "", "作り物.前の項目"]])
     d.表へ書く(設, drive口.範囲("6_会社", "A1"), [["状態", "会社", "顧客ID", "担当", "組"]])
     return d, {**p, "管理表": 設}, 設
@@ -1428,7 +1518,7 @@ def _管理表の会社(行たち):
     from 管理表 import 管理表 as 表
     d, p, i = _会社()
     頭 = 表.見出し("出した物")
-    管 = d.シートを作る(p["給与計算"], "管理表", [_出])
+    管 = p["管理表"]
     d.表へ書く(管, drive口.範囲(_出, "A1"), [頭] + [[r.get(c, "") for c in 頭] for r in 行たち])
     return d, {**p, "管理表": 管}, 管, 頭
 

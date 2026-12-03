@@ -11,11 +11,11 @@
 - 読むのは、まだ済でない行の反映先が要る物だけ（Sheets の 1 分の枠を使いすぎない＝同じシートは `drive口.まとめて読む` で 1 回）:
   - `マスタ/<タブ>[/<列>]` → 門が読むタブ（正本は `質問と回答.照らしに要るマスタのタブ`＝そのタブ・効く月が在れば
     勤務の型は 変更の記録 も・人の行は 社員・計算のルール・変更の記録＝徴収の月 は計算のルールの縦の段）。
-  - `台帳/<タブ>` → 台帳_<支給年> のそのタブ。支給年は その行の問いの 聞いた支給月（問いが無ければ 効く月）の年。
+  - `台帳/<タブ>` → 台帳_<支給年> のそのタブ。支給年は行の 効く月、空なら問いの 聞いた支給月 の年。
     年が決まらない行は照らさない＝合わない（年を推さない）。その年の台帳が置き場に無ければ止める。
   - `<md>[#節]` → 会社の 1_決まり の中のその名の md（事務所の物の md は事務所の根の物）。無ければ止める。
-  - `反映しない` → 読まない（門はいつも合う）。
-  - 待ち（`事務所待ち`）→ マスタを読まない。値（次の問いの鍵）の問いが 答えた なら済。
+  - `反映しない` → 計算値を書かない。原本付きの行は受領参照と訂正関係も照らす。
+  - 待ち（`事務所待ち`）→ 次の問いの必要範囲を満たす実振り分けと、その正本の実物を読む（済・別年の参照先も保持）。
 - 合わない行は書かない（人が反映し直すか、振り分けを直す）。返りの 合わない に行の番号・鍵・対象・反映先・何を を置く。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
   stdout の JSON の訳から Drive の id の形は伏せる（`出口/出す.伏せる`）。消す道は持たない。
@@ -78,10 +78,12 @@ def _型のタブ(シート役: str, 名: str) -> dict | None:
 
 def _年(f, 問いたち: dict) -> str | None:
     q = 問いたち.get((f.鍵, _社字(f.顧客ID)))
-    for 月 in ((q.聞いた支給月 if q else ""), f.効く月):
+    for 月 in (f.効く月, (q.聞いた支給月 if q else "")):
         月 = (月 or "").strip()
         if len(月) >= 7 and 月[:4].isdigit() and 月[4] in "-." and 月[5:7].isdigit():
             return 月[:4]
+        if 月:
+            return None  # 明示された効く月を、聞いた月に置き換えない
     return None
 
 
@@ -107,18 +109,18 @@ def _md_を読む(口, 置き場: dict, 名: str) -> str:
 
 
 def 質問と回答を読む(口, 置き場: dict):
-    """事務所の 質問と回答 の 問い・振り分け を 1 回で読む → qa.表（ほかの命令も Drive から読む時はこれを呼ぶ）。
+    """事務所の 質問と回答 の 3 タブを 1 回で読む → qa.表（訂正元を見ずに古い実物を済にしない）。
     置き場に無い・形が読めない時は _止める。"""
     名 = qa.ファイル()
     if not 置き場.get(名):
         raise _止める(f"置き場: 事務所の根 に {名} が無い")
     try:
-        return qa.読む(_読む(口, 置き場[名], [qa.Driveのタブ("問い"), qa.Driveのタブ("振り分け")]))
+        return qa.読む(_読む(口, 置き場[名], [qa.Driveのタブ(t) for t in ("問い", "答え", "振り分け")]))
     except ValueError as e:
         raise _止める(f"{名}: {e}") from e
 
 
-def 実物を読む(口, 置き場: dict, 振り分けたち: list, 問いたち: list) -> dict[str, tuple[list, dict]]:
+def 実物を読む(口, 置き場: dict, 振り分けたち: list, 問いたち: list, *, 期待する勤怠=None, 表=None, 支給月="") -> dict[str, tuple[list, dict]]:
     """振り分けたちの反映先が要る実物だけを Drive から読み、支給年ごとに分ける（ほかの命令も同じ読み方をする時はこれを呼ぶ）。
     → {支給年（決まらない行と台帳の要らない行は ""）: (その年の振り分けたち, 実物たち)}。
     実物たち は `質問と回答.照らす` の形 {"マスタ": {Driveのタブ名: 格子}, "会社": {顧客ID: {md の名: 本文, "台帳": {タブ: 格子}}}}
@@ -130,8 +132,23 @@ def 実物を読む(口, 置き場: dict, 振り分けたち: list, 問いたち
     マスタのタブ: dict[str, list[str]] = {}   # 本の名 → Drive のタブの名
     年の行: dict[str, list] = {}
     mdたち: dict[str, str] = {}
+    台帳の必要: dict[str, list[str]] = {}
+
+    def 参照先(f, 見た=frozenset()):
+        if not qa.待ちか(f) or 表 is None or f.鍵 in 見た:
+            return []
+        q = 問い.get((f.鍵, _社字(f.顧客ID)))
+        month = 支給月 or f.効く月 or (q.聞いた支給月 if q else "")
+        xs = qa.待ちの参照先(表, f, 支給月=month)
+        return [*xs, *(h for g in xs for h in 参照先(g, 見た | {f.鍵}))]
+
+    読む行 = list(振り分けたち)
     for f in 振り分けたち:
-        先 = (f.反映先 or "").strip()
+        for g in 参照先(f):
+            if g not in 読む行:
+                読む行.append(g)
+    for f in 読む行:
+        先 = qa.反映先の台帳.get((f.反映先 or "").strip(), (f.反映先 or "").strip())
         片 = 先.split("/")
         年 = ""
         if 要る := qa.照らしに要るマスタのタブ(f):   # 門が読むタブの正本は門の側（ここで写さない）
@@ -139,11 +156,18 @@ def 実物を読む(口, 置き場: dict, 振り分けたち: list, 問いたち
                 マスタのタブ.setdefault(型の口.タブの本(マスタ, t), []).append(型の口.タブの名(マスタ, t))
         elif 片[0] == "台帳" and len(片) >= 2:
             年 = _年(f, 問い) or ""   # 年の決まらない行は台帳を渡さない＝門は合わないとする
+            型の = _型のタブ("台帳", "/".join(片[1:]).strip())
+            if 年 and 型の is not None:
+                ts = 台帳の必要.setdefault(年, [])
+                ts.append(型の口.タブの名(型の口.名("台帳"), 型の["タブ"]))
+                if 型の["タブ"] == "確定した勤怠" and f.原本リンク:
+                    ts.append(型の口.タブの名(型の口.名("台帳"), "確定した勤怠の区間"))
         elif 先.endswith(".md") or ".md#" in 先:
             md = _md_の名(先)
             if md and md not in mdたち:
                 mdたち[md] = _md_を読む(口, 置き場, md)
-        年の行.setdefault(年, []).append(f)
+        if f in 振り分けたち:
+            年の行.setdefault(年, []).append(f)
 
     実のマスタ: dict[str, list] = {}
     for 本, タブたち in マスタのタブ.items():
@@ -151,25 +175,34 @@ def 実物を読む(口, 置き場: dict, 振り分けたち: list, 問いたち
             raise _止める(f"置き場: 事務所の根 に {本} が無い")
         実のマスタ.update(_読む(口, 置き場[本], タブたち))
 
+    読んだ台帳 = {}
+    for 年, タブたち in 台帳の必要.items():
+        本 = 型の口.名("台帳").replace("<支給年>", 年)
+        if not 置き場.get(本):
+            raise _止める(f"置き場: 会社の置き場に {本} が無い")
+        読んだ台帳[年] = _読む(口, 置き場[本], タブたち)
     out = {}
     for 年, 行たち in 年の行.items():
+        要る年 = {年} - {""}
+        要る年.update(_年(g, 問い) for f in 行たち for g in 参照先(f)
+                   if qa.反映先の台帳.get(g.反映先, g.反映先).startswith("台帳/"))
         台帳 = {}
-        if 年:
-            本 = 型の口.名("台帳").replace("<支給年>", 年)
-            if not 置き場.get(本):
-                raise _止める(f"置き場: 会社の置き場に {本} が無い")
-            タブたち = []
-            for f in 行たち:
-                型の = _型のタブ("台帳", "/".join(f.反映先.strip().split("/")[1:]).strip())
-                if 型の is not None:
-                    タブたち.append(型の口.タブの名(型の口.名("台帳"), 型の["タブ"]))
-            台帳 = _読む(口, 置き場[本], タブたち)
+        for y in sorted(n for n in 要る年 if n):
+            for tab, grid in 読んだ台帳.get(y, {}).items():
+                if tab not in 台帳:
+                    台帳[tab] = [list(row) for row in grid]
+                elif grid:
+                    if 台帳[tab] and 台帳[tab][0] != grid[0]:
+                        raise _止める(f"待ちの参照先の {tab} の年別見出しが合わない")
+                    台帳[tab].extend(list(row) for row in grid[1:])
         実物 = {"マスタ": 実のマスタ, "会社": {顧客ID: {**mdたち, "台帳": 台帳}}}
+        if 期待する勤怠 is not None:
+            実物["期待する勤怠"] = 期待する勤怠
         out[年] = (行たち, {**実物, qa.読んだ証: _証.出す(qa.実物の証の用途, qa.実物の字(実物))})   # 読んだ証を付けるのはここだけ
     return out
 
 
-def 照らして当てる(口, 置き場: dict, 今日: str) -> tuple[int, dict]:
+def 照らして当てる(口, 置き場: dict, 今日: str, *, 期待する勤怠=None, 確認範囲=None, 支給月="", 再開入力=None) -> tuple[int, dict]:
     """会社の置き場（drive口/置き場.会社の置き場 の戻り）→ (code, {済にする, 合わない, 当てた, 残りの手順, 赤})。"""
     def 止める(赤):
         return 2, {"済にする": [], "合わない": [], "当てた": [], "残りの手順": [], "赤": 伏せる([赤])}
@@ -181,24 +214,50 @@ def 照らして当てる(口, 置き場: dict, 今日: str) -> tuple[int, dict]
     顧客ID = 置き場.get("顧客ID", "")
     try:
         表 = 質問と回答を読む(口, 置き場)
-        開いた = [f for f in 表.振り分けたち if _社字(f.顧客ID) == _社字(顧客ID) and not f.反映済み and f.行 is not None]
-        年ごと = 実物を読む(口, 置き場, 開いた, 表.問いたち)
-    except (_止める, drive口.上限) as e:
+        書戻し = _読み込む("月次_答えの書き戻し", ここ / "答えの書き戻し.py")
+        def 選ぶ(t):
+            if 支給月:
+                return 書戻し.反映する行を選ぶ(t, 顧客ID, 支給月, 読戻し=True, 確認範囲=確認範囲)
+            聞いた = {q.鍵: q.聞いた支給月 for q in t.問いたち if _社字(q.顧客ID) == _社字(顧客ID)}
+            月たち = {書戻し.月の字(f.効く月 or 聞いた.get(f.鍵, "")) for f in t.振り分けたち
+                    if _社字(f.顧客ID) == _社字(顧客ID) and not f.反映済み}
+            out = {"振り分け": [], "未解決": []}
+            for m in sorted(月たち or {""}):
+                r = 書戻し.反映する行を選ぶ(t, 顧客ID, m, 読戻し=True, 確認範囲=確認範囲)
+                for f in r["振り分け"]:
+                    if 書戻し.月の字(f.効く月 or 聞いた.get(f.鍵, "")) == m and f not in out["振り分け"]:
+                        out["振り分け"].append(f)
+                for u in r["未解決"]:
+                    if u not in out["未解決"]:
+                        out["未解決"].append(u)
+            return out
+        選 = 選ぶ(表)
+        開いた = [f for f in 選["振り分け"] if f.行 is not None]
+        年ごと = 実物を読む(口, 置き場, 開いた, 表.問いたち, 期待する勤怠=期待する勤怠, 表=表, 支給月=支給月)
+    except (_止める, drive口.上限, ValueError) as e:
         return 止める(str(e))
 
     手順: list[dict] = []
     済にする, 合わない = [], []
     for 行たち, 実物 in 年ごと.values():
-        門 = qa.反映済みを照らして書く(replace(表, 振り分けたち=行たち), 実物, 今日)   # 判定と手順は同じ 1 回の照らしから
+        門 = qa.反映済みを照らして書く(表, 実物, 今日, 対象の振り分け=行たち, 支給月=支給月)
         for 先, 置く in (("済にする", 済にする), ("合わない", 合わない)):
             置く += [{"行": f.行, "鍵": f.鍵, "対象": f.対象, "反映先": f.反映先, "何を": f.何を} for f in 門[先]]
         手順 += 門["書く手順"]
     済にする.sort(key=lambda x: x["行"])
     合わない.sort(key=lambda x: x["行"])
     if not 手順:
-        return 0, {"済にする": [], "合わない": 合わない, "当てた": [], "残りの手順": [], "赤": []}
-    code, out = 当てる口.当てる(口, 置き場, {"書く手順": 手順})
-    return code, {"済にする": 済にする, "合わない": 合わない, **out}
+        return 0, {"済にする": [], "合わない": 合わない, "当てた": [], "残りの手順": [], "赤": [],
+                   "未解決": 選["未解決"]}
+    code, out = 当てる口.当てる(口, 置き場, {"書く手順": 手順,
+        **({"期待する勤怠": 期待する勤怠} if 期待する勤怠 is not None else {}),
+        **({"日の回答の再開入力": 再開入力} if 再開入力 is not None else {})},
+        **({"支給月": 支給月} if 期待する勤怠 is not None and 支給月 else {}))
+    if code == 0 and not out.get("赤"):
+        済行 = {x["行"] for x in 済にする}
+        後 = replace(表, 振り分けたち=[replace(f, 反映済み=True, 反映した日=今日) if f.行 in 済行 else f for f in 表.振り分けたち])
+        選 = 選ぶ(後)
+    return code, {"済にする": 済にする, "合わない": 合わない, "未解決": 選["未解決"], **out}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -208,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     ap.add_argument("--今日", help="反映した日 に書く日（YYYY-MM-DD・無ければ日本時間の今日）")
+    ap.add_argument("--保存した日の回答", action="store_true", help="保存済み勤怠の署名付き期待JSONで、未完の読戻しだけを再開する")
     a = ap.parse_args(argv)
 
     def 出す(code, out):
@@ -225,10 +285,30 @@ def main(argv: list[str] | None = None) -> int:
         置き場 = 置.会社の置き場(口, 根, a.会社)
     except Exception as e:  # noqa: BLE001  開けない・置き場が引けない＝何も書かない
         return 出す(2, {**空, "赤": 伏せる([f"Drive: {type(e).__name__}: {e}"])})
+    再開入力, facts, out = None, None, dict(空)
     try:
-        return 出す(*照らして当てる(口, 置き場, 今日))
-    except Exception as e:  # noqa: BLE001  読む所の誤り（Drive の HttpError など）＝まだ何も書いていない・訳の id を伏せる
-        return 出す(2, {**空, "赤": 伏せる([f"Drive を読む所で止まった（何も書いていない）: {type(e).__name__}: {e}"])})
+        if not a.保存した日の回答:
+            return 出す(*照らして当てる(口, 置き場, 今日))
+        from 月次 import 月の表 as 月
+        再開入力 = 月.日の回答の再開入力を読む(置き場, json.load(sys.stdin))
+        ym = 再開入力["支給年月"]
+        m = f"{ym[:4]}-{ym[4:]}"
+        code, out = 照らして当てる(口, 置き場, 今日, 期待する勤怠=再開入力["期待する勤怠"],
+                                 支給月=m, 再開入力=再開入力)
+        if code or out.get("赤"):
+            return 出す(code or 2, {**out, "保存した日の回答": 再開入力})
+        # 既に済印が保存されている時も、業務手順を実行せず未保存の進捗根拠だけを回復する。
+        facts = 月.保存した日の回答を照らす(口, 置き場, ym, "月", 再開入力)
+        progress = 月.状態を更新する(口, 置き場, ym, "月", 事実=facts)
+        return 出す(0, {**out, "管理表更新": "完了", "月の表": progress})
+    except (Exception, KeyboardInterrupt) as e:  # 読戻しの中断でも、保存した物と再開入力を落とさない。
+        result = {**out, "赤": 伏せる([f"回答の読戻しで止まった: {type(e).__name__}: {e}"])}
+        if 再開入力 is not None:
+            result.update({"保存した日の回答": 再開入力,
+                           "再開": "月次/反映済みを照らす.py --保存した日の回答（返したJSONを標準入力）"})
+        if facts is not None:
+            result["保存した根拠"] = facts
+        return 出す(2, result)
 
 
 if __name__ == "__main__":

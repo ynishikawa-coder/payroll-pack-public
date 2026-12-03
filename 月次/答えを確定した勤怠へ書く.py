@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ここ = Path(__file__).resolve().parent
@@ -120,7 +121,7 @@ def _今の原本で組む(たち: list[tuple[str, dict]], 共: dict, 支給月:
     return 合う[0][1]
 
 
-def 書く(口, 置き場: dict, 支給月: str) -> tuple[int, dict]:
+def 書く(口, 置き場: dict, 支給月: str, *, 今日: str | None = None) -> tuple[int, dict]:
     """会社の置き場（drive口/置き場.会社の置き場 の戻り）と支給月 → (code, {当てた, 残りの手順, まだ要確認, 止まった答え,
     人の状態, 知らせ, 赤})。"""
     def 止める(赤):
@@ -180,7 +181,33 @@ def 書く(口, 置き場: dict, 支給月: str) -> tuple[int, dict]:
         return 止める(str(e))
     手順 = 組んだ.get("書く手順") or []   # タブの名は 当てる が 1 か所で結ぶ
     code, out = 当てる口.当てる(口, 置き場, {**組んだ, "書く手順": 手順}, 支給月=月)
-    return code, {"赤": [], **out, **{k: 組んだ.get(k, v) for k, v in _空.items() if k not in out}}
+    返り = {"赤": [], **out, **{k: 組んだ.get(k, v) for k, v in _空.items() if k not in out}}
+    期待 = 組んだ.get("期待する勤怠") or []
+    if code == 0 and not out.get("赤") and 期待:
+        照口 = _読み込む("月次_反映済みを照らす", ここ / "反映済みを照らす.py")
+        日 = 今日 or datetime.now(timezone(timedelta(hours=9))).date().isoformat()
+        try:
+            c, 照 = 照口.照らして当てる(口, 置き場, 日, 期待する勤怠=期待,
+                                   確認範囲=[s for x in 期待 for s in x["確認範囲"]], 支給月=月)
+        except (Exception, KeyboardInterrupt) as e:
+            from 月次 import 月の表 as 月表
+            return 2, {**返り, "結果保存": "完了", "回答の読戻し": "未完了",
+                "保存した日の回答": 月表.日の回答の再開入力(置き場, 月, "月", 期待),
+                "赤": 伏せる([f"確定した勤怠は保存済み・回答の読戻しが中断した: {type(e).__name__}: {e}"]),
+                "再開": "月次/反映済みを照らす.py --保存した日の回答（返したJSONを標準入力。勤怠を生成し直さない）"}
+        当てた = [*返り.get("当てた", []), *照.get("当てた", [])]
+        返り.update({**照, "当てた": 当てた})
+        if c or 照.get("赤"):
+            返り.setdefault("回答の読戻し", "未完了")
+            if not (返り.get("保存した根拠") or 返り.get("保存した日の回答")):
+                from 月次 import 月の表 as 月表
+                返り["保存した日の回答"] = 月表.日の回答の再開入力(置き場, 月, "月", 期待)
+                返り.setdefault("再開", "月次/反映済みを照らす.py --保存した日の回答"
+                           "（返したJSONを標準入力。勤怠を生成し直さない）")
+            if 返り.get("残りの手順") and 返り.get("保存した日の回答"):
+                返り["再開"] = "月次/反映済みを照らす.py --保存した日の回答（返したJSONを標準入力。残りの済印だけ読み合わせて保存）"
+            return c or 2, {**返り, "赤": 照.get("赤") or ["確定した勤怠の読戻しが終わっていない"]}
+    return code, 返り
 
 
 def main(argv: list[str] | None = None) -> int:

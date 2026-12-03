@@ -64,7 +64,7 @@ def 読む(表: dict, 文脈, 列の対応: dict, 時間の書き方: str, 見�
         有る = {k for k, _, _ in 行たち}
         出勤 = next((v for k, v, _ in 行たち if k == "出勤日数" and v != ""), None)
         所定の分 = 文脈.人の値(文脈.出勤簿が無い, no, 表記)
-        if (出勤 is not None and isinstance(所定の分, int) and not isinstance(所定の分, bool) and 所定の分 > 0
+        if (not 文脈.固定月給か(no, 表記) and 出勤 is not None and isinstance(所定の分, int) and not isinstance(所定の分, bool) and 所定の分 > 0
                 and not 有る & {k for k, u in 口.月の項目.items() if u == "分"}):
             m = float(出勤) * 所定の分
             if m == int(m):

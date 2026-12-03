@@ -68,25 +68,22 @@ def test_止まった回は管理表の月の表に止まりを残す(名, 回�
     code, out = 出す.出す(口, 置き場, "2099-01", "給与", 回す=回す)   # 生の traceback で落ちない
     assert code == 2 and out["出した"] is False, 名
     assert any(赤の頭 in r for r in out["赤"]), out
-    assert out["管理表に残した"] is 前の行, out
+    assert out["管理表に残した"] is True, out
     元.止まりを残しただけ(口, 置き場, 前, out)
-    if not 前の行:
-        assert _月の行(口, 置き場) == [], out
-        return
     行 = _月の行(口, 置き場)
-    assert len(行) == 1 and 赤の頭.strip(": ") in 行[0]["止まりの訳"] and 行[0]["止まり"] == 表.段たち[-1], 行
-    assert len(行[0]["止まりの訳"]) <= 出す._止まりの字の長さ
+    assert len(行) == 1 and 赤の頭.strip(": ") in 行[0]["残件"], 行
+    assert 行[0]["給与計算"] != "完了" and 行[0][表.段たち[-1]] == ""
 
 
 def test_次に出せた回は止まった訳を外す():
     口, 置き場 = 元.置き場を作る()
     元.移せる(口)
     出す.出す(口, 置き場, "2099-01", "給与", 回す=_落ちる(KeyError("作り物の鍵")))
-    assert _月の行(口, 置き場)[0]["止まりの訳"].startswith("止まった: ")
+    assert "作り物の鍵" in _月の行(口, 置き場)[0]["残件"]
     code, out = 出す.出す(口, 置き場, "2099-01", "給与", 回す=元.回す口())
     assert code == 0, out
     行 = _月の行(口, 置き場)
-    assert len(行) == 1 and 行[0][表.段たち[-1]] and 行[0]["止まり"] == "" and 行[0]["止まりの訳"] == "", 行   # 関所の 外す
+    assert len(行) == 1 and not 行[0][表.段たち[-1]] and "作り物の鍵" not in 行[0]["残件"], 行
 
 
 @pytest.mark.parametrize("置き場の替え, 赤", [

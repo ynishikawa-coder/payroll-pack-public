@@ -89,6 +89,18 @@ def _会社(壊す=None):
     ids = {名: d.フォルダを作る(m, 名) for 名 in 型の口.物たち("月の物")}
     置き場.update({台帳の名: 帳, "質問と回答": 問答, 型の口.名("月ごと"): 月ごと,
                 "顧客ID": 顧客ID, "会社": 入["会社名"], "組": "作り物の組"})
+    from 管理表 import 管理表 as 管
+    management = d.シートを作る(根id, "管理表", [t["名"] for t in 管.型()["タブ"]])
+    for t in 管.型()["タブ"]:
+        h = 管.見出し(t["タブ"])
+        d.格子を広げる(management, t["名"], 1000, len(h))
+        d.表へ書く(management, drive口.範囲(t["名"], "A1"), [h])
+    h = 管.見出し("会社")
+    company = {"顧客ID": 顧客ID, "会社": 入["会社名"], "組": "作り物の組", "状態": "毎月"}
+    cg = [h, [company.get(k, "") for k in h]]
+    d.表へ書く(management, drive口.範囲(管.Driveのタブ("会社"), "A1"), cg)
+    置き場.update({"管理表": management, "事務所": management, "会社の一覧の格子": cg,
+                  型の口.名("履歴"): d.フォルダを作る(組, 型の口.名("履歴"))})
     return d, 置き場, 入, ids
 
 

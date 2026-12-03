@@ -47,6 +47,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from datetime import date, timedelta
 
 ここ = Path(__file__).resolve().parent
 根 = ここ.parent
@@ -100,6 +101,202 @@ def _格子(表, 何: str) -> list[list[str]]:
         raise 書き戻しの誤り(f"{何} は get_values の形（1 行目が見出しの格子）で渡す")
     h = [_字(c) for c in 表[0]]
     return [h, *[[_字(r[i]) if i < len(r) else "" for i in range(len(h))] for r in 表[1:]]]
+
+
+def _確認範囲の日か(s, r, 月: str) -> bool:
+    """確認範囲に日が入るか。年度を支給月へ読み替えない。"""
+    if not 質問と回答._範囲の月に当たる(s, 月):
+        return False
+    if s["段"] == "人" and s["対象"] != _字(r.get("NO")):
+        return False
+    if s["段"] == "勤務の型" and s["対象"] != _字(r.get("勤務の型")):
+        return False
+    p = s["適用"]
+    if p["単位"] == "日付":
+        v = _字(r.get("日付"))
+    elif p["単位"] in ("継続", "支給月"):
+        v = 月
+    else:
+        return False
+    return bool(v) and p.get("開始", "") <= v <= p.get("終了", "9999-99-99")
+
+
+_期待勤怠の用途 = "月次/正規に組んだ期待勤怠/v1"
+
+
+def _期待勤怠の字(v):
+    return [json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)]
+
+
+def 日の回答の受領版(答えたち, f):
+    """参照文字だけでなく、その原本から受領した本文・年度・訂正関係を結ぶ。"""
+    versions = {hashlib.sha256(_期待勤怠の字({"回答": a.回答, "年度": a.年度,
+                    "訂正元": 質問と回答.訂正元を読む(a.訂正元)})[0].encode()).hexdigest()
+                for a in (質問と回答.行で受ける("答え", x) for x in 答えたち or ())
+                if a.鍵 == f.鍵 and 質問と回答.原本の参照(a.原本リンク) == 質問と回答.原本の参照(f.原本リンク)}
+    if len(versions) != 1:
+        raise ValueError("日の回答の受領原本が一意に決まらない")
+    return next(iter(versions))
+
+
+def 期待する勤怠の証が合う(x, 顧客ID, 支給月):
+    from 初期設定 import _書く口の証 as 証
+    if not isinstance(x, dict) or _社字(x.get("顧客ID")) != _社字(顧客ID) or 月の字(x.get("効く月")) != 月の字(支給月):
+        return False
+    body = {k: v for k, v in x.items() if k != "期待勤怠の証"}
+    return bool(x.get("受領の版")) and 証.合う([x.get("期待勤怠の証")], _期待勤怠の用途, _期待勤怠の字(body))
+
+
+def 期待する勤怠を作る(振り分けたち, 問いたち, 確定した勤怠, 支給月: str, *, 採用=None, 答えたち=None) -> list[dict]:
+    """正規の勤怠の返りを、採用した原本と確認範囲へ結ぶ。QA の値から勤務の行を作らない。"""
+    if not isinstance(確定した勤怠, dict):
+        return []
+    日 = 書.形.行たち(確定した勤怠.get(_確定) or ())
+    区 = 書.形.行たち(確定した勤怠.get(書.区間のタブ[1]) or ())
+    問い = {(_社字(q.顧客ID), q.鍵): q for q in (質問と回答.行で受ける("問い", x) for x in 問いたち or ())}
+    out = []
+    for f in (質問と回答.行で受ける("振り分け", x) for x in 振り分けたち or ()):
+        if not f.原本リンク or 反映先の種類(f.反映先, f.何を)[:2] != ("台帳", _確定):
+            continue
+        q = 問い.get((_社字(f.顧客ID), f.鍵))
+        if q is None:
+            continue
+        範囲 = (質問と回答.振り分けの確認範囲(f, q) if 採用 is None else
+              [x["範囲"] for x in 採用 if x["問いの鍵"] == f.鍵
+               and 質問と回答.原本の参照(x["原本リンク"]) == 質問と回答.原本の参照(f.原本リンク)
+               and all(_字(getattr(x["振り分け"], k)) == _字(getattr(f, k)) for k in ("対象", "反映先", "何を", "値"))])
+        月, _ = 効く月(f, 支給月)
+        if not 範囲 or not 月:
+            continue
+        型付き = [a for a in 確定した勤怠.get("採用した日の答え", ()) if a.get("問いの鍵") == f.鍵
+                 and a.get("対象") == f.対象 and 質問と回答.原本の参照(a.get("原本リンク")) == 質問と回答.原本の参照(f.原本リンク)
+                 and a.get("型付きの答え")]
+        if not 型付き:
+            continue  # 最終行の問い印を、別の受領の期待値に付け替えない。
+        原本の日 = {d for a in 型付き for d in a.get("日付", ())}
+        ds = [r for r in 日 if _字(r.get("NO")) == f.対象 and 月の字(r.get("支給月")) == 月
+              and f.鍵 in _問いの訳.findall(_字(r.get(書.形.直した訳の列)))
+              and _字(r.get("日付")) in 原本の日 and any(_確認範囲の日か(s, r, 月) for s in 範囲)]
+        if not ds:
+            continue
+        日付 = {_字(r.get("日付")) for r in ds}
+        bs = [r for r in 区 if _字(r.get("NO")) == f.対象 and 月の字(r.get("支給月")) == 月
+              and _字(r.get("日付")) in 日付]
+        item = {"問いの鍵": f.鍵, "原本リンク": f.原本リンク, "対象": f.対象, "効く月": 月,
+                    "反映先": f.反映先, "何を": f.何を, "値": f.値, "確認範囲": 範囲,
+                    "適用する確認範囲": f.適用する確認範囲, "型付きの答え": 型付き, "日": ds, "区間": bs}
+        if 答えたち is not None:
+            from 初期設定 import _書く口の証 as 証
+            item.update({"顧客ID": f.顧客ID, "受領の版": 日の回答の受領版(答えたち, f)})
+            item["期待勤怠の証"] = 証.出す(_期待勤怠の用途, _期待勤怠の字(item))
+        out.append(item)
+    return out
+
+
+def 期待した勤怠と合う(f, 実物たち: dict, 支給月: str = "") -> bool:
+    """新しい受領の反映は、その原本から組んだ日・区間の実値で照らす。旧問い印だけでは合わない。"""
+    f = 質問と回答.行で受ける("振り分け", f)
+    月, _ = 効く月(f, 支給月)
+    if not f.原本リンク or not 月 or f.対象 in ("", "会社"):
+        return False
+    候補 = [r for r in (実物たち or {}).get("期待する勤怠", ()) if isinstance(r, dict)
+          and r.get("問いの鍵") == f.鍵 and r.get("対象") == f.対象 and 月の字(r.get("効く月")) == 月
+          and 質問と回答.原本の参照(r.get("原本リンク")) == 質問と回答.原本の参照(f.原本リンク)
+          and 質問と回答.確認範囲の字(r.get("適用する確認範囲")) == 質問と回答.確認範囲の字(f.適用する確認範囲)
+          and all(_字(r.get(k)) == _字(getattr(f, k)) for k in ("反映先", "何を", "値"))]
+    if len(候補) != 1:
+        return False
+    p = 候補[0]
+    照 = _読み込む("月次_勤怠の照らし", ここ / "勤怠の照らし.py")
+    try:
+        範囲 = 質問と回答.確認範囲を読む(p.get("確認範囲"))
+        台帳 = _台帳を型の名へ(((実物たち.get("会社") or {}).get(f.顧客ID) or {}).get("台帳")) or {}
+        if not 範囲 or _確定 not in 台帳 or 書.区間のタブ[1] not in 台帳:
+            return False
+        ds, bs = 照.行に(p.get("日") or (), _確定), 照.行に(p.get("区間") or (), 書.区間のタブ[1])
+        実日, 実区 = 照.行に(台帳[_確定], _確定), 照.行に(台帳[書.区間のタブ[1]], 書.区間のタブ[1])
+        if not ds or any(_字(r.get("NO")) != f.対象 or 月の字(r.get("支給月")) != 月
+                         or _字(r.get("読み取りの確かめ")) != "確認済"
+                         or not any(_確認範囲の日か(s, r, 月) for s in 範囲) for r in ds):
+            return False
+        for s in 範囲:
+            if s["適用"]["単位"] == "日付":
+                p日 = s["適用"]
+                始, 終 = date.fromisoformat(p日["開始"]), date.fromisoformat(p日.get("終了", p日["開始"]))
+                在る = {_字(r.get("日付")) for r in ds if _確認範囲の日か(s, r, 月)}
+                if any((始 + timedelta(days=i)).isoformat() not in 在る for i in range((終 - 始).days + 1)):
+                    return False
+        def 鍵(r, 区間=False):
+            cs = (*照.日の鍵の列, *(('区間の番号',) if 区間 else ()))
+            if any(not _字(r.get(c)) for c in cs):
+                raise ValueError("確定勤怠の鍵が空")
+            return (_社字(r.get("会社")), *(_字(r.get(c)) for c in cs if c != "会社"))
+        日鍵 = {鍵(r) for r in ds}
+        if len(日鍵) != len(ds) or any(鍵(r) not in 日鍵 for r in bs):
+            return False
+        実日 = [r for r in 実日 if 鍵(r) in 日鍵]
+        実区 = [r for r in 実区 if 鍵(r) in 日鍵]
+        def 同じ(予定, 実, 区間=False):
+            前 = {鍵(r, 区間): r for r in 予定}
+            後 = {鍵(r, 区間): r for r in 実}
+            if len(前) != len(予定) or len(後) != len(実) or set(前) != set(後):
+                return False
+            列 = 照.区間の列 if 区間 else 照.日の列
+            return all(all(_字(r.get(c)) == _字(後[k].get(c)) for c in 列 if c not in 照.比べない列)
+                       for k, r in 前.items())
+        return 同じ(ds, 実日) and 同じ(bs, 実区, True)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
+def 反映する行を選ぶ(表, 顧客ID: str, 支給月: str = "", *, 読戻し=False, 確認範囲=None) -> dict:
+    """同じ採用解決で書戻しと読戻しを絞る。旧行の現物照合は残し、訂正の影響を先に止める。"""
+    表 = 質問と回答.表で受ける(表)
+    解 = 質問と回答.採用を解く(表, 顧客ID, 確認範囲=確認範囲, 支給月=支給月)
+    問い = {q.鍵: q for q in 表.問いたち if _社字(q.顧客ID) == _社字(顧客ID)}
+    選んだ = [*解["採用"], *解["起きた時"], *解["確認済み"]]
+    戻す, 使わない = [], list(解["使わない"])
+
+    def 同じ(f, x):
+        g = x["振り分け"]
+        return all(_字(getattr(f, k)) == _字(getattr(g, k)) for k in ("鍵", "顧客ID", "対象", "反映先", "何を", "値", "効く月")) \
+            and (not f.原本リンク or 質問と回答.原本の参照(f.原本リンク) == 質問と回答.原本の参照(g.原本リンク))
+
+    for f in 表.振り分けたち:
+        if _社字(f.顧客ID) != _社字(顧客ID) or f.反映済み or f.選択肢:
+            continue
+        q = 問い.get(f.鍵)
+        fs = 質問と回答.振り分けの確認範囲(f, q) if q is not None else []
+        if 確認範囲 is not None and not fs and 質問と回答.待ちか(f):
+            # 旧待ち行は自分に値の範囲を持たない。今回採用する子の実振分が交わる時だけ読戻しへ含める。
+            fs = [s for g in 質問と回答.待ちの参照先(表, f, 支給月)
+                  if g.鍵 in 問い for s in 質問と回答.振り分けの確認範囲(g, 問い[g.鍵])]
+        if 確認範囲 is not None and not any(質問と回答.確認範囲が重なる(a, b, 支給月=支給月) for a in fs
+                                                   for b in 質問と回答.確認範囲を読む(確認範囲)):
+            continue
+        旧を訂正する = [c for a in 表.答えたち if a.鍵 in 問い for c in 質問と回答.訂正元を読む(a.訂正元)
+                    if c["問いの鍵"] == f.鍵]
+        止まる = [u for u in 解["未解決"] if not u.get("適用待ち") and (
+            any(質問と回答.確認範囲が重なる(s, u["範囲"], 支給月=支給月) for s in fs)
+            or (not fs and u["問いの鍵"] == f.鍵)
+            or any(質問と回答.確認範囲が重なる(s, u["範囲"], 支給月=支給月) for c in 旧を訂正する for s in c["範囲"]))]
+        # 原本の無い旧行だけは、現物照合の契約を維持する。受領参照の欠けだけで昔の一致を取り消さない。
+        # 明示訂正・競合は旧行にも効くので、参照不備を理由にまとめて除外しない。
+        if (読戻し and not f.原本リンク and not 旧を訂正する and not (q and q.確認範囲)
+                and not any(a.鍵 == f.鍵 for a in 表.答えたち)):
+            止まる = [u for u in 止まる if not (u.get("参照不備") and u["問いの鍵"] == f.鍵)]
+        if 止まる:
+            使わない.append({"振り分け": f, "訳": "／".join(dict.fromkeys(u["訳"] for u in 止まる))})
+            continue
+        使わない答え = (f.反映先 == 質問と回答.反映しない and q and not q.確認範囲
+                    and not f.適用する確認範囲 and not 旧を訂正する and q.状態 != 質問と回答.取り下げ
+                    and any(a.鍵 == f.鍵 and 質問と回答.原本の参照(a.原本リンク) == 質問と回答.原本の参照(f.原本リンク)
+                            for a in 表.答えたち))
+        if any(同じ(f, x) for x in 選んだ) or (読戻し and (not f.原本リンク or 質問と回答.待ちか(f) or 使わない答え)):
+            戻す.append(f)  # 元の実行を保つ（解決した原本リンクで 前の行 のガードを書き換えない）
+        else:
+            使わない.append({"振り分け": f, "訳": "今回の原本・確認範囲で採用する実振り分けではない"})
+    return {"振り分け": 戻す, "採用": 選んだ, "未解決": 解["未解決"], "使わない": 使わない}
 
 
 def md_の印(本文: str) -> str:
@@ -570,24 +767,110 @@ def _項目の行へ(g, h, 鍵の列, 人の列, 顧客ID, 対象, 先, 元の�
     return ""
 
 
-def _答えの年度(答えたち) -> dict[str, set[str]]:
-    """答えの行たち → {問いの鍵: {年度の字}}（推さない。同じ鍵の送り直しは別の行）。
+def _答えの年度(答えたち) -> dict[tuple[str, str], set[str]]:
+    """答えの行たち → {(問いの鍵, 原本参照): {年度の字}}（別受領の年度を混ぜない）。
     空の年度は数えない（年度の無い答えの後に年度つきで送り直した＝年度は 1 つ）。読める年度は YYYY にそろえて数え
     （`2099` と `2099年度` は同じ年度）、読めない字は字のまま数える。空しか無い鍵は空の 1 つ（＝止めて年度を聞く）。"""
-    out: dict[str, set[str]] = {}
+    out: dict[tuple[str, str], set[str]] = {}
     for a in 答えたち:
         a = 質問と回答.行で受ける("答え", a)
-        s = out.setdefault(_字(a.鍵), set())
+        s = out.setdefault((_字(a.鍵), 質問と回答.原本の参照(a.原本リンク)), set())
         if y := _字(a.年度).strip():
             s.add(段の解決.年度を読む(y) or y)
     return {k: s or {""} for k, s in out.items()}
+
+
+def _その原本の年度(年度たち, f) -> set[str]:
+    if 年度たち is None:
+        return set()
+    原本 = 質問と回答.原本の参照(f.原本リンク)
+    if 原本:
+        return 年度たち.get((f.鍵, 原本), {""})
+    # 旧 K 空の行は一意な受領の年度だけを使う。別受領を行順で勝たせない。
+    xs = [v for (k, _), v in 年度たち.items() if k == f.鍵]
+    return set().union(*xs) if xs else {""}
+
+
+def 範囲ごとの書き戻し(表, 顧客ID: str, 支給月: str, **kw) -> dict:
+    """受領と確認範囲で採用し、独立項目だけを反映する。各単位の書込みは従来どおり全部か無しか。
+
+    済はここで付けない。成功単位も正本へ当てた後の読戻しが必要。有限のルールは終了後の値を
+    適用開始だけで表せないため、期間を失う書込みをせずその範囲を残す。
+    """
+    表 = 質問と回答.表で受ける(表)
+    選 = 反映する行を選ぶ(表, 顧客ID, 支給月, 読戻し=True)
+    qs = {q.鍵: q for q in 表.問いたち if _社字(q.顧客ID) == _社字(顧客ID)}
+    台帳名 = kw.get("台帳の名", "")
+    今 = {**{(_マスタ, t): _格子(g, f"{_マスタ}/{t}") for t, g in (kw.get("マスタ") or {}).items()},
+          **{(台帳名, t): _格子(g, f"台帳/{t}") for t, g in (_台帳を型の名へ(kw.get("台帳")) or {}).items()},
+          **{("md", n): 字にする(v or "") for n, v in (kw.get("md") or {}).items()}}
+    手順, 書いた, 成功, 残り = [], [], [], [dict(u) for u in 選["未解決"] if not u.get("適用待ち")]
+    開いたまま = []
+    for f in 選["振り分け"]:
+        原本 = 質問と回答.原本の参照(f.原本リンク)
+        atoms = [x for x in 選["採用"] if x["問いの鍵"] == f.鍵
+                 and (not 原本 or 質問と回答.原本の参照(x["原本リンク"]) == 原本)
+                 and all(_字(getattr(x["振り分け"], k)) == _字(getattr(f, k))
+                         for k in ("対象", "反映先", "何を", "値", "効く月"))]
+        scopes = [x["範囲"] for x in atoms]
+        if not scopes and f.鍵 in qs:
+            scopes = 質問と回答.振り分けの確認範囲(f, qs[f.鍵])
+        ref = atoms[0]["原本リンク"] if atoms else f.原本リンク
+        unit = {"問いの鍵": f.鍵, "原本リンク": ref, "対象": f.対象, "反映先": f.反映先,
+                "何を": f.何を, "値": f.値, "効く月": f.効く月, "確認範囲": scopes}
+        種, タブ, _ = 反映先の種類(f.反映先, f.何を)
+        if 種 in (反映しない, 待ち):
+            成功.append(unit)  # 値を書かない行も、受領・次の問いの実物を同じ門で照らす。
+            continue
+        if 種 == "台帳" and タブ == _確定 and kw.get("確定した勤怠") is None:
+            残り.append({**unit, "訳": "日の答えは 答えを確定した勤怠へ書く で日と区間を一組で反映する"})
+            continue
+        年度の先 = 種 == "マスタ" and f.何を in 段の解決.年度つきの名
+        if 種 in ("ルール", "マスタ", "給与のルール", "作業のルール") and any(
+                (s["適用"]["単位"] != "継続" or s["適用"].get("終了"))
+                and not (年度の先 and s["適用"]["単位"] == "年度" and s["適用"]["開始"] == s["適用"]["終了"])
+                for s in scopes):
+            残り.append({**unit, "訳": "有限の適用範囲の終了後に戻す正本値を確定する必要がある（範囲を継続へ広げて書かない）"})
+            continue
+        if 種 == "台帳" and タブ == "その月だけの指示" and any(
+                s["適用"]["単位"] != "支給月" or s["適用"]["開始"] != s["適用"]["終了"] for s in scopes):
+            残り.append({**unit, "訳": "その月だけの指示は一つの支給月ごとに反映範囲を確定する"})
+            continue
+        # 元行と解決後の範囲が異なる時は、開始が一意な継続範囲だけを同じ値の書込みに使う。
+        from dataclasses import replace
+        write_f = replace(f, 原本リンク=ref)
+        if scopes and 種 == "ルール":
+            starts = {s["適用"].get("開始", "") for s in scopes}
+            if len(starts) != 1:
+                残り.append({**unit, "訳": "同じ振り分けの適用開始が複数に分かれるため、反映行を範囲別に確定する"})
+                continue
+            if start := next(iter(starts)):
+                write_f = replace(write_f, 効く月=start)
+        current = {**kw, "マスタ": {t: g for (n, t), g in 今.items() if n == _マスタ},
+                   "md": {t: g for (n, t), g in 今.items() if n == "md"},
+                   "台帳": {t: g for (n, t), g in 今.items() if n == 台帳名},
+                   "答えたち": 表.答えたち, "問いたち": 表.問いたち}
+        r = 振り分けの書き戻し([write_f], 顧客ID, 支給月, **current)
+        if r["赤"] or r["開いたまま"]:
+            理由 = [*r["赤"], *(u["訳"] for u in r["開いたまま"])]
+            残り.append({**unit, "訳": "／".join(理由)})
+            開いたまま.extend({**unit, **u} for u in r["開いたまま"])
+            continue
+        if r["書いた"]:
+            手順.extend(r["手順"])
+            書いた.extend(r["書いた"])
+            今 = 手順を当てる(今, r["手順"])
+            成功.append(unit)
+    return {"手順": 手順, "書いた": list(dict.fromkeys(書いた)),
+            "反映する範囲": 成功, "開いたまま": 開いたまま, "未解決": 残り, "赤": []}
 
 
 def 振り分けの書き戻し(振り分けたち, 顧客ID: str, 支給月: str, *, 今日: str, マスタ: dict | None = None,
                  md: dict | None = None, 台帳: dict | None = None, 台帳の名: str = "", 会社名: str = "",
                  確定した勤怠: dict | None = None, 原本のリンク: dict | None = None, 答えたち=None,
                  問いたち=None) -> dict:
-    """振り分け の行（属 鍵・顧客ID・対象・反映先・何を・値・効く月・反映済み）→ 反映先へ書く手順。全部か無しか:
+    """採用済みの振り分けを反映先へ書く内部部品。通常の入口は `範囲ごとの書き戻し` を使う。
+    振り分け の行（属 鍵・顧客ID・対象・反映先・何を・値・効く月・反映済み）→ 反映先へ書く手順。全部か無しか:
     1 つでも書けない行が在れば 手順 は空（何も書かない）で 赤 に全部の訳を並べる。
 
     マスタ: {タブ: 格子}（事務所に 1 冊のマスタを Drive の列のまま＝顧客ID・社員ID の列。変更の記録 も {"変更の記録": 格子}）。
@@ -634,7 +917,7 @@ def 振り分けの書き戻し(振り分けたち, 顧客ID: str, 支給月: st
 
     for r in 振り分けたち:
         r = 質問と回答.行で受ける("振り分け", r)   # 列の名（問いの鍵）でも属の名（鍵）でも同じ 1 つの正本で読む
-        if _社字(_属(r, "顧客ID")) != _社字(顧客ID) or _属(r, "反映済み", False) is True:
+        if _社字(_属(r, "顧客ID")) != _社字(顧客ID) or _属(r, "反映済み", False) is True or r.選択肢:
             continue
         鍵, 対象, 何を, v = (_字(_属(r, n)) for n in ("鍵", "対象", "何を", "値"))
         元の何を = 何を
@@ -810,11 +1093,12 @@ def 振り分けの書き戻し(振り分けたち, 顧客ID: str, 支給月: st
             訳(f"{_マスタ}/{タブ} に書けるのは {'・'.join(段の解決.年度つきの名)} だけ（委託の額は {_マスタ}/{_人ごと}）")
             continue
         if タブ == _人ごと or タブ == 段の解決.住民税のタブ:
-            if 何を in 段の解決.年度つきの名 and 答えの年度 is not None and len(答えの年度.get(鍵, ())) > 1:
-                訳(f"{_人が反映する}（問い {鍵} の答えが 年度「{'」「'.join(sorted(答えの年度[鍵]))}」で 2 つ以上＝どの年度の額か決まらない。"
+            年度たち = _その原本の年度(答えの年度, r)
+            if 何を in 段の解決.年度つきの名 and len(年度たち) > 1:
+                訳(f"{_人が反映する}（問い {鍵} の採用原本の答えが 年度「{'」「'.join(sorted(年度たち))}」で 2 つ以上＝どの年度の額か決まらない。"
                   "特別徴収税額の通知書の年度を確かめ、その年度を問いの行の 年度 に付けて問いを出し直す）")
                 continue
-            年度 = None if 答えの年度 is None else next(iter(答えの年度.get(鍵, {""})))
+            年度 = None if 答えの年度 is None else next(iter(年度たち or {""}))
             if t := _人ごとの行へ(g, h, 鍵の列, 人の列, 顧客ID, 対象, 何を, v, 月, 今, 鍵, 今日, 足す, 年度):
                 訳(t)
                 continue
@@ -980,20 +1264,22 @@ def _確定した勤怠へ(日の問い, 返り, *, 台帳, 台帳の名, 会社
 
 
 def _口(入力: dict) -> dict:
-    return 振り分けの書き戻し(入力["振り分けたち"], 入力["顧客ID"], 入力["支給月"], 今日=入力["今日"],
+    if 入力["振り分けたち"] is None:
+        raise 書き戻しの誤り("振り分けたち を渡されていない（行が無ければ空の並び [] を渡す）")
+    表 = 質問と回答.表で受ける(質問と回答.表(入力.get("問いたち") or [], 入力.get("答えたち") or [], 入力["振り分けたち"]))
+    return 範囲ごとの書き戻し(表, 入力["顧客ID"], 入力["支給月"], 今日=入力["今日"],
                      マスタ=入力.get("マスタ"), md=入力.get("md"), 台帳=入力.get("台帳"), 台帳の名=入力.get("台帳の名", ""),
-                     会社名=入力.get("会社名", ""), 確定した勤怠=入力.get("確定した勤怠"), 原本のリンク=入力.get("原本のリンク"),
-                     答えたち=入力.get("答えたち"), 問いたち=入力.get("問いたち"))
+                     会社名=入力.get("会社名", ""), 確定した勤怠=入力.get("確定した勤怠"), 原本のリンク=入力.get("原本のリンク"))
 
 
 if __name__ == "__main__":
     try:
         out = _口(json.load(sys.stdin))
-    except (書き戻しの誤り, 書.台帳へ書く誤り, KeyError) as e:
+    except (書き戻しの誤り, 書.台帳へ書く誤り, KeyError, ValueError) as e:
         out = {"手順": [], "書いた": [], "開いたまま": [], "赤": [f"{type(e).__name__}: {e}"]}
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
     print()
-    sys.exit(2 if out.get("赤") else 0)
+    sys.exit(2 if out.get("赤") or out.get("未解決") else 0)
 
 
 # ほかの file（月次/問いの取り下げ.py）が同じ形で手順を組む名

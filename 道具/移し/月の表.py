@@ -38,6 +38,7 @@ import drive口  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 管理表 import 管理表 as 表  # noqa: E402
+from 管理表 import 月の状態 as 状態  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402
 
 日本 = ZoneInfo("Asia/Tokyo")
@@ -171,10 +172,19 @@ def 組む(格子たち: dict, 会社の一覧の格子, 規則: dict | None = N
         if c not in 一覧:
             当てない.append({"顧客ID": c, "支給年月": ym, "回": 回, "訳": "会社の一覧に無い顧客ID"})
             continue
+        try:
+            本番 = 表.本番対象か(一覧[c], ym)
+        except 表.拒む:
+            当てない.append({"顧客ID": c, "支給年月": ym, "回": 回, "訳": "本番開始支給月が読めない（除外・作成しない）"})
+            continue
+        if not 本番:
+            当てない.append({"顧客ID": c, "支給年月": ym, "回": 回, "訳": "本番開始支給月より前（対象外）"})
+            continue
         if (c, ym, 回) in 在る:
             当てない.append({"顧客ID": c, "支給年月": ym, "回": 回, "訳": "1_月の表 に既に在る（上書きしない）"})
             continue
         行 = {k: "" for k in h}
+        行.update(状態.評価する({}))
         行.update({"顧客ID": c, "会社": 一覧[c]["会社"], "組": 一覧[c]["組"], "支給年月": ym, "回": 回,
                   "対象年月": x["対象年月"], "止まり": x["止まり"], "止まりの訳": x["止まりの訳"], "更新日": _日(今日)})
         for i, d in x["日"].items():
@@ -229,7 +239,7 @@ def 照らす(場) -> None:
         r.誤り(c, "前の形の月の行が残る",
                f"{n} 行・道具/移し/月の表.py --規則の日 <日>（9_履歴/{規則の頭}<日>.json）で 1_月の表 へ移す（既定は乾いた回し）")
     for x in 案["当てない"]:
-        if x["訳"].startswith("1_月の表 に既に在る"):
+        if x["訳"].startswith("1_月の表 に既に在る") or x["訳"] == "本番開始支給月より前（対象外）":
             continue
         r.誤り(x["顧客ID"] or 事務所, "月の表の移しが当てない", f"{x['支給年月']} {x['回']}: {x['訳']}")
 
@@ -279,6 +289,9 @@ def 移す(口, 根id: str, 規則: dict | None, *, 当てる: bool = False, 印
     h = 表.見出し(表.月の表)
     if 月のタブ not in タブたち:
         口.タブを足す(sid, [月のタブ])
+        行の数, 列の数 = 口.格子を読む(sid).get(月のタブ, drive口.新しいタブの格子)
+        if len(h) > 列の数:
+            口.格子を広げる(sid, 月のタブ, 行の数, len(h))
         口.表へ書く(sid, drive口.範囲(月のタブ, "A1"), [h])
     口.表へ足す(sid, drive口.範囲(月のタブ), [[r[k] for k in h] for r in 案["足す"]])
     記録 = {"いつ": 今.isoformat(), "命令": "道具/移し/月の表.py", "印": 今の印, "控え": out["控え"], "規則": 規則の名,

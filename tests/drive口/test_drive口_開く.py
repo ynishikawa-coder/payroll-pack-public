@@ -29,7 +29,8 @@ def _根():
 def test_変数に鍵が無ければ変数の名を言って止める(monkeypatch):
     monkeypatch.delenv("GOOGLE_DRIVE_SA_JSON", raising=False)
     monkeypatch.delenv("GOOGLE_DRIVE_SA_JSON_B64", raising=False)
-    with pytest.raises(開けない, match="GOOGLE_DRIVE_SA_JSON・GOOGLE_DRIVE_SA_JSON_B64"):
+    monkeypatch.delenv("GOOGLE_DRIVE_SA_JSON_1", raising=False)
+    with pytest.raises(開けない, match="GOOGLE_DRIVE_SA_JSON・GOOGLE_DRIVE_SA_JSON_B64・GOOGLE_DRIVE_SA_JSON_1"):
         開く()
 
 
@@ -115,6 +116,15 @@ def test_Googleの口は表をRAWで書き読む時は字に直す():
     assert ("get", {"spreadsheetId": "作り物-表", "range": "'タブ'!A1:Z", **_google.読む形}) in 記録
 
 
+def test_Googleの口は式を読む時だけ計算結果でなく式を求める():
+    記録 = []
+    式 = '=ARRAYFORMULA(LET(x,1,x))'
+    口 = _google.Googleの口(None, _呼び([{"values": [[式]]}], 記録))
+    assert 口.表を読む("作り物-表", "'タブ'!A1", 式で=True) == [[式]]
+    assert ("get", {"spreadsheetId": "作り物-表", "range": "'タブ'!A1",
+                    **_google.読む形, "valueRenderOption": "FORMULA"}) in 記録
+
+
 def test_Googleの口の移すは今の親を全部外して新しい親だけにする():
     # 2 度目に出す時、前の版を 9_履歴 へ移す口（共有ドライブ込み）
     記録 = []
@@ -190,5 +200,41 @@ def test_base64でも形の違う鍵は値を出さずに止める(monkeypatch):
     import base64
     monkeypatch.setenv("作り物の鍵の変数", base64.b64encode(json.dumps({"type": "user", "x": 秘密の印}).encode()).decode())
     with pytest.raises(開けない, match="サービスアカウントの鍵の形でない") as e:
+        開く(鍵の変数名="作り物の鍵の変数")
+    assert 秘密の印 not in str(e.value)
+
+
+def _分けて置く(monkeypatch, 字, 数):
+    for n in ("作り物の鍵の変数", "作り物の鍵の変数_B64"):
+        monkeypatch.delenv(n, raising=False)
+    幅 = -(-len(字) // 数)
+    for i in range(数):
+        monkeypatch.setenv(f"作り物の鍵の変数_{i + 1}", 字[i * 幅:(i + 1) * 幅])
+
+
+@pytest.mark.parametrize("形", ["そのまま", "base64"])
+def test_名と_B64が空なら分けて置いた_1_2を順につないで読む(monkeypatch, 形):
+    """1 つの変数の長さに限りがある環境は鍵を _1・_2・… に分けて置く。空でない間だけ順につなぐ（中の改行・空白は字の端だけ落とす）。"""
+    import base64
+    字 = json.dumps(作り物の鍵)
+    if 形 == "base64":
+        字 = base64.b64encode(字.encode()).decode()
+    _分けて置く(monkeypatch, 字, 3)
+    monkeypatch.setenv("作り物の鍵の変数_2", " " + __import__("os").environ["作り物の鍵の変数_2"] + "\n")
+    monkeypatch.delenv("作り物の鍵の変数_4", raising=False)
+    monkeypatch.setenv("作り物の鍵の変数_5", "作り物の続かない値")   # _4 が無いので読まない
+    assert _google.鍵を読む(鍵の変数名="作り物の鍵の変数", 鍵のファイル=None)["private_key"] == 秘密の印
+    assert _google.分けた鍵の変数名たち("作り物の鍵の変数") == ["作り物の鍵の変数_1", "作り物の鍵の変数_2", "作り物の鍵の変数_3"]
+
+
+def test_名の変数が在れば分けた鍵は読まない(monkeypatch):
+    _分けて置く(monkeypatch, "作り物の壊れた鍵", 2)
+    monkeypatch.setenv("作り物の鍵の変数", json.dumps(作り物の鍵))
+    assert _google.鍵を読む(鍵の変数名="作り物の鍵の変数", 鍵のファイル=None)["private_key"] == 秘密の印
+
+
+def test_つないだ鍵が読めなければ値を出さず変数の名だけ言う(monkeypatch):
+    _分けて置く(monkeypatch, "{" + 秘密の印, 2)
+    with pytest.raises(開けない, match="作り物の鍵の変数_1〜作り物の鍵の変数_2 をつないだ物") as e:
         開く(鍵の変数名="作り物の鍵の変数")
     assert 秘密の印 not in str(e.value)

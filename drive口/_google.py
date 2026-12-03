@@ -205,7 +205,8 @@ def _引用(x: str) -> str:
 def 鍵を読む(*, 鍵の変数名: str, 鍵のファイル: str | None) -> dict:
     """鍵の JSON を file か環境の変数から読む。中身はサービスアカウントの JSON そのままか、その base64（どちらの形も読む）。
     環境の変数 鍵の変数名 が空か無ければ、鍵の変数名 + "_B64" も見る（環境によって名と形が違う＝台帳 K30）。
-    無い・読めない時は 開けない（訳に値を入れない・見た変数の名だけを言う）。"""
+    それも空なら、分けて置いた鍵 鍵の変数名 + "_1"・"_2"・… を空でない間だけ順につないで読む（1 つの変数の長さに
+    限りがある環境は鍵を分けて置く）。無い・読めない時は 開けない（訳に値を入れない・見た変数の名だけを言う）。"""
     if 鍵のファイル:
         try:
             with open(鍵のファイル, encoding="utf-8") as f:
@@ -216,10 +217,16 @@ def 鍵を読む(*, 鍵の変数名: str, 鍵のファイル: str | None) -> dic
     else:
         名たち = [鍵の変数名] + ([] if 鍵の変数名.endswith(鍵のbase64の尾) else [鍵の変数名 + 鍵のbase64の尾])
         名 = next((n for n in 名たち if os.environ.get(n, "").strip()), None)
-        if 名 is None:
-            raise 開けない(f"鍵が無い（環境の変数 {'・'.join(名たち)} が空か無い。--鍵のファイル か変数で渡す）")
-        字 = os.environ[名]
-        出所 = f"環境の変数 {名}"
+        if 名 is not None:
+            字 = os.environ[名]
+            出所 = f"環境の変数 {名}"
+        else:
+            分けた名たち = 分けた鍵の変数名たち(鍵の変数名)
+            if not 分けた名たち:
+                raise 開けない(f"鍵が無い（環境の変数 {'・'.join(名たち)}・{鍵の変数名}{鍵の分けた尾}1… が空か無い。"
+                              "--鍵のファイル か変数で渡す）")
+            字 = "".join(os.environ[n].strip() for n in 分けた名たち)
+            出所 = f"環境の変数 {分けた名たち[0]}〜{分けた名たち[-1]} をつないだ物"
     鍵 = 鍵の字を読む(字)
     if 鍵 is None:
         raise 開けない(f"{出所} の中身が JSON でも JSON の base64 でもない（値は出さない）")
@@ -229,6 +236,15 @@ def 鍵を読む(*, 鍵の変数名: str, 鍵のファイル: str | None) -> dic
 
 
 鍵のbase64の尾 = "_B64"
+鍵の分けた尾 = "_"
+
+
+def 分けた鍵の変数名たち(鍵の変数名: str) -> list[str]:
+    """分けて置いた鍵の変数の名（鍵の変数名_1・_2・…）を、_1 から空でない間だけ順に並べる（空か無い番で終わる）。"""
+    名たち = []
+    while os.environ.get(n := f"{鍵の変数名}{鍵の分けた尾}{len(名たち) + 1}", "").strip():
+        名たち.append(n)
+    return 名たち
 
 
 def 鍵の字を読む(字: str):
@@ -312,8 +328,9 @@ class Googleの口:
             raise LookupError(f"同じ親の下に同じ名の物が {len(fs)} つ在る（どれかを選ばずに止める・訳に名は出さない＝名が組・会社を持つ）")
         return {"id": fs[0]["id"], "name": fs[0]["name"], "mimeType": fs[0]["mimeType"]} if fs else None
 
-    def 表を読む(self, シートid: str, 範囲: str, *, _書く: bool = False) -> list[list[str]]:
-        r = self._表(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **読む形), 書く=_書く)
+    def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False, _書く: bool = False) -> list[list[str]]:
+        形 = {**読む形, "valueRenderOption": "FORMULA"} if 式で else 読む形
+        r = self._表(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **形), 書く=_書く)
         return [[セルの字(v) for v in row] for row in r.get("values", [])]
 
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None:
@@ -415,13 +432,22 @@ class Googleの口:
             {"addSheet": {"properties": {"title": t}}} for t in 足りない]}), 書く=True)
 
     def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:
-        """タブの A1 へ式を 1 つ書く（USER_ENTERED＝Sheets が式として読む。ほかの書く口は RAW のまま）。
-        式は型.json の「式」の字だけを渡す（人や表から読んだ字を通さない）。同じ式を 2 度書いても同じ。"""
+        """式だけのタブを空けて A1 に式を 1 つだけ置く（1 回の batchUpdate＝タブ全部の値と式を消す updateCells と
+        A1 へ式を置く updateCells。途中の姿を残さない）。A1 の外に値や旧い式が残ると ARRAYFORMULA が広がれず #REF! になる＝
+        A1 だけ書く道は持たない。式は型.json の「式」の字だけを渡す（人や表から読んだ字を通さない）。同じ式を 2 度置いても同じ。"""
         if not isinstance(式, str) or not 式.startswith("="):
             raise ValueError("式は = で始まる字")
         self._版を照らす(シートid, 読んだ版)
-        self._表(self._s.spreadsheets().values().update(
-            spreadsheetId=シートid, range=範囲(タブ, "A1"), valueInputOption="USER_ENTERED", body={"values": [[式]]}), 書く=True)
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
+        ss = [x for x in r.get("sheets", []) if x["properties"]["title"] == タブ]
+        if len(ss) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        sid = ss[0]["properties"]["sheetId"]
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"updateCells": {"range": {"sheetId": sid}, "fields": "userEnteredValue"}},
+            {"updateCells": {"start": {"sheetId": sid, "rowIndex": 0, "columnIndex": 0},
+                             "rows": [{"values": [{"userEnteredValue": {"formulaValue": 式}}]}],
+                             "fields": "userEnteredValue"}}]}), 書く=True)
 
     def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
         """タブ全体を守る（addProtectedRange・書くと警告が出る形＝warningOnly）。既に守りが在れば足さない（何度打っても同じ）。"""

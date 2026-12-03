@@ -92,15 +92,27 @@ class 作り物のDrive:
             raise LookupError(f"同じ親の下に同じ名の物が {len(hits)} つ在る（どれかを選ばずに止める・訳に名は出さない＝名が組・会社を持つ）")
         return hits[0] if hits else None
 
-    def 表を読む(self, シートid: str, 範囲: str) -> list[list[str]]:
+    def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False) -> list[list[str]]:
+        # 作り物は式を計算しない。試験が明示した「計算結果」だけを値として返す。
+        # 式で=True は保存した式を返し、計算結果の有無で正本の式が変わることはない。
         タブ, 行, 列 = self._範囲を割る(範囲)
         表 = self._シート(シートid)
         if タブ not in 表:
             raise 見つからない("タブが無い")
-        out = [[str(c) for c in r[列:]] for r in 表[タブ][行:]]
+        値 = 表[タブ] if 式で else self._表示(シートid, タブ)
+        out = [[str(c) for c in r[列:]] for r in 値[行:]]
         while out and not any(out[-1]):
             out.pop()
         return out
+
+    def _表示(self, シートid: str, タブ: str) -> list[list]:
+        """表示の値。A1 が ARRAYFORMULA で A1 の外に字が在れば、実の Sheets と同じく A1 は #REF!・ほかは残った字
+        （広がる所がふさがった式は広がらない）。そうでなければ試験が明示した「計算結果」か、保存した字。"""
+        g = self._シート(シートid)[タブ]
+        if g and g[0] and str(g[0][0]).upper().startswith("=ARRAYFORMULA") and any(
+                str(v).strip() for r, row in enumerate(g) for c, v in enumerate(row) if (r, c) != (0, 0)):
+            return [["#REF!", *g[0][1:]], *g[1:]]
+        return self.物[シートid].get("計算結果", {}).get(タブ, g)
 
     def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
         self.まとめて読んだ = getattr(self, "まとめて読んだ", 0) + 1
@@ -256,10 +268,13 @@ class 作り物のDrive:
         self._変えた(シートid)
 
     def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:
-        """実の口と同じ: タブの A1 へ式の字を置く（作り物は計算しない＝字のまま）。"""
+        """実の口と同じ: タブを空けて A1 へ式の字を 1 つだけ置く（作り物は計算しない＝字のまま）。"""
         if not isinstance(式, str) or not 式.startswith("="):
             raise ValueError("式は = で始まる字")
-        self.表へ書く(シートid, f"{タブ}!A1", [[式]], 読んだ版=読んだ版)
+        self._版を照らす(シートid, 読んだ版)
+        self._在るタブ(シートid, タブ)
+        self._シート(シートid)[タブ] = [[式]]
+        self._変えた(シートid)
 
     def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
         self._在るタブ(シートid, タブ)
