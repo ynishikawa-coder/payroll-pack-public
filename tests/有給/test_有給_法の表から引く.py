@@ -45,7 +45,7 @@ def _入力():
 def test_有給の表は法の表の置き場にあり有給の下に無い():
     assert (根 / "法の表" / "有給_付与日数.json").exists()
     assert not (根 / "有給" / "付与の表.json").exists()
-    assert 本の表["基準"] in 引く口.基準たち and 本の表["欠けた時"] == "止める"
+    assert 本の表["基準"] in 引く口.基準たち
 
 
 def test_有給の付与は引く口から付与日に効く行で引く(tmp_path):

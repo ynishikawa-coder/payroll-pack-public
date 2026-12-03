@@ -49,7 +49,7 @@ def 法の線を引く(始め: date | str, 終わり: date | str | None = None, 
     """集計する(法の線=…) へそのまま渡す dict。始め〜終わりは集計の期間（労働した日）。
 
     `値`＝計算に使う法の値（日の法定・週の法定）・`見張り`＝比べるだけの線・`出所`＝引いた行の字の並び。
-    表の行が無い・状態が `出た` でない線は 欠け を投げる（表の `欠けた時` は `止める`）。
+    表の行が無い・状態が `出た` でない線は 欠け を投げる（引く口と同じ＝止める）。
     """
     a = 始め.isoformat() if isinstance(始め, date) else str(始め)
     b = (終わり.isoformat() if isinstance(終わり, date) else str(終わり)) if 終わり is not None else a

@@ -14,9 +14,9 @@
 ④集計=済・⑤計算=済 か 取り込み=済・⑥納品=済 か 7_段 の 段=済み か 3_出した物 の行。規則の無い会社で 7_段 が 止めた なら 止まり=止めた（訳＝足りない物）。
 
 規則の置き場: 事務所の Drive の 9_履歴/月の表の規則_<日>.json（`--規則の日 <日>`・顧客ごとの扱いは repo に置かない＝事務所の Drive）。
-手元の file（`--規則 <規則.json>`）は試しと作り物の時だけ。両方を渡すと止める（どちらの規則か決まらない）。記録に読んだ規則の名を残す。
+記録に読んだ規則の名を残す（手元の file から読む道は持たない）。
 
-使い方: python 道具/移し/月の表.py [--根 <id>] (--規則の日 <日> | --規則 <規則.json>) [--当てる --印 <印>] [--代理の人の変数名 <名>]
+使い方: python 道具/移し/月の表.py [--根 <id>] --規則の日 <日> [--当てる --印 <印>] [--代理の人の変数名 <名>]
 終わりの値: 0＝済んだ・2＝読めない・3＝印が違う／止めた。出す字に Drive の id を入れない。
 """
 from __future__ import annotations
@@ -295,23 +295,17 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     p = argparse.ArgumentParser(description="前の形の管理表を 1_月の表 へ移す（既定は乾いた回し）")
     p.add_argument("--根", default=None)
     p.add_argument("--規則の日", default=None, help="事務所の Drive の 9_履歴/月の表の規則_<日>.json の <日>（顧客ごとの扱い）")
-    p.add_argument("--規則", default=None, help="手元の規則の JSON のファイル（試しと作り物の時だけ）")
     p.add_argument("--当てる", action="store_true")
     p.add_argument("--印", default=None)
     p.add_argument("--代理の人の変数名")
     a = p.parse_args(argv)
     try:
-        if a.規則 and a.規則の日:
-            raise 止める("--規則 と --規則の日 を両方渡さない（どちらの規則か決まらない）")
-        if not a.規則 and not a.規則の日:
+        if not a.規則の日:
             raise 止める("月の表の規則が無い＝--規則の日 <日> で事務所の 9_履歴/月の表の規則_<日>.json を渡す"
                        "（顧客ごとの扱いが無い事務所も {} の file を置く・空の規則を仮に当てて回さない）")
-        規則 = json.loads(Path(a.規則).read_text(encoding="utf-8")) if a.規則 else {}
-        規則の名 = f"手元の {Path(a.規則).name}" if a.規則 else None
         根id = 置き場の口.根を受け取る(a.根)
         口 = drive口.移しを開く(口 or drive口.開く(代理の人の変数名=a.代理の人の変数名), "道具/移し/月の表.py")
-        if a.規則の日:
-            規則, 規則の名 = 規則を読む(口, 根id, a.規則の日)
+        規則, 規則の名 = 規則を読む(口, 根id, a.規則の日)
         out = 移す(口, 根id, 規則, 当てる=a.当てる, 印=a.印, 今=今, 規則の名=規則の名)
         out["規則"] = 規則の名
     except 止める as e:
