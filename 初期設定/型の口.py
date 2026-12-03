@@ -235,6 +235,25 @@ def タブの本(シート: str, タブ名: str) -> str:
     raise KeyError(シート)
 
 
+def 式だけのタブ() -> dict[tuple[str, str], dict]:
+    """形「見る」のタブ（ARRAYFORMULA の式 1 つだけを置くタブ・例 質問と回答 の 0_一覧）→
+    {(Drive の本の名, Drive のタブの名): タブの型}。このタブへ書く道は Drive の口 式を書く（タブを空けて正本の式 1 つを置く）
+    だけ＝値を書く・行を足す はどの命令も当てない（広がる所に値が残ると式が #REF! になる）。"""
+    out = {}
+    for s in 型()["シート"]:
+        for t in s["タブ"]:
+            if t.get("形") == "見る":
+                out[(t.get("本") or s.get("名") or s["シート"], t.get("名") or t["タブ"])] = dict(t)
+    return out
+
+
+def 式だけのタブか(本: str | None, タブ: str | None) -> bool:
+    """本（Drive の名か型の中の名）とタブ（Drive の名か役の名）が 式だけのタブ を指すか。"""
+    本, タブ = str(本 or "").strip(), str(タブ or "").strip()
+    return any(t.get("形") == "見る" and 本 in {s["シート"], s.get("名") or s["シート"], t.get("本") or s["シート"]}
+               and タブ in {t["タブ"], t.get("名") or t["タブ"]} for s in 型()["シート"] for t in s["タブ"])
+
+
 def Driveの列の読み替え(シート: str) -> dict[str, str]:
     """シートの 道具の内の列の名 → Drive の列の名（例 マスタ: 会社→顧客ID・NO→社員ID）。無いシートは空。"""
     if シート == 管理表の役:   # 管理表は 管理表/型.json が持つ（道具の内と Drive の列の名は同じ）

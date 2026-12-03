@@ -53,6 +53,7 @@ def test_口に振り分けたちをnullで渡すと赤で2で終わる():
     p = subprocess.run([sys.executable, str(根 / "月次" / "答えの書き戻し.py")], input=json.dumps(入力, ensure_ascii=False),
                        capture_output=True, text=True)
     assert p.returncode == 2, p.stdout + p.stderr
+    assert not p.stderr   # 入力の欠けを traceback にせず、従来どおり JSON の赤で返す
     out = json.loads(p.stdout)
     assert out["手順"] == [] and any("振り分けたち を渡されていない" in t for t in out["赤"]), out
 

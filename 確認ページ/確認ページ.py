@@ -9,6 +9,7 @@ HTML は qa-html の 1 つの型（土台 docs-kit の skill qa-html の型。re
 from __future__ import annotations
 
 import datetime as _dt
+from dataclasses import replace
 import functools
 import hashlib
 import importlib.util
@@ -1557,7 +1558,8 @@ def _原本の字(答え) -> str:
     return 答え if isinstance(答え, str) else json.dumps(答え, ensure_ascii=False, indent=1, sort_keys=True)
 
 
-def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回答日: str, 版: str) -> dict:
+def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回答日: str, 版: str, *,
+         受領情報: dict | None = None, 原本の本文たち: dict | None = None) -> dict:
     """確認ページの答え（qa-html/2）を、事務所の根の 質問と回答（3 タブ）へ入れる書く手順にする。
 
     格子たち＝質問と回答の今のタブ（`質問と回答.読む` が受ける形・問い と 答え が要る）。問いの行たち＝その確認ページを
@@ -1566,6 +1568,9 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
     3_振り分け の候補の行（`質問と回答.読む` が問いの 選択肢の振り分け に付ける・問いを出す時に `選択肢の振り分け` で書く）。
     答え＝1 送信か送信の並び（古い順）。1 送信は qa-html/2 の JSON・写す形の貼り戻しの字・送る形のフォームの値のどれか。
     版＝今配っている版の字（`版の字`）。必ず渡す。答えの版が今より新しい・別の支給月なら赤。
+    受領情報＝{受付番号: {訂正元: {問いの鍵: 参照配列}, 効く月: {問いの鍵: YYYY-MM}}}。
+    原本に明記された訂正関係・受付時の未発行月を殻が渡す（本文から推測せず、質問月や再実行月で補わない）。
+    原本の本文たち＝{受付番号: 既存の原本本文}。再送の全体の補足・版も照らす時に渡す（原本の写しを新しく作らない）。
 
     1 つの問いの答えごとに `質問と回答.答えを原本へ入れる`: (a) 答えの原本に 1 送信を手を加えずに 1 ファイル（同じ送信は
     同じ名＝手順の中に 1 回だけ）・(b) 答え に 1 行（回答＝選んだ選択肢の見出しとひとことを書いたまま）・(c) 選んだ選択肢の振り分け・
@@ -1580,7 +1585,10 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(回答日)):
         return {**空, "赤": [f"回答日 {回答日!r} は YYYY-MM-DD でない"]}
     t = qa.読む(格子たち)
-    問いたち = {_鍵(q.鍵): q for q in t.問いたち if q.鍵}   # ページの鍵（data-qkey）→ 問い・同じ鍵が幾つもあれば下の行
+    問いたち = {_鍵(q.鍵): q for q in t.問いたち if q.鍵}
+    if len(問いたち) != sum(bool(q.鍵) for q in t.問いたち):
+        return {**空, "赤": ["質問と回答に同じ問いの鍵が複数ある（下の行で選ばない）"]}
+    受領情報, 原本の本文たち = 受領情報 or {}, dict(原本の本文たち or {})
     元の行 = {}
     for r in 問いの行たち or []:
         if k := str(r.get("問いの鍵") or "").strip():
@@ -1601,14 +1609,36 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
         if 版の赤:
             赤.append(f"受付 {p['receipt']}: {版の赤}")
             continue
-        if p["印"] in 入った:
-            知らせ.append(f"受付 {p['receipt']} はもう 質問と回答 に入っている＝何も書かない")
+        再送 = p["印"] in 入った
+        情報 = 受領情報.get(p["印"], 受領情報.get(p["receipt"], {}))
+        if (not isinstance(情報, dict) or set(情報) - {"訂正元", "効く月"}
+                or any(not isinstance(情報.get(k, {}), dict) for k in ("訂正元", "効く月"))):
+            赤.append(f"受付 {p['receipt']}: 受領情報は訂正元・効く月の dict で渡す")
             continue
-        入った.add(p["印"])
-        受付たち.append({"受付番号": p["receipt"], "版": p["version"], "古い版": 古い, "回答日": 回答日})
-        if p["free"]:
-            全体.append(p["free"])
+        if 再送:
+            # 受付番号だけでは同じ内容とは限らない。記録済みの問い回答・補足を必ず下で照らす。
+            昔 = 原本の本文たち.get(p["印"], 原本の本文たち.get(p["receipt"]))
+            if 昔 is not None:
+                old, errs = _送信を読む(昔, 回答日, 問いたち)
+                if errs or any(old.get(k) != p.get(k) for k in ("answers", "supp", "free", "version")):
+                    赤.append(f"受付 {p['receipt']}: 同じ受領原本に異なる内容がある（別の受付として保存する）")
+                    continue
+            elif p["free"]:
+                赤.append(f"受付 {p['receipt']}: 全体の補足を持つ再送は、既存の原本本文も渡して照らす")
+                continue
+        else:
+            入った.add(p["印"])
+            受付たち.append({"受付番号": p["receipt"], "版": p["version"], "古い版": 古い, "回答日": 回答日})
+            if p["free"]:
+                全体.append(p["free"])
         本文 = _原本の字(答)
+        原本の本文たち[p["印"]] = 答
+        この受領の行 = [a for a in t.答えたち if qa.原本の名の送信(a.原本リンク) == p["印"]]
+        受ける鍵 = {q.鍵 for k, q in 問いたち.items() if p["answers"].get(k) or p["supp"].get(k)}
+        if 再送 and {a.鍵 for a in この受領の行} - 受ける鍵:
+            赤.append(f"受付 {p['receipt']}: 同じ受付から記録済みの問いの答えが消えている")
+            continue
+        この送信の手順 = []
         for 鍵, q in 問いたち.items():
             値たち, s = p["answers"].get(鍵, []), p["supp"].get(鍵, "")
             if not 値たち and not s:
@@ -1627,15 +1657,49 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
             if not 年度 and any(f.何を in 段.年度つきの名 for f in q.選択肢の振り分け.get(選んだ, ())):
                 知らせ.append(f"問い {q.鍵} は年度つきの名（{'・'.join(段.年度つきの名)}）を振り分けるが、問いの行に 年度 が無い"
                            "＝答えの 年度 は空・書き戻しは止まる。特別徴収税額の通知書の年度を問いの行の 年度 に付けて出し直す")
-            for 手 in qa.答えを原本へ入れる(q, 選んだ, 回答, 回答日, p["印"], 原本の本文=本文, 年度=年度):
+            訂正 = (情報.get("訂正元") or {}).get(q.鍵, (情報.get("訂正元") or {}).get(鍵))
+            月 = (情報.get("効く月") or {}).get(q.鍵, (情報.get("効く月") or {}).get(鍵, ""))
+            try:
+                steps = qa.答えを原本へ入れる(q, 選んだ, 回答, 回答日, p["印"], 原本の本文=本文, 年度=年度,
+                                           今の表=t, 訂正元=訂正, 効く月=月, 補足あり=bool(s.strip()))
+            except ValueError as e:
+                赤.append(f"受付 {p['receipt']}・問い {q.鍵}: {e}")
+                continue
+            for 手 in steps:
                 if 手["する"] == "ファイルを作る":
                     if 手["名"] in 作った:
                         continue
                     作った.add(手["名"])
-                手順.append(手)
+                この送信の手順.append(手)
+            _貼り戻しの表を進める(t, steps)
+            問いたち[鍵] = next(x for x in t.問いたち if x.鍵 == q.鍵)
+        if 再送:
+            知らせ.append(f"受付 {p['receipt']} はもう 質問と回答 に入っている＝" +
+                       ("原本は重ねず、未完了の振り分け・状態を再開する" if この送信の手順 else "何も書かない"))
+        手順 += この送信の手順
     if 赤:
         return {**空, "知らせ": 知らせ, "赤": 赤}
     return {"受付たち": 受付たち, "手順": 手順, "全体の補足": "\n".join(全体), "知らせ": 知らせ, "赤": []}
+
+
+def _貼り戻しの表を進める(t, 手順):
+    """同じ呼出しの次の受領も、先に組んだ原本・振分・状態で照らす。外部には書かない。"""
+    for step in 手順:
+        if step.get("する") == "行を足す":
+            if step.get("タブ") == qa.Driveのタブ("答え"):
+                t.答えたち.extend(qa.行で受ける("答え", r) for r in step["値"])
+            elif step.get("タブ") == qa.Driveのタブ("振り分け"):
+                t.振り分けたち.extend(qa.行で受ける("振り分け", r) for r in step["値"])
+        elif step.get("する") == "値を書く" and step.get("タブ") == qa.Driveのタブ("問い"):
+            m = re.fullmatch(r"([A-Z]+)(\d+)(?::[A-Z]+\d+)?", step.get("範囲", ""))
+            if not m:
+                continue
+            col = 0
+            for ch in m[1]:
+                col = col * 26 + ord(ch) - ord("A") + 1
+            逆 = {v: k for k, v in qa.問いの列.items()}
+            値 = {逆[h]: v for h, v in zip(qa.見出し("問い")[col - 1:], step["値"][0]) if h in 逆}
+            t.問いたち[:] = [replace(q, **値) if q.行 == int(m[2]) else q for q in t.問いたち]
 
 
 def _状況(役: str) -> str:
@@ -1643,18 +1707,43 @@ def _状況(役: str) -> str:
 
 
 def 管理表の行(会社の一覧: list, 会社: str, 支給月: str | None, 用: str, 何のための質問か: str, 問いの数: int, URL: str,
-             載せた日: str, 支給の月=None) -> dict:
+             載せた日: str, 支給の月=None, *, 実送付日時: str = "", 実送付根拠: str = "",
+             ページ版: str = "", 問いの鍵=None) -> dict:
     """管理表「確認ページ」タブの 1 行（管理表/ の書く口の 行たち に渡す形）。支給年月は 6 桁の YYYYMM（支給月が None＝全社の決まりなら空）。
     会社の一覧: 管理表「会社」の今の値（get_values のまま）。会社（顧客ID か呼び名）の顧客ID をここから引く
     （振らない）。引けない（一覧に無い・同じ呼び名が 2 行）時は行を作らずに拒む（口は終わりの値 2）。"""
     if 用 not in 用たち:
         raise ValueError(f"用 {用!r} は {'・'.join(用たち)} のどれか")
     c = 会社を引く(会社の一覧, 会社)
+    証拠 = {k: "" for k in ("実送付日時", "実送付根拠", "ページ版", "問いの鍵", "実送付版", "実送付問いの鍵")}
+    if 実送付日時 or 実送付根拠:
+        from datetime import datetime
+        if not (実送付日時 and 実送付根拠 and ページ版 and isinstance(問いの鍵, list)):
+            raise _表.拒む("確認ページ: 実送付日時・実送付根拠・ページ版・問いの鍵の並びをそろえる")
+        try:
+            d = datetime.fromisoformat(実送付日時)
+            if d.tzinfo is None:
+                raise ValueError("時差が無い")
+        except ValueError as e:
+            raise _表.拒む("確認ページ: 実送付日時は時差つき日時で渡す") from e
+        keys = [str(k).strip() for k in 問いの鍵]
+        if any(not k for k in keys) or len(set(keys)) != len(keys) or len(keys) != int(問いの数):
+            raise _表.拒む("確認ページ: 問いの鍵は空・重複がなく、問いの数と一致する並びで渡す")
+        証拠 = {"実送付日時": 実送付日時, "実送付根拠": 実送付根拠, "ページ版": ページ版,
+              "問いの鍵": json.dumps(keys, ensure_ascii=False), "実送付版": ページ版,
+              "実送付問いの鍵": json.dumps(keys, ensure_ascii=False)}
+    elif ページ版 or 問いの鍵 is not None:
+        if not ページ版 or not isinstance(問いの鍵, list):
+            raise _表.拒む("確認ページ: 現在のページ版と問いの鍵の並びをそろえる")
+        keys = [str(k).strip() for k in 問いの鍵]
+        if any(not k for k in keys) or len(set(keys)) != len(keys) or len(keys) != int(問いの数):
+            raise _表.拒む("確認ページ: 問いの鍵は空・重複がなく、問いの数と一致する並びで渡す")
+        証拠.update({"ページ版": ページ版, "問いの鍵": json.dumps(keys, ensure_ascii=False)})
     return {
         "顧客ID": c["顧客ID"], "載せた日": 載せた日, "会社": c["会社"],
         "支給年月": 支給月の字.字にする(*支給月の字.読む(支給月の名(支給月, 支給の月)), "年月") if 支給月 else "",
         "何の確認か": 用, "何のための質問か": 何のための質問か, "問いの数": 問いの数,
-        "確認ページ": URL, "答えていただいた日": "", "答えた方": "", "状況": _状況("待ち"),
+        "確認ページ": URL, "答えていただいた日": "", "答えた方": "", "状況": _状況("待ち"), **証拠,
     }
 
 
@@ -1683,8 +1772,9 @@ def お答えの行(前の行: dict, 答えていただいた日: str, 答えた
 
 
 def 段を済ます(支給年月, 回="月") -> dict:
-    """月の表の段②質問 の 済んだ日 の頼み（月次/月の表.頼み）だけを書く手順にして返す（当てるのは 月次/書く手順を当てる.py --段 2）。
-    問いを配った後に 1 度呼ぶ。問いが 0 の月も呼ぶ（② は 問いを出す段を回した事＝0 でも済む）。ページは作り直さない。"""
+    """質問工程を実行した旧履歴の頼み。現在の送付完了を表す頼みではない。
+    実送付は管理表「確認ページ」の日時・根拠・版・問いの鍵で判定する。
+    問いがゼロでも、この呼出しだけから現在の工程を不要・完了にはしない。"""
     from 月次 import 月の表 as 月
     return {"書く手順": [月.頼み(月.表.段たち[1], 支給年月, 回)]}
 
@@ -1699,7 +1789,8 @@ def _口(名: str, 入力: dict):
     if 名 == "検査":
         return {"赤": 問いの検査(入力["問い"], 入力.get("内部の言葉", ()))}
     if 名 == "貼り戻し":
-        return 貼り戻し(入力["格子たち"], 入力["問い"], 入力["答え"], 入力["回答日"], 入力.get("版"))   # 版を省くと赤
+        return 貼り戻し(入力["格子たち"], 入力["問い"], 入力["答え"], 入力["回答日"], 入力.get("版"),
+                    受領情報=入力.get("受領情報"), 原本の本文たち=入力.get("原本の本文たち"))   # 版を省くと赤
     if 名 == "管理表の行":
         try:
             return 管理表の行(**入力)
@@ -1713,12 +1804,17 @@ def _口(名: str, 入力: dict):
     raise 口の引数.知らない口(f"知らない口: {名!r}（{'・'.join(口たち)} のどれか）")
 
 
-if __name__ == "__main__":
-    名 = 口の引数.口の名(sys.argv[1:], 口たち, f"使い方: python3 確認ページ/確認ページ.py <{'|'.join(口たち)}> < 入力.json")
+def main(引数: list[str]) -> int:
+    """CLI の口。名は関数の中に置く（モジュールの頭で 名 を置くと、口が呼ぶ関数 名() を隠して動かない）。"""
+    口の字 = 口の引数.口の名(引数, 口たち, f"使い方: python3 確認ページ/確認ページ.py <{'|'.join(口たち)}> < 入力.json")
     try:
-        out = _口(名, json.load(sys.stdin))
+        out = _口(口の字, json.load(sys.stdin))
     except 口の引数.知らない口 as e:
         口の引数.使い方を誤った(str(e))
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
     print()
-    sys.exit(2 if isinstance(out, dict) and out.get("赤") else 0)
+    return 2 if isinstance(out, dict) and out.get("赤") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

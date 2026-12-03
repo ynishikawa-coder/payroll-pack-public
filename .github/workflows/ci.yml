@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 # 同じ PR に次の push が来たら、その PR の古い実行を取り消す（古い先端の結果は要らない・走り切ると Actions の分を払う）。
 # main への push は 1 回ずつ別の group（run_id）＝取り消しも順番待ちの差し替えも起きない。
@@ -43,7 +45,18 @@ jobs:
           test -f "$f"
           echo "QA_HTML_CHECK=$f" >> "$GITHUB_ENV"
       - name: 検査
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAYROLL_CI_EVIDENCE: ${{ runner.temp }}/evidence.json
         run: bash scripts/check_all.sh
-      # 確認ページの検査の試験を名で出す（skip でなく pass した記録を CI に残す）。
-      - name: 確認ページの検査の試験を名で見る
-        run: python -m pytest -v -rs -k "qa_html or 検査の道具" tests/確認ページ
+      # 成功した PR の実 checkout・依存・道具・コマンドだけ。repo に結果台帳を置かない。
+      # main は同じ repo の該当 PR と同条件の場合だけ使い、取れなければ全件を回す。
+      - name: この PR の検査結果を残す
+        if: github.event_name == 'pull_request' && success()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-evidence-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7

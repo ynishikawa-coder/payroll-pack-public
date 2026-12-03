@@ -108,18 +108,19 @@ def _条件たち(it: dict) -> list[dict]:
     return [] if not 要る else [要る] if isinstance(要る, dict) else list(要る)
 
 
-def _条件を満たすか(要る: dict, 入力: dict):
+def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = False):
     if "どれか" in 要る:   # {"どれか": [条件…]}＝1 つでも満たせば要る
-        答え = [_条件を満たすか(c, 入力) for c in 要る["どれか"]]
+        答え = [_条件を満たすか(c, 入力, 芯の条件=芯の条件) for c in 要る["どれか"]]
         return True if True in 答え else (None if None in 答え else False)
-    値たち = {読み(効く値(要る["項目"], 入力))}
+    読む = (lambda v: _芯の設定.条件の値(要る["項目"], v)) if 芯の条件 else 読み
+    値たち = {読む(効く値(要る["項目"], 入力))}
     for 段名 in ("勤務の型", "人"):
         for r in 入力.get(段名) or ():
-            値たち.add(読み(r.get(要る["項目"])))
+            値たち.add(読む(r.get(要る["項目"])))
     値たち -= {None, ""}
     if not 値たち:
         return None
-    return bool(値たち & {読み(v) for v in 要る["値"]})
+    return bool(値たち & {読む(v) for v in 要る["値"]})
 
 
 def 要るか(it: dict, 入力: dict):
@@ -128,7 +129,7 @@ def 要るか(it: dict, 入力: dict):
     答え = [_条件を満たすか(要る, 入力) for 要る in _条件たち(it)]
     if False in 答え:
         return False
-    if it.get("項目") and False in (_条件を満たすか(要る, 入力) for 要る in _芯の設定.要る時(it["項目"])):
+    if it.get("項目") and False in (_条件を満たすか(要る, 入力, 芯の条件=True) for 要る in _芯の設定.要る時(it["項目"])):
         return False   # 芯の表の 要る時（正本）で会社の決まりに当たらないと分かった名は聞かない。分からない間は聞く（止める側）
     return None if None in 答え else True
 

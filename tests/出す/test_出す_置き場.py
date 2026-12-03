@@ -7,6 +7,7 @@
 回すは作り物（tests/出す/test_出す.py の 回す口）。
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,6 +25,11 @@ import 作り物の顧客ID as 顧客  # noqa: E402
 from 作り物のDriveの版 import 写しの行, 版の行, 版を置く  # noqa: E402
 
 手, 出す = 元.手, 元.出す
+
+
+def _業務の名と親(d):
+    """業務ファイルの作成・移動だけを照合する。月次状態の再開記録は別に残る。"""
+    return {k: (v["name"], v["親"]) for k, v in d.物.items() if not v["name"].startswith(("月の状態_", "月の根拠_"))}
 
 
 一覧の頭 = 型の口.見出し("管理表", "会社")
@@ -75,7 +81,11 @@ def _事務所(月のフォルダ=("2099.01支給（12月分）",), *, 前の年
     換 = 型の口.Driveの列の読み替え(型の口.名("マスタ"))
     d = 作り物のDrive()
     根 = d.根を作る()
-    管理 = d.シートを作る(根, 型の口.Driveの名("管理表"), [元.月のタブ, 表.Driveのタブ("出した物")])
+    管理 = d.シートを作る(根, 型の口.Driveの名("管理表"), [表.Driveのタブ(t["タブ"]) for t in 表.型()["タブ"]])
+    for t in 表.型()["タブ"]:
+        name, header = 表.Driveのタブ(t["タブ"]), 表.見出し(t["タブ"])
+        d.格子を広げる(管理, name, 1000, max(26, len(header)))
+        d.表へ書く(管理, f"'{name}'!A1", [header])
     月の行たち = []   # 月の表の行を起こすのは ①の道具＝支度で置く（①〜⑤ 済み・⑥ は 出す が書く）
     for m in dict.fromkeys(f.split("（")[0] for f in (手.月, *月のフォルダ)):
         行 = dict(zip(元.月の見出し, 元.月の行()))
@@ -229,7 +239,7 @@ def test_置き場の表から1命令で読む_回す_書く(monkeypatch, tmp_pa
 @pytest.mark.parametrize("月のフォルダ", [(), ("2099.01支給（12月分）", "2099.01支給（1月分）")])
 def test_月のフォルダが1つに決まらなければ何も作らず止める(monkeypatch, tmp_path, capsys, 月のフォルダ):
     d, 根, _ = _事務所(月のフォルダ)
-    前 = {k: (v["name"], v["親"]) for k, v in d.物.items()}
+    前 = _業務の名と親(d)
     code = _main(monkeypatch, tmp_path, d, 根, {})
     out = json.loads(capsys.readouterr().out)
     assert code == 2 and out["出した"] is False
@@ -237,7 +247,7 @@ def test_月のフォルダが1つに決まらなければ何も作らず止め�
         assert any(f"{len(月のフォルダ)} つ" in r for r in out["赤"]), out
     else:   # 月のフォルダが無い＝勤怠が来ていない。隠れた訳（名が読めない・外に置いた・共有が切れた）も言う
         assert any("この月の勤怠が来ていない（2099-01 の月のフォルダが無い）" in r and "隠れた訳" in r for r in out["赤"]), out
-    assert {k: (v["name"], v["親"]) for k, v in d.物.items()} == 前
+    assert _業務の名と親(d) == 前
 
 
 def test_型39の木から計算の元を全部読む(monkeypatch, capsys):
@@ -301,12 +311,15 @@ def test_型39の木から計算の元を全部読む(monkeypatch, capsys):
 
 
 def _回して読む(monkeypatch, capsys, 会社の字):
-    """--会社 に 会社の字 を渡して 1 命令で出し、(月を回す が受けた会社, stdout, 出た取り込み, 管理表の月の表) を返す。
+    """--会社 に 会社の字 を渡して 1 命令で出し、(受けた会社, stdout, 出た取り込み, 根拠を展開した月の表, 実行ID) を返す。
     月を回す は作り物だが、月次と同じく 会社 の列で行を絞る（渡った字が行の 会社 と合わなければ人が 0 人になる）。"""
     import drive口
     import 月次
+    from drive口.置き場 import 会社の置き場
     from 月次 import 年の台帳を起こす as 年
+    from 月次 import 月の根拠の保存 as 保存
     d, 根, ids = _事務所()
+    monkeypatch.setattr(月の字, "_今", lambda: "2099-01-20T10:00:00+09:00")
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     受け = {}
 
@@ -325,10 +338,34 @@ def _回して読む(monkeypatch, capsys, 会社の字):
     assert code == 0 and out["出した"] is True, out
     出す物 = ids[f"2099.01支給（12月分）/{元.名と版.出す置き場}"]
     出た = d.表を読む(d.名で引く(出す物, out["置いた"][0]["名"])["id"], "'取り込み'!A1:Z")
-    月 = d.表を読む(ids["管理表"], f"'{元.月のタブ}'!A1:Z")
+    月 = [list(r) for r in d.表を読む(ids["管理表"], f"'{元.月のタブ}'!A1:ZZ")]
+    月の行たち = 表.行の辞書(表.月の表, 月)
+    assert len(月の行たち) == 1
+    月の行 = 月の行たち[0]
+    p = 会社の置き場(d, 根, 会社の字)
+    assert 保存.参照か(json.loads(月の行["進捗の根拠"]))
+    根拠 = 月の字._根拠を読む(月の行, 口=d, 置き場=p, 支給年月="209901", 回="月")
+    # 参照先の実物・SHA256を読戻し、実行IDだけを別比較にする。工程・残件・保存した全事実は残す。
+    実行IDたち, 記録たち = set(), []
+    assert 根拠["反映した記録"]
+    for 名 in 根拠["反映した記録"]:
+        f = d.名で引く(p[型の口.名("履歴")], 名)
+        assert f is not None
+        記録 = json.loads(d.字を読む(f["id"]))
+        assert {k: 記録[k] for k in ("顧客ID", "支給年月", "回")} == {
+            "顧客ID": 顧客.自社, "支給年月": "209901", "回": "月"}
+        for 段 in ("事実", "変更", "失敗"):
+            if 記録[段]:
+                実行ID = 記録[段].pop("実行ID")
+                assert isinstance(実行ID, str) and re.fullmatch(r"[0-9a-f]{32}", 実行ID)
+                実行IDたち.add(実行ID)
+        記録たち.append(記録)
+    根拠["反映した記録"] = sorted(記録たち, key=lambda x: json.dumps(x, ensure_ascii=False, sort_keys=True))
+    月[1][月[0].index("進捗の根拠")] = json.dumps(根拠, ensure_ascii=False, sort_keys=True)
     for p in out["置いた"]:
         p.pop("url", None)
-    return 受け["会社"], out, 出た, 月
+    out["月の表"].pop("状態更新日時")   # 呼び方を変えて別々に実行した時刻だけは異なる
+    return 受け["会社"], out, 出た, 月, 実行IDたち
 
 
 def test_会社は顧客IDで渡しても呼び名で渡しても同じ人と出力になる(monkeypatch, capsys):
@@ -340,6 +377,7 @@ def test_会社は顧客IDで渡しても呼び名で渡しても同じ人と出
     assert len(a[2]) > 1 and a[2] == b[2]   # 出す人と出した表が同じ（0 人でない）
     assert a[1] == b[1] and a[1]["顧客ID"] == 顧客.自社 and "会社" not in a[1]   # 出す の返りは顧客ID だけ（会社名を出さない）
     assert a[3] == b[3] and [r[0] for r in a[3][1:]] == [顧客.自社]   # 月の表の行は顧客ID の 1 行（行を足さない）
+    assert a[4] and b[4] and a[4].isdisjoint(b[4])   # 別々の業務実行には別の実行IDを残す
 
 
 def test_回が月で事務所の根に質問と回答が無ければ前の置き場を読まず赤で止まる(monkeypatch, capsys):
@@ -352,13 +390,13 @@ def test_回が月で事務所の根に質問と回答が無ければ前の置�
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     呼んだ = []
     monkeypatch.setattr(月次, "月を回す", lambda *a, **k: 呼んだ.append(1))
-    前 = {k: (v["name"], v["親"]) for k, v in d.物.items()}
+    前 = _業務の名と親(d)
     code = 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", "給与", "--根", 根])
     out = json.loads(capsys.readouterr().out)
     assert code != 0 and out["出した"] is False, out
     assert any("質問と回答 が無い" in r for r in out["赤"]), out
     assert not 呼んだ
-    assert {k: (v["name"], v["親"]) for k, v in d.物.items()} == 前   # 何も作らない・移さない
+    assert _業務の名と親(d) == 前   # 業務の物を作らない・移さない
 
 
 @pytest.mark.parametrize("事務所のルール, 訳", [(None, "事務所のルール が無い"),
@@ -372,13 +410,13 @@ def test_事務所のルールに給与ソフトの形が無ければ赤で止�
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     呼んだ = []
     monkeypatch.setattr(月次, "月を回す", lambda *a, **k: 呼んだ.append(1))
-    前 = {k: (v["name"], v["親"]) for k, v in d.物.items()}
+    前 = _業務の名と親(d)
     code = 出す.main(["--会社", 手.会社, "--支給年月", "209901", "--回", "給与", "--根", 根])
     out = json.loads(capsys.readouterr().out)
     assert code != 0 and out["出した"] is False, out
     assert any(訳 in r for r in out["赤"]), out
     assert not 呼んだ
-    assert {k: (v["name"], v["親"]) for k, v in d.物.items()} == 前
+    assert _業務の名と親(d) == 前
 
 
 def test_締まった勤怠のタブが無い月は計算しない(monkeypatch, capsys):

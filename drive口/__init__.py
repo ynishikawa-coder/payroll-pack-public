@@ -18,7 +18,7 @@ from typing import Protocol, runtime_checkable
 class Drive口(Protocol):
     def 子を並べる(self, フォルダid: str) -> list[dict]: ...  # {"id","name","mimeType"}
     def 名で引く(self, 親id: str, 名: str) -> dict | None: ...  # 子の 1 つ（無ければ None・2 つ以上なら LookupError）
-    def 表を読む(self, シートid: str, 範囲: str) -> list[list[str]]: ...  # A1 記法（"タブ名!A1:Z"）
+    def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False) -> list[list[str]]: ...  # A1 記法。式で=True は計算結果でなくセルの式を読む
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None: ...  # 読んだ版＝版を読む の返り（違えば 版が違う で書かずに止める）
     def 表へ足す(self, シートid: str, 範囲: str, 値: list[list]) -> None: ...
     def タブを並べる(self, シートid: str) -> list[str]: ...
@@ -41,7 +41,7 @@ class Drive口(Protocol):
     def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None: ...  # 既定の口（開く・作り物）では 消せない で止まる。消しを開く で開けた口だけが消す（1 起点。今の行が読んだ行と違えば 版が違う で消さない）
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]: ...  # タブ → (行の数, 列の数)＝タブの格子（その外のセルへは書けない）
     def 格子を広げる(self, シートid: str, タブ: str, 行の数: int, 列の数: int) -> None: ...  # 格子を少なくともこの大きさへ（狭めない・同じ頼みを 2 度届けても同じ）
-    def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None: ...  # タブの A1 に式を 1 つ書く（式だけのタブ）
+    def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None: ...  # 式だけのタブを空けて A1 に式を 1 つだけ置く（A1 の外の値・式も消す＝ARRAYFORMULA が広がれる・値を書く道は持たない）
     def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None: ...  # タブに守り（人が書けば知らせる）を付ける（在れば何もしない）
     def 版の履歴を読む(self, file_id: str) -> list[dict]: ...  # file の版の履歴 [{"いつ": RFC3339, "誰": 書いた人の名か宛名}]（古い順・書いた記録の点検が突き合わせる）
 
@@ -180,6 +180,20 @@ def 同じ行(a: list, b: list) -> bool:
     return 揃える(a) == 揃える(b)
 
 
+def 見出しを移す途中か(元: list[list], 先: list[list]) -> bool:
+    """先が元の見出しを書きかけた空の表か。先の非空セルが元と同じ位置・字の時だけ True。
+    完成した見出し・値の在る表・違う字の表は False（途中と推して上書きしない）。"""
+    if not 元 or not 元[0]:
+        return False
+    def 字(c):
+        return 字にする("" if c is None else str(c)).strip()
+    頭 = [字(c) for c in (先[0] if 先 else [])]
+    元の頭 = [字(c) for c in 元[0]]
+    if 同じ行(頭, 元の頭) or any(字(c) for r in 先[1:] for c in r):
+        return False
+    return all(not c or (k < len(元の頭) and c == 元の頭[k]) for k, c in enumerate(頭))
+
+
 def 範囲(タブ: str, セル: str = "A1:ZZ") -> str:
     """タブの名とセル → Sheets の範囲の字（'タブ'!セル）。タブの名の ' は '' にする（そのままだと範囲が読めない・別のタブを指す）。
     範囲は使う側で f"'{タブ}'!…" と組まず、ここ 1 か所で組む。"""
@@ -221,7 +235,7 @@ def 要る格子(セル: str, 値: list[list]) -> tuple[int, int]:
 def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイル: str | None = None,
         代理の人の変数名: str | None = None, 命令: str | None = None) -> Drive口:
     """実の Google Drive を開く。鍵は 鍵のファイル（path）か、環境の変数 鍵の変数名 の中身（サービスアカウントの JSON そのままか、
-    その base64。変数が空なら 鍵の変数名 + "_B64" も読む＝_google.鍵を読む）。代理の人の変数名 を渡すと、その変数の中身（メールの
+    その base64。変数が空なら 鍵の変数名 + "_B64" も、それも空なら分けて置いた 鍵の変数名 + "_1"・"_2"・… をつないで読む＝_google.鍵を読む）。代理の人の変数名 を渡すと、その変数の中身（メールの
     宛名）を代理の人にする。鍵が無い・読めない・google の module が無い時は 開けない で止める（訳に鍵の値を入れない）。
     返す口は 書いた記録の口（書く面の全部の書き込みを 9_履歴/書いた記録_<YYYY-MM> に 1 行ずつ残す＝台帳 K21）。
     命令＝記録に書く命令の名（既定は動いている file の repo の根からの path と渡した引数の名）。"""
@@ -453,11 +467,13 @@ def 記録の根を決める(口, 根id: str) -> None:
 版を照らさない命令: dict[str, str] = {
     "道具/移しを当てる.py --Driveの版を書く": "版の違う Drive に版を書く道（版を照らすと書けない）。照らさない内の口を呼ぶのはこの道の 2 関数だけ"
                                              "（tests/作り物/test_作り物_Driveの版.py）。作業中の版は写しの印の在る Drive にだけ書く",
+    "初期設定/事務所を起こす.py": "空の事務所の根に事務所の物を型から起こす（起こす前は管理表も版の行も無い＝照らす物が無い）。"
+                                 "根の子が 1 つでも在れば何も書かずに止める（tests/作り物/test_作り物_事務所を起こす.py）",
 }
 # 移しの命令（Drive を前の版の形からパックの版の形へ移す命令）と、その訳の表＝正本はここ 1 か所（段 1 の親の決め・2026-12-01）。
 # この表の命令が 移しを開く で包んだ口だけ、版の照らしが「Drive の版がパックの版より前の正しい印」を通す（移してから
-# --Driveの版を書く の順を通すため）。空・読めない・パックより新しい・印の形でない は止める。作業中のパックは写しの印の在る
-# Drive だけ（本番は止める）。ほかの命令は同じ版でなければ止める（tests/作り物/test_作り物_移しの口.py が見る）。
+# --Driveの版を書く の順を通すため）。空は初回の移行と名指した口だけ通し、読めない・パックより新しい・印の形でない は止める。
+# 作業中のパックは写しの印の在る Drive だけ（本番は止める）。ほかの命令は同じ版でなければ止める。
 移しの命令: dict[str, str] = {
     "道具/移しの点検.py": "前の版の Drive を読み、パックの版の形へ移す案を出す（読むだけ）",
     "道具/移しを当てる.py": "移しの点検の案を前の版の Drive へ当てる（当て終えてから --Driveの版を書く で版を書く）",
@@ -469,10 +485,11 @@ def 記録の根を決める(口, 根id: str) -> None:
 
 
 class _移す口:
-    """移しを開く の返り: 包んだ口をそのまま渡し、版の照らしに「移しの命令の口」と知らせる印だけを持つ。"""
+    """移しを開く の返り: 移しの文脈（命令・旧タブを引く口・初回か）だけを持ち、Drive の読み書きは包んだ口へ渡す。"""
 
-    def __init__(self, 口, 命令: str) -> None:
+    def __init__(self, 口, 命令: str, 前のタブ, 初回: bool) -> None:
         self._口, self.移しの命令 = 口, 命令
+        self._前のタブ, self._初回 = 前のタブ, 初回
 
     def __getattr__(self, 名):
         if 名 == "_口":
@@ -480,22 +497,49 @@ class _移す口:
         return getattr(self._口, 名)
 
 
-def 移しを開く(口, 命令: str):
-    """名指しの移しの命令だけが、前の版の Drive を通す口を開ける（命令＝repo の根からの path）。表に無い命令は 版が違う で止める。"""
+def 移しを開く(口, 命令: str, *, 前のタブ=None, 初回: bool = False):
+    """名指しの命令だけが移しの文脈を開ける（命令＝repo の根からの path）。表の外は 版が違う で止める。
+    前のタブ＝タブの名たちから旧既定のタブを引く callback（旧名は移しの部品だけが知る）。
+    初回=True は版の行がまだ無い・空の Drive も移しに通す（見出しと作業中の写しの確認は省かない）。
+    同じ命令で包み直す時は、既に持つ文脈を落とさない。普通の口を変えず、他の命令へは引き継がない。"""
     if 命令 not in 移しの命令:
         raise 版が違う(f"前の版の Drive を通す口を開いてよい命令の表（drive口.移しの命令）に「{命令}」が無い＝開かない")
-    return 口 if 移しの命令か(口) == 命令 else _移す口(口, 命令)
+    前 = _移しの文脈(口)
+    if 前 is not None and 前.移しの命令 == 命令:
+        前のタブ = 前のタブ if 前のタブ is not None else 前._前のタブ
+        初回 = 初回 or 前._初回
+        if 前のタブ is 前._前のタブ and 初回 == 前._初回:
+            return 口
+    return _移す口(口, 命令, 前のタブ, 初回)
 
 
-def 移しの命令か(口) -> str | None:
-    """包みの中（._口 で包む物）を辿り、移しを開く の口なら命令の名を返す（無ければ None）。"""
+def _移しの文脈(口) -> _移す口 | None:
+    """包みの中（._口 で包む物）を辿り、最も外側の移しの文脈を返す。"""
     for _ in range(10):
         if isinstance(口, _移す口):
-            return 口.移しの命令
+            return 口
         口 = vars(口).get("_口") if hasattr(口, "__dict__") else None
         if 口 is None:
             return None
     return None
+
+
+def 移しの命令か(口) -> str | None:
+    """包みの中の移しの命令の名（無ければ None）。"""
+    文脈 = _移しの文脈(口)
+    return 文脈.移しの命令 if 文脈 is not None else None
+
+
+def 移しの前のタブ(口):
+    """移しの文脈だけが持つ、旧既定のタブを引く callback（無ければ None）。"""
+    文脈 = _移しの文脈(口)
+    return 文脈._前のタブ if 文脈 is not None else None
+
+
+def 移しの初回か(口) -> bool:
+    """版が空の Drive を通してよい初回の移しの文脈か（普通の口・既定の移しは False）。"""
+    文脈 = _移しの文脈(口)
+    return bool(文脈 is not None and 文脈._初回)
 
 
 # 版を照らす入口（drive口/置き場.py の名）。どれも 事務所の物 を通り、版が違えば 版が違う で止まる（試験が作り物で確かめる）。
@@ -532,3 +576,9 @@ def 消しを開く(口: Drive口, 命令: str) -> Drive口:
     if isinstance(口, _消せる口):
         口 = 口._口
     return _消せる口(口, 命令, 開ける)
+
+
+# 根の id を出す字の全部から伏せる（drive口 を import した process の標準出力・標準エラーを 1 回だけ包む。正本は drive口/根を伏せる.py）
+from drive口 import 根を伏せる as _根を伏せる  # noqa: E402
+
+_根を伏せる.包む()

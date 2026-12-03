@@ -1,9 +1,9 @@
-"""前の答えを照らす口（確認ページ/前の答え.py・qa-prior/1）の試験。表は作り物だけ。
+"""前の答えを照らす口（qa-prior/1）の試験。表・原本URL・対象はすべて作り物。
 
-防ぐ故障: 質問と回答で答え済みの問いを、同じ鍵・新しい鍵・言い回しを変えた字で事務所の担当者へ出す。「分からない」や出し直しの行を
-答え済みと数えて聞くべき問いを落とす。表が渡されない・読めない時に黙って全部 checked にする（check.mjs が緑にしてしまう）。
-値の表の命令（prior_check_cmd）が実際にこの口を呼ぶ事も、命令の字のまま走らせて見る。
+防ぐ故障: 原本・確認範囲・実振り分けが一致する既答を再質問する／本文類似や受領順だけで未回答を閉じる。
+部分回答・訂正元不明・別の人・別月は閉じない。読めない入力を黙って checked にせず、CLI の保護も保つ。
 """
+import contextlib
 import io
 import json
 import os
@@ -11,31 +11,63 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 根 = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(根 / "確認ページ"))
 import 前の答え as P  # noqa: E402
 sys.path.insert(0, str(根))
 from 初期設定 import 質問と回答 as qa  # noqa: E402
 
-# 行 = (問いの鍵, 顧客ID, 対象, 問いの文, 回答, 反映先)。回答が空なら答え の行は無い。対象 か 反映先 があれば 振り分け の行を書く
+会社 = "作り物の会社"
+別会社 = "別の作り物の会社"
+
+
+def 範囲(項目, 対象="会社", *, 単位="支給月", 開始="2099-01"):
+    return [{"段": "会社" if 対象 == "会社" else "人", "対象": 対象, "項目": 項目,
+             "適用": {"単位": 単位, **({"開始": 開始} if 開始 else {})}}]
+
+
+休憩 = 範囲("時間.休憩の表")
+通勤 = 範囲("委託.通勤日額", "1")
+端数 = 範囲("端数.時間給の丸め")
+支給日 = 範囲("支払.支給日")
+退勤二郎 = 範囲("退勤の時刻", "2", 単位="日付", 開始="2099-01-05")
+
+
+def 記録(鍵, 文, 確認範囲, 回答="", *, 値=None, 社=会社, 仕事="締め", 月="2099-01", 月ごと="毎月", 原本=None, 訂正元=None):
+    """原本と意味を別々に明示する。値がある時だけ、最初の対象・項目に実振り分けを作る。"""
+    return {"鍵": 鍵, "社": 社, "文": 文, "範囲": 確認範囲, "回答": 回答, "値": 値, "仕事": 仕事,
+            "月": 月, "月ごと": 月ごと, "原本": f"https://example.invalid/received/{鍵}" if 原本 is None else 原本,
+            "訂正元": 訂正元 or []}
+
+
 ROWS = [
-    ("Q1", "作り物の会社", "会社", "休憩は退勤の時刻の境で引きますか", "はい 境で引く", "2_マスタ/会社/時間.休憩の引き方"),
-    ("Q2", "作り物の会社", "作り物 一郎", "作り物 一郎さんの通勤手当はいくらですか", "分からない", ""),
-    ("Q3", "作り物の会社", "会社", "端数は切り捨てますか", "出し直し→ Q4", ""),
-    ("Q5", "別の作り物の会社", "会社", "賞与の支給日はいつですか", "7 月 10 日", ""),
+    記録("Q1", "休憩は退勤の時刻の境で引きますか", 休憩, "はい 境で引く", 値="退勤12:45超45分（12:00〜）"),
+    記録("Q2", "作り物 一郎さんの通勤手当はいくらですか", 通勤, "分からない", 仕事="計算"),
+    記録("Q3", "端数は切り捨てますか", 端数, "出し直し→ Q4", 仕事="計算"),
+    記録("Q5", "賞与の支給日はいつですか", 支給日, "7 月 10 日", 値="10", 社=別会社, 仕事="計算"),
 ]
 
 
 def 格子たち(行たち, 取り下げ=()):
-    """作り物の行 → 質問と回答 の 3 タブ（Drive のタブの名 → 格子）。"""
+    """作り物の明示した記録 → 正規 3 タブ。原文から値や範囲を推測しない。"""
     問, 答, 振 = [qa.見出し("問い")], [qa.見出し("答え")], [qa.見出し("振り分け")]
-    for 鍵, 社, 対象, 文, 回答, 先 in 行たち:
-        状態 = "取り下げ" if 鍵 in 取り下げ else ("答えた" if 回答 else "聞いている")
-        問.append([鍵, 社, "2099-01", "2099-01-05", 文, "", 状態])
-        if 回答:
-            答.append([鍵, 回答, "2099-01-06", ""])
-        if 対象 or 先:
-            振.append([鍵, 社, 対象, 先, "", "", "", "", "", ""])
+    for r in 行たち:
+        鍵 = r["鍵"]
+        状態 = qa.取り下げ if 鍵 in 取り下げ else (qa.答えた if r["回答"] else qa.聞いている)
+        q = qa.問い(鍵, r["社"], r["月"], "2099-01-05", r["文"], f"https://example.invalid/question/{鍵}", 状態,
+                   仕事=r["仕事"], 月ごと=r["月ごと"], 確認範囲=qa.確認範囲の字(r["範囲"]))
+        問.append(qa._行の値("問い", q))
+        if r["回答"]:
+            a = qa.答え(鍵, r["回答"], "2099-01-06", r["原本"], 訂正元=qa.訂正元の字(r["訂正元"]))
+            答.append(qa._行の値("答え", a))
+        if r["値"] is not None:
+            s = r["範囲"][0]
+            先 = "確定した勤怠の日" if s["適用"]["単位"] == "日付" else r["仕事"] + "のルール"
+            f = qa.振り分け(鍵, r["社"], s["対象"], 先, s["項目"], r["値"], 反映済み=True,
+                          反映した日="2099-01-07", 原本リンク=r["原本"])
+            振.append(qa._行の値("振り分け", f))
     return {qa.Driveのタブ("問い"): 問, qa.Driveのタブ("答え"): 答, qa.Driveのタブ("振り分け"): 振}
 
 
@@ -43,74 +75,87 @@ def rows(extra=()):
     return P.表の行たち(qa.読む(格子たち([*ROWS, *extra])))
 
 
+def 問う(鍵, 文, 確認範囲, *, 社=会社, 仕事="締め"):
+    return {"key": 鍵, "question": 文, "確認範囲": 確認範囲, "顧客ID": 社, "仕事": 仕事}
+
+
 def test_同じ鍵の答え済みは止める():
     res = P.照らす([{"key": P.鍵("Q1"), "question": "何か"}], rows())
     assert P.鍵("Q1") in res["answered"]
+    assert "確認範囲と回答原本が一致" in res["answered"]["Q1"]
 
 
-def test_鍵を替えても同じ設定の項目なら止める():
-    new = ("Q6", "作り物の会社", "会社", "お昼の休み時間の扱いを教えてください", "", "2_マスタ/会社/時間.休憩の引き方")
-    res = P.照らす([{"key": P.鍵("Q6"), "question": "お昼の休み時間の扱いを教えてください"}], rows([new]))
+def test_鍵を替えても同じ対象と項目と期間なら止める():
+    new = 記録("Q6", "お昼の休み時間の扱いを教えてください", 休憩)
+    res = P.照らす([{"key": P.鍵("Q6"), "question": new["文"]}], rows([new]))
     assert P.鍵("Q6") in res["answered"]
 
 
-def test_言い回しだけ変えた問いは止める():
-    res = P.照らす([{"key": "L1", "question": "休憩は退勤の時刻の境で引きますか？"}], rows())
+def test_言い回しだけ変えた問いは照らしたことにせず内部へ差し戻す():
+    with pytest.raises(ValueError, match="構造化記録がない"):
+        P.照らす([{"key": "L1", "question": "休憩は退勤の時刻の境で引きますか？"}], rows())
+    # 同じ文でも範囲と会社が明示されれば、本文類似ではなく構造化根拠で止まる。
+    res = P.照らす([問う("L1", "休憩は退勤の時刻の境で引きますか？", 休憩)], rows())
     assert "L1" in res["answered"]
 
 
 def test_分からないと出し直しは答え済みに数えない():
-    qs = [{"key": P.鍵("Q2"), "question": "作り物 一郎さんの通勤手当はいくらですか"},
-          {"key": P.鍵("Q3"), "question": "端数は切り捨てますか"}]
+    qs = [{"key": P.鍵("Q2"), "question": ROWS[1]["文"]}, {"key": P.鍵("Q3"), "question": ROWS[2]["文"]}]
     res = P.照らす(qs, rows())
     assert res["answered"] == {} and set(res["checked"]) == {q["key"] for q in qs}
+    assert set(res["詰め直し"]) == {"Q2", "Q3"}
 
 
-def test_問いの文に聞き直しを書いた問いは通す():
-    new = ("Q7", "作り物の会社", "会社", "休憩は退勤の時刻の境で引きますか（聞き直し: Q1・規則が変わった）", "",
-           "2_マスタ/会社/時間.休憩の引き方")
-    res = P.照らす([{"key": P.鍵("Q7"), "question": "休憩は退勤の時刻の境で引きますか"}], rows([new]))
-    assert res["answered"] == {}
-    # 聞き直しを書かなければ同じ設定の項目で止まる（注入: 書いた字を読まない読み方なら上も止まる）
-    new = (*new[:3], "休憩は退勤の時刻の境で引きますか", *new[4:])
-    assert P.鍵("Q7") in P.照らす([{"key": P.鍵("Q7"), "question": "休憩は退勤の時刻の境で引きますか"}], rows([new]))["answered"]
+def test_聞き直しは本文でなく訂正元の不備を残す():
+    new = 記録("Q7", "休憩は退勤の時刻の境で引きますか（聞き直し: Q1・規則が変わった）", 休憩,
+             "規則を変更する。詳細は確認中", 訂正元=[{"問いの鍵": "Q1", "原本リンク": "", "範囲": 休憩}])
+    qs = [{"key": "Q7", "question": "休憩は退勤の時刻の境で引きますか"}]
+    res = P.照らす(qs, rows([new]))
+    assert res["answered"] == {} and "訂正元" in res["checked"]["Q7"]
+    # 本文の「聞き直し」だけで旧回答を無効にしない。新たな受領や訂正関係がなければ既答は生きる。
+    new = {**new, "回答": "", "訂正元": []}
+    assert "Q7" in P.照らす(qs, rows([new]))["answered"]
 
 
-def test_取り下げた問いは照らさない():
-    行 = qa.読む(格子たち(ROWS, 取り下げ={"Q1"}))
-    assert "Q1" not in {r["問いの番号"] for r in P.表の行たち(行)}
-    assert P.照らす([{"key": "L1", "question": "休憩は退勤の時刻の境で引きますか"}], P.表の行たち(行))["answered"] == {}
+def test_取り下げた問いは根拠を残しても採用しない():
+    行 = P.表の行たち(qa.読む(格子たち(ROWS, 取り下げ={"Q1"})))
+    assert any(r["問いの番号"] == "Q1" and r["状態"] == qa.取り下げ for r in 行)
+    assert P.照らす([問う("L1", ROWS[0]["文"], 休憩)], 行)["answered"] == {}
+    with pytest.raises(ValueError, match="取り下げた問い"):
+        P.照らす([{"key": "Q1", "question": ROWS[0]["文"]}], 行)
 
 
 def test_会社を渡せばほかの会社の答えでは止めない():
-    q = [{"key": "L1", "question": "賞与の支給日はいつですか"}]
+    q = [問う("L1", "賞与の支給日はいつですか", 支給日, 社=別会社, 仕事="計算")]
     assert "L1" in P.照らす(q, rows())["answered"]
-    assert P.照らす(q, rows(), "作り物の会社")["answered"] == {}
+    assert P.照らす(q, rows(), 会社)["answered"] == {}
 
 
 def _表(tmp_path, 中身):
-    """中身（{タブの名: 格子}・前の形の物も渡せる）を JSON の file に置いて path を返す。"""
     t = tmp_path / "rows.json"
     t.write_text(json.dumps(中身, ensure_ascii=False), encoding="utf-8")
     return str(t)
 
 
-def test_文面の問いは答え済みがあれば_exit_2(tmp_path):
+def test_文面だけのCLIは未確認をcheckedにせず内部へ差し戻す(tmp_path, capsys):
     t = _表(tmp_path, 格子たち(ROWS))
     q = tmp_path / "q.txt"
     q.write_text("休憩は退勤の時刻の境で引きますか\n残業の上限はありますか\n", encoding="utf-8")
     assert P.main(["--rows", t, "--questions", str(q)]) == 2
+    out = capsys.readouterr()
+    assert out.out == "" and "構造化記録がない" in out.err and "再質問" in out.err
     q.write_text("残業の上限はありますか\n", encoding="utf-8")
-    assert P.main(["--rows", t, "--questions", str(q)]) == 0
+    assert P.main(["--rows", t, "--questions", str(q)]) == 2
+    assert capsys.readouterr().out == ""
 
 
 def test_照らせない時は何も出さず_exit_2(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PAYROLL_QA_ROWS", raising=False)
     入 = json.dumps({"format": "qa-prior/1", "questions": [{"key": "a", "question": "x"}]})
-    assert P.main([], stdin=io.StringIO(入)) == 2                                    # 表が渡されない
-    assert P.main(["--rows", str(tmp_path / "無い.json")], stdin=io.StringIO(入)) == 2   # 読めない
+    assert P.main([], stdin=io.StringIO(入)) == 2
+    assert P.main(["--rows", str(tmp_path / "無い.json")], stdin=io.StringIO(入)) == 2
     t = _表(tmp_path, {qa.Driveのタブ("答え"): 格子たち(ROWS)[qa.Driveのタブ("答え")]})
-    assert P.main(["--rows", t], stdin=io.StringIO(入)) == 2                          # 問いのタブが無い
+    assert P.main(["--rows", t], stdin=io.StringIO(入)) == 2
     t = _表(tmp_path, 格子たち(ROWS))
     for 悪い in ("{", json.dumps({"format": "qa-prior/0", "questions": []}), json.dumps({"format": "qa-prior/1"}),
                json.dumps({"format": "qa-prior/1", "questions": [{"question": "鍵が無い"}]})):
@@ -120,38 +165,39 @@ def test_照らせない時は何も出さず_exit_2(tmp_path, monkeypatch, caps
 
 def test_表に無い会社を渡したら照らせないで_exit_2(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PAYROLL_QA_COMPANY", raising=False)
-    入 = json.dumps({"format": "qa-prior/1", "questions": [{"key": P.鍵("Q1"), "question": "休憩は退勤の時刻の境で引きますか"}]})
+    入 = json.dumps({"format": "qa-prior/1", "questions": [{"key": "Q1", "question": ROWS[0]["文"]}]})
     t = _表(tmp_path, 格子たち(ROWS))
-    for 名 in ("作り物", "作り物の会杜"):   # 略した名・1 字違い
+    for 名 in ("作り物", "作り物の会杜"):
         assert P.main(["--rows", t, "--company", 名], stdin=io.StringIO(入)) == 2, 名
     assert capsys.readouterr().out == ""
-    monkeypatch.setenv("PAYROLL_QA_COMPANY", "作り物")                                  # 環境から渡しても同じ
+    monkeypatch.setenv("PAYROLL_QA_COMPANY", "作り物")
     assert P.main(["--rows", t], stdin=io.StringIO(入)) == 2
     monkeypatch.delenv("PAYROLL_QA_COMPANY")
-    # 表に在る会社・会社を渡さない・会社の欄が全部空の表（1 社だけの表）は照らす
-    assert P.main(["--rows", t, "--company", "作り物の会社"], stdin=io.StringIO(入)) == 0
+    assert P.main(["--rows", t, "--company", 会社], stdin=io.StringIO(入)) == 0
     assert json.loads(capsys.readouterr().out)["answered"]
     assert P.main(["--rows", t], stdin=io.StringIO(入)) == 0
     capsys.readouterr()
-    空 = _表(tmp_path, 格子たち([(r[0], "", *r[2:]) for r in ROWS]))
+    空 = _表(tmp_path, 格子たち([{**r, "社": ""} for r in ROWS]))
     assert P.main(["--rows", 空, "--company", "新しい会社"], stdin=io.StringIO(入)) == 0
 
 
 def test_値の表の命令が_qa_prior_1_を受けて_answered_と_checked_を返す(tmp_path):
     cmd = json.loads((根 / "config" / "skill-values.json").read_text(encoding="utf-8"))["docs-kit"]["qa-html"]["prior_check_cmd"]
     入 = {"format": "qa-prior/1", "questions": [
-        {"key": P.鍵("Q1"), "label": "", "question": "休憩の境", "about": [], "known": [], "group": "", "kind": ""},
-        {"key": "q2", "label": "", "question": "残業の上限はありますか", "about": [], "known": [], "group": "", "kind": ""}]}
-    # check.mjs は値の表の repo の根（パックの根）で命令を走らせる。環境の PAYROLL_PACK_DIR が無い dir を指していても
-    # （窓の環境が古い marketplace の場所を持つ時・2026-11-24 に起きた）道具はパックの根から引く
-    env = {**os.environ, "PAYROLL_QA_ROWS": _表(tmp_path, 格子たち(ROWS)), "PAYROLL_QA_COMPANY": "作り物の会社",
+        {"key": "Q1", "label": "", "question": "休憩の境", "about": [], "known": [], "group": "", "kind": ""},
+        {"key": "Q2", "label": "", "question": ROWS[1]["文"], "about": [], "known": [], "group": "", "kind": ""}]}
+    env = {**os.environ, "PAYROLL_QA_ROWS": _表(tmp_path, 格子たち(ROWS)), "PAYROLL_QA_COMPANY": 会社,
            "PAYROLL_PACK_DIR": str(tmp_path / "無いパックの場所")}
     r = subprocess.run(cmd, shell=True, cwd=根, input=json.dumps(入, ensure_ascii=False), text=True,
                        capture_output=True, env=env, timeout=60)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert set(out["answered"]) == {P.鍵("Q1")} and set(out["checked"]) == {"q2"}
-    # 表が渡されなければ 0 で終わらない（check.mjs が「命令が落ちた」で赤にする）
+    assert set(out["answered"]) == {"Q1"} and set(out["checked"]) == {"Q2"}
+    # 配布側が渡す鍵に対応する構造化記録がなければ、既答の再問を通す checked を出さない。
+    入["questions"][1]["key"] = "未登録の鍵"
+    r = subprocess.run(cmd, shell=True, cwd=根, input=json.dumps(入, ensure_ascii=False), text=True,
+                       capture_output=True, env=env, timeout=60)
+    assert r.returncode == 2 and r.stdout == "" and "構造化記録がない" in r.stderr
     env.pop("PAYROLL_QA_ROWS")
     r = subprocess.run(cmd, shell=True, cwd=根, input=json.dumps(入), text=True, capture_output=True, env=env, timeout=60)
     assert r.returncode == 2 and r.stdout == ""
@@ -161,105 +207,127 @@ def test_値の表に給与の印():
     assert json.loads((根 / "config" / "skill-values.json").read_text(encoding="utf-8"))["印"] == "給与のパック"
 
 
-# ── 決まり切らない答え・前の形の表（2026-11-18） ──
-# 防ぐ故障: 「不明」「確かめる」の答えを答え済みに数えて聞くべき問いを落とす／逆に何度目かを数えず同じ人の同じ日を 3 回聞く・
-# 同じ詰め直しを 2 つの問いで出す。前の 1 枚の表（タブ 質問）を黙って空回りして全部 checked にする。
-
 未決の行 = [
-    ("Q8", "作り物の会社", "作り物 二郎", "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか", "不明", ""),
-    ("Q9", "作り物の会社", "作り物 二郎", "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか？", "確かめます", ""),
+    記録("Q8", "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか", 退勤二郎, "不明"),
+    記録("Q9", "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか？", 退勤二郎, "確かめます"),
 ]
 
 
 def test_不明と確かめるは答え済みに数えず詰め直しの回目を数える():
-    q = [{"key": "L1", "question": "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか"}]
+    q = [問う("L1", 未決の行[0]["文"], 退勤二郎)]
     res = P.照らす(q, rows(未決の行))
     assert res["answered"] == {}
     詰 = res["詰め直し"]["L1"]
     assert 詰["回目"] == 3 and set(詰["前の問い"]) == {"Q8", "Q9"}
     assert 詰["前の答え"] == ["不明", "確かめます"] and "詰め直し 3 回目" in res["checked"]["L1"]
-    # 注入: 「不明」を答えと数える前の読み方なら答え済みになり、詰め直しにならない
     assert P.決まり切らない("不明") and P.決まり切らない("確かめます") and not P.決まり切らない("はい 境で引く")
 
 
 def test_同じ前の問いの詰め直しは1つにまとめる():
-    q = [{"key": "L1", "question": "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時ですか"},
-         {"key": "L2", "question": "作り物 二郎さんの 1 月 5 日の退勤の時刻は何時でしたか"}]
+    q = [問う("L1", 未決の行[0]["文"], 退勤二郎), 問う("L2", "同じ対象日の退勤を確認してください", 退勤二郎)]
     res = P.照らす(q, rows(未決の行))
     assert set(res["詰め直し"]) == {"L1"} and "L1 に 1 つにまとめる" in res["answered"]["L2"]
 
 
 def _走らせる(tmp_path, 中身):
-    入 = json.dumps({"format": "qa-prior/1", "questions": [{"key": "a", "question": "残業の上限はありますか"}]})
+    入 = json.dumps({"format": "qa-prior/1", "questions": [{"key": "Q2", "question": ROWS[1]["文"]}]})
     return P.main(["--rows", _表(tmp_path, 中身)], stdin=io.StringIO(入))
 
 
 def test_前の1枚の表は訳を名指しして止める(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PAYROLL_QA_COMPANY", raising=False)
     前の頭 = ["問いの番号", "会社", "対象", "質問", "回答", "反映先", "答えで変わる項目と人", "理由"]
-    前の行 = ["Q209901-01", "作り物の会社", "会社", "休憩は", "はい", "", "", ""]
-    for 中身, 訳 in (
-            ({"values": [前の頭, 前の行]}, "get_values の形"),                          # 前の 1 枚の表の get_values の形
-            ({**格子たち(ROWS), "質問": [前の頭, 前の行]}, "前の形のタブ"),            # 3 タブに前のタブが残っている
-            ({"質問": [前の頭, 前の行]}, "前の形のタブ"),
-            ):
+    前の行 = ["Q209901-01", 会社, "会社", "休憩は", "はい", "", "", ""]
+    for 中身, 訳 in (({"values": [前の頭, 前の行]}, "get_values の形"),
+                    ({**格子たち(ROWS), "質問": [前の頭, 前の行]}, "前の形のタブ"),
+                    ({"質問": [前の頭, 前の行]}, "前の形のタブ")):
         assert _走らせる(tmp_path, 中身) == 2, 訳
         out = capsys.readouterr()
         assert out.out == "" and 訳 in out.err, out.err
-    # 今の形の表は照らす（止める形が今の表を止めない）・前のタブが空なら止めない
     assert _走らせる(tmp_path, 格子たち([*ROWS, *未決の行])) == 0
     assert _走らせる(tmp_path, {**格子たち(ROWS), "質問": []}) == 0
 
-
-# ── 字の揺れと別の人（台帳 束 K3） ──
-# 防ぐ故障: 決まり切らない答えを頭の字の startswith で見ていたので「まだ分からない」が答え済みに数えられ聞き直しが止まった。
-# 字の 2 字組の重なりだけで同じ問いと決めたので、別の人の同じ言い回しの問いを答え済みとして止めた。
 
 def test_頭でない所の決まり切らない答えも答え済みに数えない():
     for a in ("まだ分からない", "今は不明です", "社内で確認中", "ＮＧ：分からない"):
         assert P.決まり切らない(a), a
     assert not P.決まり切らない("18:00 で数える")
-    行 = [("Q10", "作り物の会社", "作り物 三郎", "作り物 三郎さんの 1 月 6 日の退勤の時刻は何時ですか", "まだ分からない", "")]
-    res = P.照らす([{"key": "L1", "question": "作り物 三郎さんの 1 月 6 日の退勤の時刻は何時ですか"}], rows(行))
+    s = 範囲("退勤の時刻", "3", 単位="日付", 開始="2099-01-06")
+    r = 記録("Q10", "作り物 三郎さんの 1 月 6 日の退勤の時刻は何時ですか", s, "まだ分からない")
+    res = P.照らす([問う("L1", r["文"], s)], rows([r]))
     assert res["answered"] == {} and "L1" in res["詰め直し"]
 
 
 def test_別の人の同じ言い回しの問いは答え済みにしない():
-    行 = [("Q11", "作り物の会社", "作り物 四郎", "作り物 四郎さんの 1 月 7 日の退勤の時刻は何時ですか", "18:00", "")]
-    res = P.照らす([{"key": "L1", "question": "作り物 五郎さんの 1 月 7 日の退勤の時刻は何時ですか"}], rows(行))
+    s = 範囲("退勤の時刻", "4", 単位="日付", 開始="2099-01-07")
+    r = 記録("Q11", "作り物 四郎さんの 1 月 7 日の退勤の時刻は何時ですか", s, "18:00", 値="18:00")
+    別の人 = 範囲("退勤の時刻", "5", 単位="日付", 開始="2099-01-07")
+    res = P.照らす([問う("L1", "作り物 五郎さんの 1 月 7 日の退勤の時刻は何時ですか", 別の人)], rows([r]))
     assert res["answered"] == {}
-    res = P.照らす([{"key": "L1", "question": "作り物 四郎さんの 1 月 7 日の退勤の時刻は何時でしたか"}], rows(行))
+    res = P.照らす([問う("L1", "作り物 四郎さんの 1 月 7 日の退勤の時刻は何時でしたか", s)], rows([r]))
     assert "L1" in res["answered"]
 
 
 def test_前の月の答えは今の月の問いを閉じない(tmp_path):
-    """11 月の答えを 12 月の同じ問いの答えに読んだ（支給月を見ていなかった・2026-12-02）。前の月に答えた問いは、
-    今の月の問いでは開いたまま（同じ鍵の問いも、字の同じ問いも）。月ごと が 一度 の問いは月をまたいで閉じる。"""
     格子 = 格子たち(ROWS)
-    問 = 格子[qa.Driveのタブ("問い")]
-    列 = 問[0].index("月ごと")
-    for r in 問[1:]:
-        r.extend([""] * (len(問[0]) - len(r)))
-        r[列] = "毎月"
-    行 = P.表の行たち(qa.読む(格子))   # 問いは全部 2099-01 に聞いて答えた
-    qs = [{"key": P.鍵("Q1"), "question": "休憩は退勤の時刻の境で引きますか"},
-          {"key": "L1", "question": "休憩は退勤の時刻の境で引きますか？"}]
-    assert set(P.照らす(qs, 行, "作り物の会社", "2099-01")["answered"]) == {P.鍵("Q1"), "L1"}
-    今 = P.照らす(qs, 行, "作り物の会社", "2099-02")
-    assert 今["answered"] == {} and set(今["checked"]) == {P.鍵("Q1"), "L1"}
-    # 月ごと が 一度（会社の決まり）の問いは月をまたいで閉じる
-    for r in 問[1:]:
-        r[列] = "一度"
-    assert P.鍵("Q1") in P.照らす(qs, P.表の行たち(qa.読む(格子)), "作り物の会社", "2099-02")["answered"]
-    # 命令: 月を渡せば同じ振る舞い。月に縛る問いが 2 つの月に在るのに月を渡さなければ照らさず 2
-    for r in 問[1:]:
-        r[列] = "毎月"
-    問.append(["Q9", "作り物の会社", "2099-02", "2099-02-05", "残業の上限はありますか", "", "聞いている", "毎月", ""])
-    path = _表(tmp_path, 格子)
+    行 = P.表の行たち(qa.読む(格子))
+    qs = [{"key": "Q1", "question": ROWS[0]["文"]}, 問う("L1", ROWS[0]["文"] + "？", 休憩)]
+    assert set(P.照らす(qs, 行, 会社, "2099-01")["answered"]) == {"Q1", "L1"}
+    今 = P.照らす(qs, 行, 会社, "2099-02")
+    assert 今["answered"] == {} and set(今["checked"]) == {"Q1", "L1"}
+    # H の「一度」だけでは期間の意味を変えない。原本で継続と確認した範囲を明示した時に月をまたぐ。
+    一度 = [{**r, "月ごと": "一度"} for r in ROWS]
+    assert P.照らす(qs[:1], P.表の行たち(qa.読む(格子たち(一度))), 会社, "2099-02")["answered"] == {}
+    一度[0] = {**一度[0], "範囲": 範囲("時間.休憩の表", 単位="継続", 開始="2099-01")}
+    assert "Q1" in P.照らす(qs[:1], P.表の行たち(qa.読む(格子たち(一度))), 会社, "2099-02")["answered"]
+    別月 = 記録("Q20", "残業の上限はありますか", 範囲("時間.打刻の丸めの単位", 開始="2099-02"), 月="2099-02")
+    path = _表(tmp_path, 格子たち([*ROWS, 別月]))
     入 = json.dumps({"format": "qa-prior/1", "questions": qs})
     out = io.StringIO()
-    import contextlib
     with contextlib.redirect_stdout(out):
-        assert P.main(["--rows", path, "--company", "作り物の会社", "--month", "2099-02"], io.StringIO(入)) == 0
+        assert P.main(["--rows", path, "--company", 会社, "--month", "2099-02"], io.StringIO(入)) == 0
     assert json.loads(out.getvalue())["answered"] == {}
-    assert P.main(["--rows", path, "--company", "作り物の会社"], io.StringIO(入)) == 2
+    assert P.main(["--rows", path, "--company", 会社], io.StringIO(入)) == 2
+
+
+def test_部分回答は確定した項目だけ採用し残りの範囲を閉じない():
+    丸め = 範囲("時間.打刻の丸めの単位")
+    両方 = [*休憩, *丸め]
+    r = 記録("Q30", "休憩と打刻の丸めを確認してください", 両方, "休憩は境で引く。丸めは確認中", 値="退勤12:45超45分（12:00〜）")
+    行 = P.表の行たち(qa.読む(格子たち([r])))
+    res = P.照らす([問う("L1", r["文"], 両方)], 行)
+    assert res["answered"] == {} and "未充足" in res["checked"]["L1"]
+    assert res["詰め直し"]["L1"]["確認範囲"] == qa.確認範囲を読む(丸め)
+    assert "L1" in P.照らす([問う("L1", "休憩の既答のみ", 休憩)], 行)["answered"]
+
+
+def test_反映しない確定回答も同じ範囲の再質問を止める():
+    scope = 範囲("その月だけの物")
+    scope[0]["対象箇所"] = "作り物の今月の確認一覧"
+    q = qa.問い("Q確認", 会社, "2099-01", "", "今月の一覧を確認してください", "", qa.答えた,
+               仕事="計算", 確認範囲=qa.確認範囲の字(scope))
+    a = qa.答え(q.鍵, "読んだとおり", "2099-01-06", "https://example.invalid/received/confirmed")
+    f = qa.振り分け(q.鍵, 会社, "会社", qa.反映しない, "その月だけの物", "読んだとおり",
+                 原本リンク=a.原本リンク, 適用する確認範囲=q.確認範囲)
+    t = qa.表([q], [a], [f])
+    current = 問う("L確認", q.文, scope, 仕事="計算")
+    assert "L確認" in P.照らす([current], P.表の行たち(t), 会社, "2099-01")["answered"]
+    assert P.照らす([current], P.表の行たち(t), 会社, "2099-02")["answered"] == {}
+    current["確認範囲"] = [{**scope[0], "対象箇所": "作り物の変更後の一覧"}]
+    assert P.照らす([current], P.表の行たち(t), 会社, "2099-01")["answered"] == {}
+
+
+def test_同じ問いの複数原本は受領順で片方へ潰さない():
+    a = 記録("Q31", "支給日を確認してください", 支給日, "10 日", 値="10", 仕事="計算", 原本="https://example.invalid/received/first")
+    b = {**a, "回答": "20 日", "値": "20", "原本": "https://example.invalid/received/second"}
+    格子 = 格子たち([a])
+    別 = 格子たち([b])
+    for 役 in ("答え", "振り分け"):
+        格子[qa.Driveのタブ(役)].extend(別[qa.Driveのタブ(役)][1:])
+    for 逆 in (False, True):
+        g = {k: [v[0], *(reversed(v[1:]) if 逆 else v[1:])] for k, v in 格子.items()}
+        行 = P.表の行たち(qa.読む(g))
+        assert len([x for x in 行 if x.get("_答えの記録")]) == 2
+        res = P.照らす([問う("L1", a["文"], 支給日, 仕事="計算")], 行)
+        assert res["answered"] == {} and "競合" in res["checked"]["L1"]
+        assert set(res["詰め直し"]["L1"]["前の答え"]) == {"10 日", "20 日"}

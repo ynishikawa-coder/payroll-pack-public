@@ -32,8 +32,6 @@ def 足す列(今の見出し: list, 型の見出し: list[str]) -> list[tuple[s
     h = [_字(c) for c in (今の見出し or [])]
     while h and not h[-1]:
         h.pop()
-    if not h:
-        return []   # 空のタブ＝見出しは書く口が置く
     型 = list(型の見出し)
     if any(c not in 型 for c in h) or len(set(h)) != len(h):
         return None
@@ -66,7 +64,13 @@ def 照らす(場) -> None:
             D = 台帳の形.在るタブの名(役, タブたち)
             if D not in タブたち:
                 continue   # タブの有無は点検の本体（型のタブが無い）が見る
-            格子 = 場.口.表を読む(sid, f"'{D}'!A1:ZZ1")[:1]   # 見出しの行だけ
+            格子 = 場.口.表を読む(sid, f"'{D}'!A1:ZZ")
+            if not any(_字(c) for c in (格子[0] if 格子 else [])) and any(
+                    _字(c) for 行 in 格子[1:] for c in 行):
+                r.誤り(c, "台帳の見出しが型の外", f"{p['物']} の「{D}」")
+                r.案(c, "問う物", {"本": p["物"], "タブ": D, "列": "見出し",
+                                  "問い": "見出しが無いのに値が在る＝列の意味を確かめるまで補わない"})
+                continue
             案 = 足す列(格子[0] if 格子 else [], 型)
             if 案 is None:
                 r.誤り(c, "台帳の見出しが型の外", f"{p['物']} の「{D}」")

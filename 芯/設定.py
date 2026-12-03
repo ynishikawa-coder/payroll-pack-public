@@ -305,11 +305,12 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
 要る人だけ = tuple(sorted(n for n, e in 表().items() if e.get("要る人だけ")))
 
 
-def _読み(v) -> str:
-    """選べる値の語を空白と後ろの括弧を除いて読む（`曜日を決める（日）` と `曜日を決める` を同じに。要る時 の照らし）。"""
+def 条件の値(名: str, v) -> str:
+    """要る時の語を読む。説明の括弧を許す項目だけ括弧を除く（数え方を分ける括弧は値の一部）。"""
     if _空(v):
         return ""
-    return re.split(r"[（(]", "".join(str(v).split()), maxsplit=1)[0]
+    字 = "".join(str(v).split())
+    return re.split(r"[（(]", 字, maxsplit=1)[0] if (表().get(名) or {}).get("括弧") else 字
 
 
 def 要る時(名: str) -> list[dict]:
@@ -320,15 +321,16 @@ def 要る時(名: str) -> list[dict]:
 
 def 要るか(名: str, 値たち: dict) -> bool | None:
     """会社の決まり（値たち）から 名 が要るか → True（要る）／False（当たらない＝聞かない・止めない）／
-    None（条件の項目にまだ値が無い＝条件の項目の方を足りない物として挙げる。名は挙げない）。"""
+    None（条件の項目にまだ値が無い＝要るか決まらない。足りない名では止める側に倒す）。"""
     v = 値たち or {}
 
     def 一つ(条件: dict):
         if "どれか" in 条件:   # {"どれか": [条件…]}＝1 つでも満たせば要る
             答え = [一つ(c) for c in 条件["どれか"]]
             return True if True in 答え else (None if None in 答え else False)
-        x = _読み(v.get(条件["項目"]))
-        return None if not x else x in {_読み(w) for w in 条件["値"]}
+        項目 = 条件["項目"]
+        x = 条件の値(項目, v.get(項目))
+        return None if not x else x in {条件の値(項目, w) for w in 条件["値"]}
 
     答え = [一つ(c) for c in 要る時(名)]
     if False in 答え:
@@ -343,6 +345,7 @@ def 要るか(名: str, 値たち: dict) -> bool | None:
     "出勤簿が無いとみなす週": "期間の勤務の日が全部 定時扱いで、頭の週が前の期間にかかる（出勤簿が無い＝無い なら前の期間の日を受けない）",
     "深夜に休憩が入る日": "休憩を深夜から引くか引かないかで深夜の時間が変わる日がある",
     "遅刻早退": "遅刻早退の時間がある",
+    "月の所定による頭打ち": "月の所定時間で頭打ちする遅刻早退、または月給の形で遅刻早退へ入れる欠勤がある",
     "看護などの日": "子の看護等休暇・介護休暇・生理休暇の日がある",
     "法定内残業": "法定内残業の時間がある",
     "深夜": "深夜の時間がある",
@@ -383,6 +386,13 @@ def 当たらない空の名(値たち: dict, 読む所: str, 事実: dict | Non
             and 要るか(名, v) is not False and 当たるか(名, 事実) is False]
 
 
+def 給与の計算に使うか(名: str, 値たち: dict) -> bool:
+    """勤怠で額を決める設定の要否。既知の固定月給だけ外す（空・外の字・対象外の組は外さない）。
+    印の正本は設定の表。芯の空判定と、月次のマスタの欠けの止めが同じ印を読む。"""
+    from 芯.計算.形 import 固定月給で勤怠を使わないか
+    return not (表().get(名, {}).get("勤怠を使う計算だけ") and 固定月給で勤怠を使わないか(値たち) is True)
+
+
 def 足りない名(値たち: dict, 読む所: str, 事実: dict | None = None) -> list[str]:
     """読む所（`集計`／`計算`）が読む項目のうち、値が空の名の並び（名の順）を返す。何も埋めない（値たち も変えない）。
     呼ぶ側はその名を挙げてその人を止める（足りない値で計算しない。パックは既定を持たない）。
@@ -395,6 +405,7 @@ def 足りない名(値たち: dict, 読む所: str, 事実: dict | None = None)
     v = 値たち or {}
     return [名 for 名, e in sorted(表().items())
             if e.get("空なら止める") and 読む所 in e["読む所"] and 名 not in 要る人だけ and _空(v.get(名))
+            and (読む所 != "計算" or 給与の計算に使うか(名, v))
             and 要るか(名, v) is not False and 当たるか(名, 事実) is not False]
 
 

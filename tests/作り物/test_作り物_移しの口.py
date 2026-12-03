@@ -19,6 +19,7 @@ import drive口
 from drive口 import 置き場 as 置き場の口
 from drive口.作り物 import 作り物のDrive
 from 初期設定 import 型の口
+from 道具.移し import 既定のタブ as 既定の移し
 import 作り物の顧客ID as 顧客  # noqa: E402
 from 作り物のDriveの版 import 版を置く
 
@@ -157,3 +158,133 @@ def test_通しでも本番の前の版は作業中のパックで移せない(m
     d, r = _前の版の事務所("v0.0.1", 写し=False)
     assert 当.main(["--根", r], 口=d, 今=今) == 2
     assert "写しの印が無い" in capsys.readouterr().err
+
+
+def _旧既定だけ(版="v0.0.1", *, 写し=True):
+    """版の読取りに要る管理表の行だけ。旧タブの名は移しの部品から引く。"""
+    d = 作り物のDrive()
+    r = d.根を作る("作り物の事務所")
+    sid = d.シートを作る(r, 型の口.Driveの名("管理表"))
+    所 = 型の口.Driveの版の所()
+    g = [[所["項目の列"], 所["値の列"], "適用開始"], [所["項目"], 版, ""]]
+    if 写し:
+        g.append([所["写しの項目"], "作り物の写し", ""])
+    d.物[sid]["タブ"] = {既定の移し.形.前の形の既定のタブ: g}
+    return d, r, sid, g
+
+
+def _更新の口(d, *, 初回=False):
+    return drive口.移しを開く(d, "道具/移しを当てる.py", 前のタブ=既定の移し.前のタブを引く, 初回=初回)
+
+
+def test_旧既定の版と写しは移行文脈だけが読み_版を先に書かない(monkeypatch):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, sid, _ = _旧既定だけ()
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    間 = _更新の口(d)
+    物 = 置き場の口.事務所の物(間, r)
+    assert 置き場の口.Driveの版と写しを読む(間, 物) == ("v0.0.1", "作り物の写し")
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
+    for 口 in (d, drive口.移しを開く(d, "道具/移しの点検.py")):
+        with pytest.raises(置き場の口.版が違う, match="読めない"):
+            置き場の口.事務所の物(口, r)
+    assert 既定の移し.新しいタブ() not in d.タブを並べる(sid)
+
+
+@pytest.mark.parametrize("版, 写し, 初回, 通る", [
+    ("", True, False, False),
+    ("", True, True, True),
+    ("", False, True, False),
+    ("v0.1.0", True, True, False),
+    ("v0-0-1", True, True, False),
+])
+def test_初回の空版だけを名指しで通し_写しと版の保護は残る(monkeypatch, 版, 写し, 初回, 通る):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, _, _ = _旧既定だけ(版, 写し=写し)
+    間 = _更新の口(d, 初回=初回)
+    if 通る:
+        assert 置き場の口.事務所の物(間, r)
+    else:
+        with pytest.raises(置き場の口.版が違う):
+            置き場の口.事務所の物(間, r)
+    with pytest.raises(置き場の口.版が違う):
+        置き場の口.事務所の物(d, r)
+
+
+@pytest.mark.parametrize("新しい行", [[], [0], [0, 1], [0, 2]])
+def test_新タブを作る途中で止まっても旧版と写しを読める(monkeypatch, 新しい行):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, sid, g = _旧既定だけ()
+    d.物[sid]["タブ"][既定の移し.新しいタブ()] = [list(g[i]) for i in 新しい行]
+    間 = _更新の口(d)
+    物 = 置き場の口.事務所の物(間, r)
+    assert 置き場の口.Driveの版と写しを読む(間, 物) == ("v0.0.1", "作り物の写し")
+    assert 既定の移し.移す案(g, d.物[sid]["タブ"][既定の移し.新しいタブ()])["足す"]
+
+
+@pytest.mark.parametrize("格子, 途中", [
+    ([["項目"]], True),
+    ([["", "今の値"]], True),
+    ([["項目", "作り物の別の列"]], False),
+    ([["項目"], [0]], False),
+    ([["項目"], ["作り物の値"]], False),
+])
+def test_旧見出しと位置と字の同じ書きかけだけ再開できる(monkeypatch, 格子, 途中):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, sid, g = _旧既定だけ()
+    d.物[sid]["タブ"][既定の移し.新しいタブ()] = 格子
+    assert drive口.見出しを移す途中か(g, 格子) is 途中
+    if 途中:
+        assert 置き場の口.事務所の物(_更新の口(d), r)
+        案 = 既定の移し.移す案(g, 格子)
+        assert 案["作る"] == g[0] and 案["消す"] == []
+    else:
+        with pytest.raises(置き場の口.版が違う):
+            置き場の口.事務所の物(_更新の口(d), r)
+
+
+@pytest.mark.parametrize("壊す", ["旧見出し", "新見出し", "見出し重複", "版重複", "写し重複"])
+def test_初回の移行でも読めない形は空版として通さない(monkeypatch, 壊す):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, sid, g = _旧既定だけ("")
+    if 壊す == "旧見出し":
+        g[0] = ["作り物の別の列"]
+    elif 壊す == "新見出し":
+        d.物[sid]["タブ"][既定の移し.新しいタブ()] = [["作り物の別の列"]]
+    elif 壊す == "見出し重複":
+        g[0].append(g[0][1])
+    else:
+        g.append(list(g[1 if 壊す == "版重複" else 2]))
+    with pytest.raises(置き場の口.版が違う, match="読めない"):
+        置き場の口.事務所の物(_更新の口(d, 初回=True), r)
+
+
+def test_移行文脈は包みを越えて保ち_同じ版の成功も覚えない(monkeypatch):
+    monkeypatch.setattr(型の口, "版", lambda: 作業中)
+    d, r, _, g = _旧既定だけ(作業中)
+    間 = _更新の口(d, 初回=True)
+    包み = 点.読む口(drive口.記録する口(間, "作り物の命令"))
+    assert drive口.移しを開く(包み, "道具/移しを当てる.py") is 包み
+    assert drive口.移しの前のタブ(包み) is 既定の移し.前のタブを引く
+    assert drive口.移しの初回か(包み) and not drive口.移しの初回か(d)
+    assert 置き場の口.事務所の物(包み, r)
+    g[1][1] = "v0.1.0"
+    with pytest.raises(置き場の口.版が違う):
+        置き場の口.事務所の物(包み, r)
+
+
+def test_既定の移しは版の値を保ち_違う版や写しを消さない():
+    _, _, _, g = _旧既定だけ()
+    案 = 既定の移し.移す案(g, [])
+    assert [r for _, r in 案["足す"]] == g[1:]
+    assert 案["消す"] == []
+    assert 既定の移し.移す案(g, g)["消す"] == [2, 3]
+    違う = [list(x) for x in g]
+    違う[1][1], 違う[2][1] = "v0.0.9", "別の作り物の写し"
+    案 = 既定の移し.移す案(g, 違う)
+    assert 案["消す"] == [] and 案["足す"] == [] and len(案["問い"]) == 2
+    重なる = [list(x) for x in g]
+    重なる[0].extend(["作り物の非公開値", "作り物の非公開値"])
+    案 = 既定の移し.移す案(重なる, g)
+    assert 案["問い"] and not 案["足す"] and not 案["消す"] and 案["作る"] is None
+    assert "作り物の非公開値" not in json.dumps(案, ensure_ascii=False)

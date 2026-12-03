@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Driveで呼ぶ — 確認ページ/確認ページ.py の 作る・貼り戻し・管理表の行 を、Drive の正本から読む入力を足して呼ぶ 1 つの命令
+（殻が Drive を読んで入力を手で組まない）。
+
+使い方:
+  python3 確認ページ/Driveで呼ぶ.py {作る|貼り戻し|管理表の行} [--担当の組 <組>] [--html の置き場 <dir>]
+      [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]  < 入力.json
+
+- 標準入力の JSON は 確認ページ.py の同じ口の入力。ただし Drive の正本から読む物は渡さない（渡せば止める）:
+  - 貼り戻し の 格子たち＝事務所の根の 質問と回答 の全部のタブ。
+  - 管理表の行 の 会社の一覧＝管理表の 会社 のタブ。
+  作る は Drive を読まない（--根 も鍵も要らない）。
+- --担当の組（1 つの組だけを受け持つ窓が渡す）: Drive から読んだ物を、芯（確認ページ.py）へ渡す前にその組の会社の物だけに絞る
+  （芯はほかの組の会社の物を見ない・書く手順を出せない）。
+  - 貼り戻し: 質問と回答 の格子をその組の会社の行だけにする（`質問と回答.会社たちの行だけ`）。渡した問いの鍵がその中に
+    全部無ければ答えずに止める（exit 3）。答えの中のほかの組の問いの鍵は、絞った表に無い鍵として芯が赤にする（exit 2）。
+  - 管理表の行: 渡した 会社 がその組の会社でなければ答えずに止め（exit 3）、会社の一覧をその組の会社の行だけにして渡す。
+  - 作る: 入力の 組 が違えば答えずに止める（exit 3）。
+  Drive を読む所で止まった時も訳を出さずに exit 3。
+- --html の置き場（作る だけ）: 答えの html（上の段と 枚たち の各枚）をその置き場の file（下書きの名 か 名 の末尾・無ければ
+  確認ページ_<i>.html）に書き、答えの html を html_file（書いた道）に替える＝大きな html を標準出力に流さない。
+- 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
+- 標準出力は 確認ページ.py の答えの JSON。Drive へは書かない（書くのは 出口/出す.py）。
+exit: 64＝使い方の誤り／0＝答えた／2＝赤か止めた（入力の誤り・読めない）／3＝担当の組と合わない（答えを出さない）。
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+
+ここ = Path(__file__).resolve().parent
+根の場所 = ここ.parent
+if str(根の場所) not in sys.path:
+    sys.path.insert(0, str(根の場所))
+import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
+
+import drive口  # noqa: E402
+from drive口 import 置き場 as 置  # noqa: E402
+from 初期設定 import 型の口  # noqa: E402
+from 初期設定 import 質問と回答 as 問答  # noqa: E402
+from 芯.字 import 会社の照らし字 as j  # noqa: E402
+from 出口.出す import 伏せる  # noqa: E402  訳から id を伏せる正本
+
+口たち = ("作る", "貼り戻し", "管理表の行")
+足す物 = {"貼り戻し": "格子たち", "管理表の行": "会社の一覧"}   # ここが Drive の正本から読んで足す入力（窓は渡さない）
+担当と合わない = 3
+
+
+def _頁():
+    名 = "確認ページ_Driveで呼ぶ_頁"
+    if 名 not in sys.modules:
+        spec = importlib.util.spec_from_file_location(名, ここ / "確認ページ.py")
+        m = importlib.util.module_from_spec(spec)
+        sys.modules[名] = m
+        spec.loader.exec_module(m)
+    return sys.modules[名]
+
+
+class _断る(Exception):
+    """担当の組と合わない（訳を出さない）。"""
+
+
+def 足す(口, 根: str, 口名: str, 入力: dict, 担当: str | None = None) -> dict:
+    """Drive の正本から読む物を入力へ足す → 入力。担当と合わなければ _断る。"""
+    m = _頁()
+    物 = 置.事務所の物(口, 根)
+    if 口名 == "貼り戻し":
+        if 問答.ファイル() not in 物:
+            raise 置.引けない(f"事務所の根 に「{問答.ファイル()}」が無い")
+        sid = 物[問答.ファイル()]
+        名たち = 口.タブを並べる(sid)
+        格子たち = dict(zip(名たち, drive口.まとめて読む(口, sid, [drive口.範囲(n) for n in 名たち])))
+        if 担当 is not None:   # 芯へはその組の会社の行だけを渡す（ほかの組の問いへ書く手順を芯が出せない）
+            格子たち = 問答.会社たちの行だけ(格子たち, 置.組の顧客IDたち(_会社の格子(口, 物), 担当))
+            鍵たち = {m._鍵(str(r.get("問いの鍵", ""))) for r in 入力.get("問い") or [] if isinstance(r, dict)}
+            在る = {m._鍵(str(q.鍵)) for q in 問答.読む(格子たち).問いたち}
+            if not 鍵たち or not 鍵たち <= 在る:
+                raise _断る()
+        入力["格子たち"] = 格子たち
+    else:
+        会社の格子 = _会社の格子(口, 物)
+        if 担当 is not None:   # 芯へはその組の会社の行だけを渡す（ほかの組の会社は引けない）
+            try:
+                当たり = 置.会社たちを引く(会社の格子, str(入力.get("会社") or ""), 止めたも=True)
+            except 置.引けない:
+                raise _断る() from None
+            ids = 置.組の顧客IDたち(会社の格子, 担当)
+            if not 当たり or any(j(r["顧客ID"]) not in ids for r in 当たり):
+                raise _断る()
+            会社の格子 = _組の行だけ(会社の格子, ids)
+        入力["会社の一覧"] = 会社の格子
+    return 入力
+
+
+def _会社の格子(口, 物: dict) -> list[list]:
+    """管理表の 会社 のタブ（読んだまま・見出しつき）。"""
+    return 置.タブを読む(口, 物[型の口.Driveの名(置.設定の役)], 型の口.名(置.設定の役), "会社")
+
+
+def _組の行だけ(会社の格子: list[list], ids: set[str]) -> list[list]:
+    """会社 のタブの格子 → 見出しまでの行と、顧客ID（会社の照らし字）が ids の行だけ（見出しが無ければ空）。"""
+    鍵 = 型の口.顧客IDの列()
+    for h, r in enumerate(会社の格子):
+        見出し = [str(c).strip() for c in (r or [])]
+        if 鍵 in 見出し:
+            k = 見出し.index(鍵)
+            return 会社の格子[:h + 1] + [x for x in 会社の格子[h + 1:] if k < len(x) and j(x[k]) in ids]
+    return []
+
+
+def html_を置く(答え: dict, 置き場: Path) -> dict:
+    """作る の答えの html（上の段と 枚たち）を 置き場 の file に書き、html を html_file（書いた道）に替える → 答え。"""
+    枚たち = 答え.get("枚たち") if isinstance(答え.get("枚たち"), list) else []
+    for i, x in enumerate([答え, *枚たち]):
+        if not isinstance(x, dict) or not isinstance(x.get("html"), str):
+            continue
+        名 = os.path.basename(str(x.get("下書きの名") or x.get("名") or "")) or f"確認ページ_{i}.html"
+        置き場.mkdir(parents=True, exist_ok=True)
+        p = 置き場 / 名
+        p.write_text(x.pop("html"), encoding="utf-8")
+        x["html_file"] = str(p)
+    return 答え
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = 口の引数.引数の読み(description="確認ページ.py の 作る・貼り戻し・管理表の行 を Drive の正本を足して呼ぶ")
+    ap.add_argument("口", choices=口たち)
+    ap.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（合わなければ答えずに exit 3）")
+    ap.add_argument("--html の置き場", dest="html", help="作る の答えの html を書く置き場（無ければ html を JSON のまま出す）")
+    ap.add_argument("--根")
+    ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
+    ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
+    a = ap.parse_args(argv)
+
+    def 出す(code, out):
+        print(json.dumps(out, ensure_ascii=False, default=str))
+        return code
+
+    def 止める(訳):
+        return 出す(2, {"赤": 伏せる([訳])})
+
+    def 断る():
+        print("担当の組と合わない・引けない（答えを出さずに止めた）", file=sys.stderr)
+        return 担当と合わない
+
+    担当 = None if a.担当の組 is None else j(a.担当の組)
+    if 担当 is not None and not 担当:
+        return 止める("--担当の組 が空")
+    if a.html and a.口 != "作る":
+        return 止める("--html の置き場 は 作る だけ")
+    try:
+        入力 = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        return 止める("標準入力が JSON で読めない")
+    if not isinstance(入力, dict):
+        return 止める("標準入力は JSON の物（{…}）で渡す")
+    名 = 足す物.get(a.口)
+    if 名 and 名 in 入力:
+        return 止める(f"{名} は渡さない（ここが Drive の正本から読んで足す）")
+    if a.口 == "作る":
+        if 担当 is not None and j(入力.get("組")) != 担当:
+            return 断る()
+    else:
+        根 = a.根 or os.environ.get(drive口.根の変数名の既定)
+        if not 根:
+            return 止める(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+        try:
+            口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
+            入力 = 足す(口, 根, a.口, 入力, 担当)
+        except _断る:
+            return 断る()
+        except Exception as e:  # noqa: BLE001  読めない＝呼ばない（担当の窓には訳を出さない）
+            if 担当 is not None:
+                return 断る()
+            return 止める(f"Drive を読む所で止まった: {type(e).__name__}: {e}")
+    try:
+        out = _頁()._口(a.口, 入力)
+    except (KeyError, TypeError, ValueError) as e:
+        return 止める(f"入力が 確認ページ.py の {a.口} の形でない: {type(e).__name__}: {e}")
+    赤 = isinstance(out, dict) and bool(out.get("赤"))
+    if a.html and isinstance(out, dict) and not 赤:
+        out = html_を置く(out, Path(a.html))
+    return 出す(2 if 赤 else 0, out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

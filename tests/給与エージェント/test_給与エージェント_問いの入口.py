@@ -17,12 +17,25 @@ sys.path.insert(0, str(根))
 from 初期設定 import 質問と回答 as qa  # noqa: E402
 
 
-def 答え済みの表():
-    """作り物の 質問と回答（3 タブ）。Q209901-1 は答えた問い。"""
-    return {qa.Driveのタブ("問い"): [qa.見出し("問い"), ["Q209901-1", "作り物の会社", "2099-01", "2099-01-05",
-                                                     "通勤の手当の上限はいくらですか", "", "答えた"]],
-            qa.Driveのタブ("答え"): [qa.見出し("答え"), ["Q209901-1", "月 1 万", "2099-01-06", ""]],
-            qa.Driveのタブ("振り分け"): [qa.見出し("振り分け")]}
+通勤の範囲 = [{"段": "会社", "対象": "会社", "項目": "手当.通勤の上限",
+             "適用": {"単位": "支給月", "開始": "2099-01"}}]
+
+
+def 答え済みの表(*, 構造化=True):
+    """原文だけの旧記録と、原本・確認範囲・実振り分けを持つ記録を作り分ける。すべて作り物。"""
+    範囲 = qa.確認範囲の字(通勤の範囲) if 構造化 else ""
+    原本 = "https://example.invalid/received/commuting" if 構造化 else ""
+    q = qa.問い("Q209901-1", "作り物の会社", "2099-01", "2099-01-05", "通勤の手当の上限はいくらですか", "",
+               qa.答えた, 仕事="計算" if 構造化 else "", 月ごと="一度" if 構造化 else "", 確認範囲=範囲)
+    a = qa.答え(q.鍵, "月 1 万", "2099-01-06", 原本)
+    振 = [qa.見出し("振り分け")]
+    if 構造化:
+        f = qa.振り分け(q.鍵, q.顧客ID, "会社", "計算のルール", "手当.通勤の上限", "10000", "2099-01",
+                      反映済み=True, 反映した日="2099-01-07", 原本リンク=原本, 適用する確認範囲=範囲)
+        振.append(qa._行の値("振り分け", f))
+    return {qa.Driveのタブ("問い"): [qa.見出し("問い"), qa._行の値("問い", q)],
+            qa.Driveのタブ("答え"): [qa.見出し("答え"), qa._行の値("答え", a)],
+            qa.Driveのタブ("振り分け"): 振}
 
 
 芯 = 根 / "確認ページ" / "前の答え.py"
@@ -31,13 +44,37 @@ def 答え済みの表():
 def test_答え済みの問いは本物のパックの口で止める(tmp_path):
     rows = tmp_path / "qa.json"
     rows.write_text(json.dumps(答え済みの表(), ensure_ascii=False), encoding="utf-8")
+    入 = {"format": "qa-prior/1", "questions": [
+        {"key": "Q209901_1", "question": "通勤の手当の上限はいくらですか"},
+        {"key": "new", "question": "通勤の上限を教えてください", "顧客ID": "作り物の会社",
+         "仕事": "計算", "確認範囲": 通勤の範囲},
+        {"key": "unknown", "question": "新しい作り物の手当はありますか", "顧客ID": "作り物の会社",
+         "仕事": "計算", "確認範囲": [{**通勤の範囲[0], "項目": "手当.皆勤の条件"}]}]}
+    r = subprocess.run([sys.executable, str(芯), "--rows", str(rows), "--month", "2099-01"],
+                       input=json.dumps(入, ensure_ascii=False), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert set(out["answered"]) == {"Q209901_1", "new"} and set(out["checked"]) == {"unknown"}
+    assert all("確認範囲と回答原本が一致" in x for x in out["answered"].values())
+
+
+def test_本文だけの問いや原本と振り分けの無い旧記録は採用しない(tmp_path):
+    rows = tmp_path / "qa.json"
+    rows.write_text(json.dumps(答え済みの表(), ensure_ascii=False), encoding="utf-8")
     qs = tmp_path / "qs.txt"
     qs.write_text("通勤の手当の上限はいくらですか\n", encoding="utf-8")
     r = subprocess.run([sys.executable, str(芯), "--rows", str(rows), "--questions", str(qs)], capture_output=True, text=True)
-    assert r.returncode == 2 and "答え済み" in r.stderr
-    qs.write_text("新しい作り物の手当はありますか\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(芯), "--rows", str(rows), "--questions", str(qs)], capture_output=True, text=True)
-    assert r.returncode == 0
+    assert r.returncode == 2 and r.stdout == ""
+    assert "問い L1: 確認範囲・会社を特定できる構造化記録がない" in r.stderr
+    assert "内部で確認範囲と会社を補って照らし直す。回答者へ再質問しない" in r.stderr
+    # 鍵が一致し、状態が答えたでも、回答本文しか残っていなければ答え済みとは扱わない。
+    rows.write_text(json.dumps(答え済みの表(構造化=False), ensure_ascii=False), encoding="utf-8")
+    入 = {"format": "qa-prior/1", "questions": [{"key": "Q209901_1", "question": "通勤の手当の上限はいくらですか"}]}
+    r = subprocess.run([sys.executable, str(芯), "--rows", str(rows)], input=json.dumps(入, ensure_ascii=False),
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and r.stdout == ""
+    assert "問い Q209901_1: 確認範囲・会社を特定できる構造化記録がない" in r.stderr
+    assert "内部で確認範囲と会社を補って照らし直す。回答者へ再質問しない" in r.stderr
 
 
 # 偽の芯: 呼ばれた（命令でも読み込みでも）ら印を残し、答え済みで止める形で返す（本物の芯と同じ出口の形）

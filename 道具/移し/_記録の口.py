@@ -8,9 +8,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from 初期設定 import 型の口
+from drive口 import 置き場 as 置き場の口
 
 当て中 = "当て中（終わりの記録が無い＝途中で落ちたか止められた。当てた数は数えていない。控えはこの記録の 控え）"
 済んだ = "済んだ"
@@ -19,6 +20,17 @@ from 初期設定 import 型の口
 
 def 中身(記録: dict) -> bytes:
     return json.dumps(記録, ensure_ascii=False, indent=1).encode("utf-8")
+
+
+def 空いた時(口, 根id: str, 今: datetime, 頭: str, 控える名前: list[str]) -> datetime:
+    """連続適用・再開の控えと記録を使い回さない。既存の名と重なる秒だけ進める（待たない）。"""
+    履歴 = 口.名で引く(根id, 型の口.名("履歴"))
+    名たち = {x["name"] for x in 口.子を並べる(履歴["id"])} if 履歴 else set()
+    時 = 今.replace(microsecond=0)
+    while (f"{頭}{時:%Y-%m-%d_%H%M%S}.json" in 名たち
+           or any(置き場の口.控えの名(名, 時) in 名たち for 名 in 控える名前)):
+        時 += timedelta(seconds=1)
+    return 時
 
 
 def 始める(口, 根id: str, 頭: str, 記録: dict, 今: datetime) -> tuple[str, str]:

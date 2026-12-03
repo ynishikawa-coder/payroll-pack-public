@@ -19,7 +19,9 @@
 同じ 1 つ（前の答え.決まり切らない）を呼ぶ。
 """
 import importlib.util
+import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -158,11 +160,116 @@ def _行(番号, 回答, **足す):
 
 def test_照らす_手順の語のある決まった答えは答え済み_決まらないは詰め直し():
     行たち = [_行("Q209901-37", 手順の入った決まった答え), _行("Q209901-18", 決まらない答え)]
-    res = P.照らす([{"key": P.鍵("Q209901-37"), "question": "何か"}, {"key": P.鍵("Q209901-18"), "question": "別の何か"}], 行たち)
-    assert P.鍵("Q209901-37") in res["answered"]
-    assert P.鍵("Q209901-37") not in res.get("詰め直し", {})
+    qa = P._質問と回答()
+    表, 問いたち = qa.表(), []
+    for r, item, 確定 in zip(行たち, ("手当.皆勤の条件", "手当.通勤の上限"), (True, False)):
+        scope = [{"段": "会社", "対象": "会社", "項目": item, "適用": {"単位": "支給月", "開始": "2099-01"}}]
+        q = qa.問い(r["問いの番号"], C, "2099-01", "2099-01-05", r["質問"], "", qa.答えた if 確定 else qa.聞いている,
+                   仕事="計算", 確認範囲=qa.確認範囲の字(scope))
+        a = qa.答え(q.鍵, r["回答"], "2099-01-06", f"答えの原本/作り物-{q.鍵}.txt")
+        表.問いたち.append(q)
+        表.答えたち.append(a)
+        if 確定:  # 決まらない回答は受領だけ。値や済の振り分けを作らない。
+            表.振り分けたち.append(qa.振り分け(q.鍵, C, "会社", "計算のルール", item, r["回答"], "2099-01",
+                                 反映済み=True, 原本リンク=a.原本リンク, 適用する確認範囲=q.確認範囲))
+        問いたち.append({"key": P.鍵(q.鍵), "question": q.文, "顧客ID": C, "仕事": q.仕事, "確認範囲": scope})
+    # 原本・範囲・実振り分けを備えた通常入力で、答えの分類と採用の両方を照らす。
+    res = P.照らす(問いたち, P.表の行たち(表), 会社=C, 月="2099-01")
+    assert set(res["answered"]) == {P.鍵("Q209901-37")}
+    assert "確認範囲と回答原本が一致" in res["answered"][P.鍵("Q209901-37")]
+    assert set(res["checked"]) == set(res["詰め直し"]) == {P.鍵("Q209901-18")}
+    assert not P.決まり切らない(手順の入った決まった答え)
     assert P.鍵("Q209901-18") not in res["answered"]
     assert "Q209901-37" not in P.決まり切らない行(行たち) and "Q209901-18" in P.決まり切らない行(行たち)
+
+
+def _型付き値の記録(値):
+    qa = P._質問と回答()
+    scope = [{"段": "会社", "対象": "会社", "項目": "手当.皆勤の条件",
+              "適用": {"単位": "継続", "開始": "2099-01"}}]
+    q = qa.問い("Q209901-値", C, "2099-01", "2099-01-05", "作り物の手当の条件", "", qa.聞いている,
+               仕事="計算", 行=2, 確認範囲=qa.確認範囲の字(scope))
+    a = qa.答え(q.鍵, 値, "2099-01-06", "答えの原本/作り物の値.txt")
+    f = qa.振り分け(q.鍵, C, "会社", "計算のルール", scope[0]["項目"], 値, "2099-01",
+                  原本リンク=a.原本リンク, 適用する確認範囲=q.確認範囲)
+    return qa, scope, q, a, f
+
+
+@pytest.mark.parametrize("済", [False, True])
+@pytest.mark.parametrize("値", [決まらない答え, "TBD"])
+def test_未確定の振り分けは済の有無によらず採用と回答済みにしない(済, 値):
+    qa, scope, q, a, f = _型付き値の記録(値)
+    steps = qa.答えを振り分ける(q, [f], qa.表([q], [a]))
+    assert not any(s.get("タブ") == qa.Driveのタブ("問い") and s.get("値") == [[qa.答えた]] for s in steps)
+    table = qa.表([replace(q, 状態=qa.答えた)], [a], [replace(f, 反映済み=済)])
+    solved = qa.採用を解く(table, C, "計算", scope, "2099-01")
+    assert not solved["採用"] and solved["未解決"]
+    assert all(not x["適用待ち"] and not x["参照不備"] for x in solved["未解決"])
+    out = P.照らす([{"key": P.鍵(q.鍵), "question": q.文}], P.表の行たち(table), C, "2099-01")
+    assert not out["answered"] and P.鍵(q.鍵) in out["詰め直し"]
+
+
+def test_一つの原本に未確定の値があっても確定した別項目は採用する():
+    qa, scope, q, a, f = _型付き値の記録(決まらない答え)
+    good_scope = [{**scope[0], "項目": "手当.通勤の上限"}]
+    q = replace(q, 確認範囲=qa.確認範囲の字(scope + good_scope))
+    a = replace(a, 回答="皆勤の条件は確認中。通勤の上限は 1000 円です")
+    good = replace(f, 何を=good_scope[0]["項目"], 値="1000", 適用する確認範囲=qa.確認範囲の字(good_scope))
+    steps = qa.答えを振り分ける(q, [f, good], qa.表([q], [a]))
+    assert not any(s.get("値") == [[qa.答えた]] for s in steps)
+    solved = qa.採用を解く(qa.表([q], [a], [replace(x, 反映済み=True) for x in (f, good)]), C, "計算", scope + good_scope, "2099-01")
+    assert [x["振り分け"].値 for x in solved["採用"]] == ["1000"]
+    assert [x["範囲"] for x in solved["未解決"]] == scope
+    assert solved["欠け"] == [{**scope[0], "適用": {"単位": "支給月", "開始": "2099-01", "終了": "2099-01"}}]
+
+
+@pytest.mark.parametrize("列, 値", [("勤務の型", "A"), ("氏名", "John Smith")])
+def test_マスタの型で決まる英字の参照名と氏名は未確定にしない(列, 値):
+    qa, scope, q, a, f = _型付き値の記録(値)
+    scope = [{**scope[0], "段": "人", "対象": "E01", "項目": 列}]
+    q = replace(q, 確認範囲=qa.確認範囲の字(scope))
+    f = replace(f, 対象="E01", 反映先=f"マスタ/社員/{列}", 何を="", 適用する確認範囲=q.確認範囲)
+    if 列 == "勤務の型":   # 氏名は既存Fの読みを確認する。通常書込口の型制限をこの変更で広げない。
+        steps = qa.答えを振り分ける(q, [f], qa.表([q], [a]))
+        assert any(s.get("値") == [[qa.答えた]] for s in steps)
+    solved = qa.採用を解く(qa.表([q], [a], [replace(f, 反映済み=True)]), C, "計算", scope, "2099-01")
+    assert [x["振り分け"].値 for x in solved["採用"]] == [値]
+    assert not solved["未解決"] and not solved["欠け"]
+
+
+def test_型付き値の空欄の可否は既存の型と書込検査に委ねる():
+    assert not P.型付きの値が決まり切らない("")
+    assert not P.型付きの値が決まり切らない(None)
+    assert not P.型付きの値が決まり切らない(0)
+
+
+@pytest.mark.parametrize("線, 採用する", [("最低賃金", True), ("作り物の未登録の線", False)])
+def test_構造値は対象項目の読み手で読める時だけ文章の未確定判定を免れる(線, 採用する):
+    値 = json.dumps([{"線": 線, "問い": "Q209901-1"}], ensure_ascii=False)
+    qa, scope, q, a, f = _型付き値の記録(値)
+    scope = [{**scope[0], "項目": "法の線.承知"}]
+    q = replace(q, 確認範囲=qa.確認範囲の字(scope))
+    f = replace(f, 何を=scope[0]["項目"], 適用する確認範囲=q.確認範囲)
+    assert (qa.設定の形の訳(scope[0]["項目"], 値) == "") is 採用する
+    steps = qa.答えを振り分ける(q, [f], qa.表([q], [a]))
+    assert any(s.get("値") == [[qa.答えた]] for s in steps) is 採用する
+    solved = qa.採用を解く(qa.表([q], [a], [replace(f, 反映済み=True)]), C, "計算", scope, "2099-01")
+    assert bool(solved["採用"]) is 採用する
+    assert bool(solved["未解決"]) is not 採用する
+
+
+def test_訂正後の振り分けが未確定でも訂正前の確定値へ戻さない():
+    qa, scope, q, a, f = _型付き値の記録(手順の入った決まった答え)
+    new = replace(a, 回答=決まらない答え, 原本リンク="答えの原本/作り物の訂正.txt", 訂正元=qa.訂正元の字([
+        {"問いの鍵": q.鍵, "原本リンク": a.原本リンク, "範囲": scope}]))
+    changed = replace(f, 値=決まらない答え, 原本リンク=new.原本リンク, 反映済み=True)
+    old = replace(f, 反映済み=True)
+    for answers, routes in (([a, new], [old, changed]), ([new, a], [changed, old])):
+        solved = qa.採用を解く(qa.表([q], answers, routes), C, "計算", scope, "2099-01")
+        assert not solved["採用"]
+        assert solved["欠け"] == [{**scope[0], "適用": {"単位": "支給月", "開始": "2099-01", "終了": "2099-01"}}]
+        assert [x["原本リンク"] for x in solved["未解決"]] == [new.原本リンク]
+        assert all(not x["適用待ち"] and not x["参照不備"] for x in solved["未解決"])
 
 
 def test_勤怠の照らしの指せる問いは答えた問いだけ():

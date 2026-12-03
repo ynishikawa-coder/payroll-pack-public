@@ -34,7 +34,7 @@ def _置いて回す(monkeypatch, capsys, 回: str = "月", *, 前に=None, 緑:
     import 月次
     from 月次 import 年の台帳を起こす as 年
     d, 根, ids = 置._事務所()
-    _問いを書く(d, ids["質問と回答"], 例の表(顧, 問いたち=[{**例の問い("Q-作り物-1", 顧), "リンク": "作り物の無いid"}]))
+    _問いを書く(d, ids["質問と回答"], 例の表(問いたち=[{**例の問い("Q-作り物-1", 顧), "リンク": "作り物の無いid"}]))
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     受け: dict = {}
 
@@ -132,4 +132,11 @@ def test_管理表の読めない支給月は物を置く前に止める(monkeyp
     code, out, d = _置いて回す(monkeypatch, capsys, 前に=置いて覚える, 緑=False)
     assert code == 2 and out["出した"] is False, out
     assert any("2099-01" in r for r in out["赤"]) and not any("書く途中" in r for r in out["赤"]), out
-    assert d.物 == 前の物["物"]   # 何も置かず・移さず・管理表へ書かない
+    def 業務だけ(物):
+        写し = {k: copy.deepcopy(v) for k, v in 物.items() if not v["name"].startswith(("月の状態_", "月の根拠_"))}
+        for v in 写し.values():
+            if v["name"] == 置.型の口.Driveの名("管理表"):
+                v.get("タブ", {}).pop(表.Driveのタブ(表.月の表), None)
+                v.pop("版", None)   # 月の状態を保存した本全体の版だけは進む
+        return 写し
+    assert 業務だけ(d.物) == 業務だけ(前の物["物"])   # 不正な既存行も出力も動かさず、失敗の月次記録だけ残す

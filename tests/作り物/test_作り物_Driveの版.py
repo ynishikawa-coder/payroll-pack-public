@@ -19,6 +19,7 @@ import pytest
 from drive口 import 置き場 as 置き場の口
 from drive口.作り物 import 作り物のDrive
 from 初期設定 import 型の口
+import 作り物の顧客ID as 顧客
 
 根 = Path(__file__).resolve().parents[2]
 _s = importlib.util.spec_from_file_location("移しを当てる_版", 根 / "道具" / "移しを当てる.py")
@@ -34,14 +35,27 @@ _s.loader.exec_module(当)
 
 
 def _事務所(既定=None, *, 写し=True):
-    """事務所の根と管理表だけの作り物。既定＝None ならタブを置かない、リストなら「既定」タブの行（見出しの下）。
+    """移行の残りが無い空の表の作り物。既定＝None なら既定タブを置かない、リストならその行（見出しの下）。
     写し＝True なら末に「写し」の印の行を足す（作り物の事務所は写し＝作業中のパックでも回る）。"""
     d = 作り物のDrive()
     r = d.根を作る("給与計算")
     設定 = d.シートを作る(r, 型の口.Driveの名(所["シート"]))
-    d.物[設定]["タブ"] = {}
+    d.物[設定]["タブ"] = {
+        型の口.タブの名("管理表", t): [型の口.見出し("管理表", t)]
+        for t in ("月の表", "会社", "置き場", "出した物", "突き合わせの記録", "確認ページ")}
     if 既定 is not None:
-        d.物[設定]["タブ"][既定のタブ] = [["項目", "今の値", "適用開始"], *既定, *([list(写しの行)] if 写し else [])]
+        d.物[設定]["タブ"][既定のタブ] = [型の口.Driveの見出し(所["シート"], 所["タブ"]), *既定, *([list(写しの行)] if 写し else [])]
+    本たち = {}
+    for 役 in ("マスタ", "質問と回答"):
+        型 = 型の口.シートの型(役)
+        for t in 型["タブ"]:
+            本 = 型の口.タブの本(型["シート"], t["タブ"])
+            if 本 not in 本たち:
+                本たち[本] = d.シートを作る(r, 本)
+            d.物[本たち[本]]["タブ"][t["名"]] = (
+                [[t["式"]]] if t.get("形") == "見る" else [型の口.Driveの見出し(型["シート"], t["タブ"])])
+            if t.get("形") == "見る":
+                d.物[本たち[本]].setdefault("計算結果", {})[t["名"]] = [list(t["見せる列"])]
     return d, r, 設定
 
 
@@ -238,3 +252,283 @@ def test_Driveの版は管理表の既定のタブから読む():
     assert 既定のタブ == 型の口.タブの名("管理表", "既定") == "8_事務所の既定"
     d, r, 設定 = _事務所([["作り物の項目", "1", ""], [所["項目"], "v0.0.7", ""]])
     assert 置き場の口.Driveの版を読む(d, {型の口.Driveの名(所["シート"]): 設定}) == "v0.0.7"
+
+
+def _移す値のある事務所(*, Drive="v0.0.1"):
+    """社員の前の列を締めのルールへコピーし、読戻してから元を空にする最小の値。"""
+    d, r, 管 = _事務所([[所["項目"], Drive, ""]])
+    h = 型の口.見出し("管理表", "会社")
+    d.物[管]["タブ"][型の口.タブの名("管理表", "会社")].append([
+        {"顧客ID": 顧客.自社, "会社": "作り物A", "組": "作り物の組", "状態": "毎月"}.get(c, "") for c in h])
+    マ = 型の口.名("マスタ")
+    本 = d.名で引く(r, 型の口.タブの本(マ, "社員"))["id"]
+    社 = 型の口.タブの名(マ, "社員")
+    h = [*型の口.Driveの見出し(マ, "社員"), "時間.日の所定"]
+    d.物[本]["タブ"][社] = [h, [
+        {"顧客ID": 顧客.自社, "社員ID": "1", "氏名": "作り物 一", "時間.日の所定": "8:00"}.get(c, "") for c in h]]
+    先 = 型の口.タブの名(マ, "締めのルール")
+    return d, r, 管, 本, 社, 先
+
+
+def _残った元(d, 本, 社):
+    g = d.物[本]["タブ"][社]
+    return g[1][g[0].index("時間.日の所定")]
+
+
+def test_乾いた版更新は必要な移行を示し値も版も変えない(capsys):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    assert _回す(d, r) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["移行"]["残り"] and not out["完了"]
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
+
+
+@pytest.mark.parametrize("同じ版", [False, True])
+def test_版更新はコピーと元の片付けを読み直して終えてから版を記入する(capsys, 同じ版):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所(Drive=版 if 同じ版 else "v0.0.1")
+    書く = d.表へ書く
+
+    def 最後に版を書く(sid, 範囲, 値):
+        if sid == 管 and 値 == [[版]]:
+            assert _残った元(d, 本, 社) == ""
+            assert len(d.物[本]["タブ"][先]) == 2
+        return 書く(sid, 範囲, 値)
+    d.表へ書く = 最後に版を書く
+    assert _回す(d, r, "--当てる") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["完了"] and out["当てた"]["移行"]["回数"] >= 2
+    assert _残った元(d, 本, 社) == ""
+    assert len(d.物[本]["タブ"][先]) == 2
+    assert _既定(d, 管)[1][1] == 版
+    控え, 記録 = _控えと記録(d)
+    assert len(控え) == len(set(控え)) and len(記録) == len(set(記録))   # 同じ秒の複数回も別の控え・記録
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["当てた"]["移行"]["回数"] == 0
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
+
+
+def test_直接版を書く口でも移せない値が残れば版を進めない():
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    h = d.物[本]["タブ"][先][0]
+    d.物[本]["タブ"][先].append([
+        {"顧客ID": 顧客.自社, "段": "人", "対象": "1", "項目": "時間.日の所定", "値": "7:00", "出所": "作り物の問い"}.get(c, "") for c in h])
+    案 = 当.Driveの版の案(d, r)
+    with pytest.raises(当.止める, match="未完了"):
+        当.Driveの版を書く(d, r, 案, 今=今)
+    assert _既定(d, 管)[1][1] == "v0.0.1" and _残った元(d, 本, 社) == "8:00"
+
+
+def test_コピー成功後に応答が落ちても旧版のまま再開でき二重追加しない(capsys):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    足す = d.表へ足す
+
+    def 足してから落ちる(sid, 範囲, 値):
+        足す(sid, 範囲, 値)
+        if sid == 本 and 先 in 範囲:
+            raise RuntimeError("作り物の応答欠落")
+    d.表へ足す = 足してから落ちる
+    assert _回す(d, r, "--当てる") == 3
+    capsys.readouterr()
+    assert _既定(d, 管)[1][1] == "v0.0.1" and _残った元(d, 本, 社) == "8:00"
+    assert len(d.物[本]["タブ"][先]) == 2
+    d.表へ足す = 足す
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["完了"]
+    assert len(d.物[本]["タブ"][先]) == 2 and _残った元(d, 本, 社) == ""
+    控え, 記録 = _控えと記録(d)
+    assert len(控え) == len(set(控え)) and len(記録) == len(set(記録))   # 同じ時刻を渡した再開でも衝突しない
+
+
+def test_書込が反映されなければその回の読戻しで未完了にする(capsys):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    足す = d.表へ足す
+
+    def 足していない(sid, 範囲, 値):
+        if sid != 本 or 先 not in 範囲:
+            return 足す(sid, 範囲, 値)
+    d.表へ足す = 足していない
+    assert _回す(d, r, "--当てる") == 3
+    assert "読戻し" in capsys.readouterr().err
+    assert _既定(d, 管)[1][1] == "v0.0.1" and _残った元(d, 本, 社) == "8:00"
+
+
+def test_変換結果が別の有効な支給月でも読戻し不一致なら版を進めない(capsys):
+    from 初期設定 import 質問と回答 as qa
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    q = d.名で引く(r, qa.ファイル())["id"]
+    g = d.物[q]["タブ"][qa.Driveのタブ("問い")]
+    h = g[0]
+    g.append([{"問いの鍵": "作り物の問い1", "顧客ID": 顧客.自社, "聞いた支給月": "2099.01支給",
+               "問いの文": "作り物の問い", "状態": qa.聞いている}.get(c, "") for c in h])
+    一覧 = next(t for t in 型の口.シートの型("質問と回答")["タブ"] if t.get("形") == "見る")
+    d.物[q]["計算結果"][一覧["名"]].append(["作り物の問い1", 顧客.自社, "2099-02", qa.聞いている, "作り物の問い", "", "", "", ""])
+    書く = d.表へ書く
+
+    def 別の有効な月になる(sid, 範囲, 値, **kwargs):
+        if sid == q and 値 == [["2099-01"]]:
+            値 = [["2099-02"]]
+        書く(sid, 範囲, 値, **kwargs)
+    d.表へ書く = 別の有効な月になる
+    assert _回す(d, r, "--当てる") == 3
+    出た = capsys.readouterr()
+    assert "読戻し" in 出た.err and not json.loads(出た.out)["完了"]
+    assert g[1][h.index("聞いた支給月")] == "2099-02"   # 構文は正しいので単なる再点検では見つからない
+    assert 当.点.移行の残り(当.点.移行を点検(当._版まで移す口(d), r)) == []
+    assert _既定(d, 管)[1][1] == "v0.0.1"
+    記録 = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(当.記録の頭)]
+    assert 記録[-1]["状態"] == "止まった" and "読戻し" in 記録[-1]["止まった"]
+
+
+def test_移行後の読戻し失敗では版を進めず再点検から再開する(monkeypatch, capsys):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    点検 = 当.点.移行を点検
+    回数 = 0
+
+    def 読み直せない(*a, **kw):
+        nonlocal 回数
+        回数 += 1
+        if 回数 == 3:   # 乾いた計画・適用前の計画の後、初回適用の読戻し
+            raise RuntimeError("作り物の読取失敗")
+        return 点検(*a, **kw)
+    monkeypatch.setattr(当.点, "移行を点検", 読み直せない)
+    assert _回す(d, r, "--当てる") == 3
+    assert "読み切れない" in capsys.readouterr().err
+    assert _既定(d, 管)[1][1] == "v0.0.1"
+    monkeypatch.setattr(当.点, "移行を点検", 点検)
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["完了"]
+    assert _残った元(d, 本, 社) == "" and len(d.物[本]["タブ"][先]) == 2
+
+
+def test_版を書いた読戻しが失敗すれば完了を返さず同じ命令で確かめ直せる(capsys):
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    書く, 読む = d.表へ書く, d.表を読む
+    書いた = False
+
+    def 版を書く(sid, 範囲, 値):
+        nonlocal 書いた
+        書く(sid, 範囲, 値)
+        if sid == 管 and 値 == [[版]]:
+            書いた = True
+
+    def 読み直せない(sid, 範囲, **kwargs):
+        if 書いた and sid == 管 and 既定のタブ in 範囲:
+            raise RuntimeError("作り物の読取失敗")
+        return 読む(sid, 範囲, **kwargs)
+    d.表へ書く, d.表を読む = 版を書く, 読み直せない
+    assert _回す(d, r, "--当てる") == 3
+    out = json.loads(capsys.readouterr().out)
+    assert not out["完了"]
+    記録 = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(当.記録の頭)]
+    assert 記録[-1]["状態"] == "止まった"
+    d.表へ書く, d.表を読む = 書く, 読む
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["完了"]
+
+
+def test_単発の適用は移行の途中でも版を書かない(capsys):
+    d, r, 管, 本, 社, 先 = _移す値のある事務所()
+    assert 当.main(["--根", r, "--当てる"], 口=d, 今=今) == 0
+    capsys.readouterr()
+    assert _既定(d, 管)[1][1] == "v0.0.1" and _残った元(d, 本, 社) == "8:00"
+    assert len(d.物[本]["タブ"][先]) == 2
+
+
+def test_質問と回答の列と参照も移して読戻してから版を書く(capsys):
+    from 初期設定 import 質問と回答 as qa
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    q = d.名で引く(r, qa.ファイル())["id"]
+    ts = d.物[q]["タブ"]
+    問い, 答え, 振り = (qa.Driveのタブ(t) for t in ("問い", "答え", "振り分け"))
+    ts[問い][0].append("宛先")
+    ts[答え][0].remove("年度")   # 標準の列補完 → 専用の意味を保った参照変換の順で進める
+    一覧 = next(t["名"] for t in 型の口.シートの型("質問と回答")["タブ"] if t.get("形") == "見る")
+    del ts[一覧]
+    h = ts[振り][0]
+    ts[振り].append([{"問いの鍵": "作り物の問い1", "顧客ID": 顧客.自社,
+                      "反映先": "マスタ/支給控除の項目/割増の基礎", "何を": "作り物の手当", "値": "含む"}.get(c, "") for c in h])
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    assert _回す(d, r) == 0
+    乾いた = json.loads(capsys.readouterr().out)
+    assert "質問と回答の専用口" in 乾いた["移行"]
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
+    書く = d.表へ書く
+
+    def 参照が移った後だけ版を書く(sid, 範囲, 値, **kwargs):
+        if sid == 管 and 値 == [[版]]:
+            assert "宛先" not in ts[問い][0] and "年度" in ts[答え][0]
+            assert ts[振り][1][h.index("反映先")] == "マスタ/支給控除の項目/作り物の手当/割増の基礎"
+            assert ts[振り][1][h.index("何を")] == "割増の基礎"
+            assert ts[一覧][0][0].startswith("=")
+        書く(sid, 範囲, 値, **kwargs)
+    d.表へ書く = 参照が移った後だけ版を書く
+    assert _回す(d, r, "--当てる") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["完了"] and any(x.get("部品") == "質問と回答" for x in out["当てた"]["移行"]["当てた"])
+    assert _既定(d, 管)[1][1] == 版
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["当てた"]["移行"]["回数"] == 0
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
+
+
+@pytest.mark.parametrize("空の見出し", [[], [["項目"]]])
+def test_旧既定の新タブ作成や見出し記入で止まっても旧値から再開できる(capsys, 空の見出し):
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""], ["作り物の項目", "残す値", ""]])
+    前のタブ = 当._既定のタブ().形.前の形の既定のタブ
+    ts = d.物[管]["タブ"]
+    ts[前のタブ], ts[既定のタブ] = ts[既定のタブ], 空の見出し
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["完了"]
+    assert len(ts[前のタブ]) == 1
+    assert ["作り物の項目", "残す値", "", "", ""] in ts[既定のタブ]
+    assert next(x[1] for x in ts[既定のタブ][1:] if x[0] == 所["項目"]) == 版
+
+
+def test_変わり続ける案でも有限回で止まり版を記入しない(monkeypatch, capsys):
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    読んだ, 当てた = 0, []
+
+    def 収まらない(*args):
+        nonlocal 読んだ
+        読んだ += 1
+        # 点検部品が毎回違う案を出し続ける故障。無限に書かず、同一案の検知とは別の上限で止める。
+        計画 = {"事務所": {"書く": [{"値": str(読んだ)}], "足す": [], "消す": [], "広げる": [], "当てない": [], "問う物": []}}
+        return {}, 計画, ["事務所: 書く物 1 件"]
+    monkeypatch.setattr(当, "_移行を読む", 収まらない)
+    monkeypatch.setattr(当, "当てる", lambda *a, **kw: 当てた.append(True) or {"記録": "作り物の記録"})
+    assert _回す(d, r, "--当てる") == 3
+    assert "回で収まらない" in capsys.readouterr().err
+    assert 1 < len(当てた) < 100 and _既定(d, 管)[1][1] == "v0.0.1"
+
+
+def test_専用口の書込が反映されなければファイルの版だけ進んでも完了しない(capsys):
+    from 初期設定 import 質問と回答 as qa
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    q = d.名で引く(r, qa.ファイル())["id"]
+    一覧 = next(t["名"] for t in 型の口.シートの型("質問と回答")["タブ"] if t.get("形") == "見る")
+    d.物[q]["タブ"][一覧] = []
+    前の版, 式を書く = d.版を読む(q), d.式を書く
+    d.式を書く = lambda *args, **kwargs: None   # 式は書けず、後のタブ保護だけが成功してファイルの版が進む
+    assert _回す(d, r, "--当てる") == 3
+    assert "未完了" in capsys.readouterr().err
+    専用 = 当.点.部品を読む()["質問と回答"]
+    記録 = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(専用.記録の頭)]
+    assert len(記録) == 1 and 記録[0]["状態"] == "止まった" and "一覧の式の読戻しが型の正本と違う" in 記録[0]["止まった"]
+    assert d.版を読む(q) != 前の版 and _既定(d, 管)[1][1] == "v0.0.1"
+    d.式を書く = 式を書く
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["完了"]
+
+
+def test_必要な移行部品が欠けたまま版を書けない(monkeypatch, capsys):
+    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
+    部品 = 当.点.部品を読む()
+    del 部品["質問と回答"]
+    monkeypatch.setattr(当.点, "部品を読む", lambda *args: 部品)
+    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
+    assert _回す(d, r, "--当てる") == 3
+    assert "未完了" in capsys.readouterr().err
+    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
