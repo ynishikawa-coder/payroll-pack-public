@@ -1681,6 +1681,13 @@ def お答えの行(前の行: dict, 答えていただいた日: str, 答えた
     return {**_鍵の列(前の行), "答えていただいた日": 答えていただいた日, "答えた方": 答えた方, "状況": _状況("答えた")}
 
 
+def 段を済ます(支給年月, 回="月") -> dict:
+    """月の表の段②質問 の 済んだ日 の頼み（月次/月の表.頼み）だけを書く手順にして返す（当てるのは 月次/書く手順を当てる.py --段 2）。
+    問いを配った後に 1 度呼ぶ。問いが 0 の月も呼ぶ（② は 問いを出す段を回した事＝0 でも済む）。ページは作り直さない。"""
+    from 月次 import 月の表 as 月
+    return {"書く手順": [月.頼み(月.表.段たち[1], 支給年月, 回)]}
+
+
 # ── 呼び口 ────────────────────────────────────────────────
 
 def _口(名: str, 入力: dict):
@@ -1695,12 +1702,17 @@ def _口(名: str, 入力: dict):
             return 管理表の行(**入力)
         except _表.拒む as e:   # 顧客ID が引けない＝行を返さず赤（終わりの値 2）
             return {"赤": [str(e)]}
-    raise SystemExit(f"口 {名!r} は 作る・検査・貼り戻し・管理表の行 のどれか")
+    if 名 == "段を済ます":
+        try:
+            return 段を済ます(入力.get("支給年月"), 入力.get("回") or "月")
+        except Exception as e:  # noqa: BLE001  段・支給年月・回 が読めない＝頼みを返さず赤（終わりの値 2）
+            return {"赤": [str(e)]}
+    raise SystemExit(f"口 {名!r} は 作る・検査・貼り戻し・管理表の行・段を済ます のどれか")
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        raise SystemExit("使い方: python3 確認ページ/確認ページ.py <作る|検査|貼り戻し|管理表の行> < 入力.json")
+        raise SystemExit("使い方: python3 確認ページ/確認ページ.py <作る|検査|貼り戻し|管理表の行|段を済ます> < 入力.json")
     out = _口(sys.argv[1], json.load(sys.stdin))
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
     print()

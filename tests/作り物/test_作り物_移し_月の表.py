@@ -124,16 +124,13 @@ def test_当てるは印を照らし_控えてから足し_9_履歴へ記録():
     assert again["足す"] == []
 
 
-def test_命令は既定で乾いた回し(capsys):
+def test_命令は既定で乾いた回し_違う印では当てない(capsys):
     d, r, 管 = _事務所()
-    p = Path(__file__).parent / "__規則_作り物.json"
-    try:
-        p.write_text(json.dumps(規則, ensure_ascii=False), encoding="utf-8")
-        assert 移.main(["--根", r, "--規則", str(p)], 口=d, 今=今) == 0
-        assert json.loads(capsys.readouterr().out)["乾いた回し"] is True
-        assert 移.main(["--根", r, "--規則", str(p), "--当てる", "--印", "x"], 口=d, 今=今) == 3
-    finally:
-        p.unlink(missing_ok=True)
+    履 = d.フォルダを作る(r, 型の口.名("履歴"))
+    d.ファイルを置く(履, f"{移.規則の頭}2099-11-30.json", json.dumps(規則, ensure_ascii=False).encode("utf-8"), "application/json")
+    assert 移.main(["--根", r, "--規則の日", "2099-11-30"], 口=d, 今=今) == 0
+    assert json.loads(capsys.readouterr().out)["乾いた回し"] is True
+    assert 移.main(["--根", r, "--規則の日", "2099-11-30", "--当てる", "--印", "x"], 口=d, 今=今) == 3
     assert 表.Driveのタブ(表.月の表) not in d.物[管]["タブ"]
 
 
@@ -188,12 +185,11 @@ def test_規則は事務所の9_履歴から読み_読んだ名を記録に残�
     out = json.loads(capsys.readouterr().out)
     記録 = json.loads(d.ファイルを読む(d.名で引く(履, out["記録"])["id"]))
     assert 記録["規則"] == 乾["規則"]
-    # 無い日・両方を渡す は止める（書かない）
+    # 無い日は止める（書かない）
     assert 移.main(["--根", r, "--規則の日", "2099-12-01"], 口=d, 今=今) == 3
-    assert 移.main(["--根", r, "--規則の日", "2099-11-30", "--規則", "x.json"], 口=d, 今=今) == 3
 
 
 def test_規則を渡さない時は空の規則で回さず止める():
-    """月の表の決まり（顧客ごとの扱い）が事務所の Drive に無いまま回さない＝空の規則を仮に当てない（--規則の日 も --規則 も無ければ止める）。"""
+    """月の表の決まり（顧客ごとの扱い）が事務所の Drive に無いまま回さない＝空の規則を仮に当てない（--規則の日 が無ければ止める）。"""
     d, r, _ = _事務所()
     assert 移.main(["--根", r], 口=d, 今=今) == 3
