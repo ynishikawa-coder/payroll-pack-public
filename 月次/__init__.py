@@ -945,6 +945,7 @@ def 確認範囲を使う人(s, *, 人たち=None, 解いた=None, 文脈=None, 
         if p["開始"] > str(文脈["期間の終わり"]) or p.get("終了", p["開始"]) < str(文脈["期間の始め"]):
             return []
     if s["段"] == "人":
+        # 社員の誰とも合わない対象は誰に効くか分からないので会社へ寄せる（字の違いで誰にも当たらず出る道を作らない）。
         return [会社の対象] if 人たち is not None and s["対象"] not in set(map(str, 人たち)) else [s["対象"]]
     if 解いた is None:
         return [会社の対象] if 人たち is None else sorted(map(str, 人たち))
