@@ -6,6 +6,7 @@
 決めた印を打ち、CI の緑が無い commit には打たない。
 (3) 中の位は「- Drive の形が変わる: 」の行を足した PR の全部に札「形の日」が在る時だけ上がる。札が無ければ印を打たずに止まり、
 行が無ければ札が在っても中は上がらない（人は版の見出しを書かない・決め 2026-12-04 案A）。
+(4) 札が無くて止まる赤は札の無い PR の番号と回し直し方を言う（2026-12-04 #729・#740 は commit の番だけで探し回った）。
 pyyaml は CI に入れないので、tag.yml は字で読む。
 公開の写しは tag.yml を持っていかない（scripts/public_mirror.py の OMIT）＝在る repo でだけ見る。
 """
@@ -74,6 +75,13 @@ def test_注入_pushで直に回る形を拒む():
     assert "CI が見た commit を取っていない" in 口の外れ(先端を取る)
 
 
+def _札の名() -> str:
+    """札の名は tag.yml の env の 1 か所（試験も写さず読む）。"""
+    m = re.search(r"^  KATACHI_FUDA: (\S+)", TAG.read_text(encoding="utf-8"), re.M)
+    assert m, "tag.yml の env に KATACHI_FUDA が無い"
+    return m.group(1)
+
+
 A = "a" * 40
 B = "b" * 40
 C = "c" * 40
@@ -103,7 +111,8 @@ def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.
               f'  rev-parse) echo {main};;\n'
               f'esac\nexit 0\n')
     for c, ns in (札 or {}).items():
-        (tmp / f"札-{c}").write_text("".join(f"{n}\n" for n in ns), encoding="utf-8")
+        # gh の --jq が出す形: PR ごとに 1 行「#番号<TAB>札<TAB>札…」
+        (tmp / f"札-{c}").write_text("#7\t" + "\t".join(ns) + "\n", encoding="utf-8")
     緑の式 = " ".join(緑)
     置く("gh", f'case "$2" in\n'
              f'  */actions/workflows/*) for s in {緑の式}; do case "$2" in *head_sha=$s*) echo 1; exit 0;; esac; done; echo 0;;\n'
@@ -130,7 +139,7 @@ def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.
     r = subprocess.run(["bash", "-c", 打つ段(TAG.read_text(encoding="utf-8"))], cwd=tmp, capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(summary),
                             "RUNNER_TEMP": str(tmp), "GITHUB_REPOSITORY": "作り物/パック", "GITHUB_EVENT_NAME": "workflow_run",
-                            "IN_VERSION": "", "IN_SHA": "", "CI_SHA": "", **env})
+                            "IN_VERSION": "", "IN_SHA": "", "CI_SHA": "", "KATACHI_FUDA": _札の名(), **env})
     打った = 記録.read_text(encoding="utf-8").split("\n")[:-1] if 記録.exists() else []
     return r, 打った
 
@@ -191,6 +200,12 @@ def test_注入_形の行に札が無ければ中を上げず印も打たずに�
     r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 形の行=[(C, _形), (A, _形)], 札={C: ["形の日"], A: ["直し"]})
     assert r.returncode != 0 and 打った == []
     assert "形の日" in r.stdout and A in r.stdout and _形 in r.stdout
+    assert "#7" in r.stdout                               # 札を付ける先の PR の番号を言う
+    assert C not in r.stdout                              # 札の在る PR の commit は挙げない
+
+
+def test_札の名は1か所で形の日():
+    assert _札の名() == "形の日"
 
 
 def test_札が在っても形の行が無ければ中を上げない(tmp_path):
@@ -203,3 +218,4 @@ def test_古い道の作り物が残らない():
     今 = TAG.read_text(encoding="utf-8")
     assert "tags_from_changelog" not in 今 and "版の印を打つ道具" not in 今
     assert "scripts/release/next_tag.py" in 今
+
