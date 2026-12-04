@@ -153,7 +153,7 @@ from pathlib import Path
 表 = os.environ.get("PAYROLL_QA_ROWS")
 if 表 and len(sys.argv) > 1 and sys.argv[1] == "見る":
     p = Path(os.environ["PAYROLL_PACK_DIR"])
-    sys.exit(subprocess.run([sys.executable, str(next(p.glob("*/前の*.py")))], env=os.environ).returncode)
+    sys.exit(subprocess.run([sys.executable, str(next(p.glob("*/前の答え.py")))], env=os.environ).returncode)
 if len(sys.argv) < 2:
     print("使い方: python3 表の点検.py 見る", file=sys.stderr)
 """,
