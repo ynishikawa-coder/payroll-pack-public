@@ -1,4 +1,4 @@
-"""見出しの無い答え（分からない）の振り分けの行を、人の道 1 つで 済 にし、出す がその人を出す所までの試験。値は全部作り物。
+"""見出しの無い答え（分からない）の振り分けの行を、人の道 1 つで 済 にし、出す が会社の全員を出す所までの試験。値は全部作り物。
 
 防ぐ故障: 見出しの無い答えの振り分けの行は、書き戻しが「人が反映する」と言うだけで 済 にする道が無く、その人は毎月
   出す から除かれたままになった（行き止まり）。道は 1 つ＝聞き直す で次の問いを足し（この行は待ちの行になる）、
@@ -36,9 +36,7 @@ def _出す(monkeypatch, capsys, d, 根id):
     import drive口
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
     code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id])
-    out = json.loads(capsys.readouterr().out)
-    assert code == 0 and out["出した"] is True, out
-    return out
+    return code, json.loads(capsys.readouterr().out)
 
 
 def _回す(問答, 命令, 入力):
@@ -70,8 +68,9 @@ def test_見出しの無い答えの行は聞き直して次の問いに答え�
     def 振り分けの行():
         return [r for r in 問答.読む(格子()).振り分けたち if r.顧客ID == 顧 and r.対象 == 人]
 
-    # 前: 見出しの無い答えの行が残る人は除かれる。照らしても 済 にならない（値が決まっていない）
-    assert 人 in _出す(monkeypatch, capsys, d, 根id)["除いた人"]
+    # 前: 見出しの無い答えの行が残る人は止まり、出口の前の関所が会社の誰も出さない。照らしても 済 にならない（値が決まっていない）
+    code, 前 = _出す(monkeypatch, capsys, d, 根id)
+    assert code == 2 and 前["出した"] is False and 人 in 前["除いた人"], 前
     照.照らして当てる(d, 置き場, "2027-02-04")
     assert not any(r.反映済み for r in 振り分けの行())
 
@@ -107,5 +106,5 @@ def test_見出しの無い答えの行は聞き直して次の問いに答え�
 
     # 後: その人の振り分けの行は全部 済・出す はその人を出す
     assert 振り分けの行() and all(r.反映済み for r in 振り分けの行()), 振り分けの行()
-    後 = _出す(monkeypatch, capsys, d, 根id)
-    assert 人 not in 後["除いた人"], 後
+    code, 後 = _出す(monkeypatch, capsys, d, 根id)
+    assert code == 0 and 後["出した"] is True and 人 not in 後["除いた人"], 後

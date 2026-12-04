@@ -16,6 +16,7 @@ from 芯.集計.形 import 決まり, 法の線
 from tests.初期設定 import test_初期設定_給与の関所 as 作
 from tests.計算 import 作る_計算
 from tests.集計 import 作る_集計
+from 出口 import 版の口  # noqa: E402
 
 社, 月, 人, 日 = 作.C, "2027-02", "0001", "2027-02-03"
 項目, 場面 = "時間.時給者の遅れた出勤", "遅れた出勤の日"
@@ -355,7 +356,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
         質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
-        締めた日="2027-02-28", パックの版=月次.名と版.パックの版(), 置き場=common["置き場"])
+        締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed.get("赤"), closed
     daily_stops = [x for x in closed["止まり"] if x.get("発生した場面")]
     assert [(x["対象"], x["確認範囲"][0]["適用"]["開始"]) for x in daily_stops] == [(人, "2027-02-04")]
@@ -376,7 +377,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
         質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
-        締めた日="2027-02-28", パックの版=月次.名と版.パックの版(), 置き場=common["置き場"])
+        締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed["止まり"], closed
     written = next((x for x in closed["書く行"] if x["NO"] == 人), None)
     assert written is not None, closed
@@ -404,7 +405,7 @@ def _月を締める(tab, raw, confirmed, common, book):
     return 月次.月を締める(月, 社, tab, **{k: 月次.台帳の形.表にする(k, rows) for k, rows in confirmed.items()},
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
         質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
-        締めた日="2027-02-28", パックの版=月次.名と版.パックの版(), 置き場=common["置き場"])
+        締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
 
 
 @pytest.mark.parametrize("value", ["打刻どおり", "始業から"])

@@ -54,10 +54,31 @@ def 作り物の_repo(tmp_path):
     return d
 
 
-def _回す(d: Path, 出来事: str = "pull_request") -> tuple[int, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    p = subprocess.run(["python3", str(道具), str(d)], capture_output=True, text=True, env={**env, "GITHUB_EVENT_NAME": 出来事})
+def _回す(d: Path, 出来事: str = "pull_request", **外: str) -> tuple[int, str]:
+    """外: GITHUB_EVENT_PATH・GITHUB_REPOSITORY・PATH（作り物の gh）など。CI の本物の出来事は渡さない。
+    push で出来事を渡さなければ、最後の 1 つの commit だけを足した push（前の先端は HEAD^・その先端の ci は緑）。"""
+    if 出来事 == "push" and "GITHUB_EVENT_PATH" not in 外:
+        外 = {**_pushの出来事(d.parent, _rev(d, "HEAD^"), 緑=True), **外}
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("GIT_") and k not in ("GITHUB_EVENT_PATH", "GITHUB_REPOSITORY")}
+    p = subprocess.run(["python3", str(道具), str(d)], capture_output=True, text=True,
+                       env={**env, "GITHUB_EVENT_NAME": 出来事, **外})
     return p.returncode, p.stdout
+
+
+def _rev(d: Path, 名: str = "HEAD") -> str:
+    return subprocess.run(["git", "-C", str(d), "rev-parse", 名], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _pushの出来事(tmp: Path, before: str, 緑: bool) -> dict[str, str]:
+    """push の出来事の file と、main の ci の緑を答える作り物の gh（緑なら 1 件・違えば 0 件）。"""
+    ev = tmp / "出来事.json"
+    ev.write_text(json.dumps({"before": before}), encoding="utf-8")
+    道 = tmp / "作り物の道"
+    道.mkdir(exist_ok=True)
+    (道 / "gh").write_text(f"#!/bin/sh\necho {1 if 緑 else 0}\n", encoding="utf-8")
+    (道 / "gh").chmod(0o755)
+    return {"GITHUB_EVENT_PATH": str(ev), "GITHUB_REPOSITORY": "作り物/パック", "PATH": f"{道}:{os.environ['PATH']}"}
 
 
 def test_変えずに回せば緑(作り物の_repo):
@@ -359,7 +380,8 @@ def test_丸ごとの契約のfileを変えて印が無ければ赤_在れば緑
     _断片(d, "形", 印 + f"{道} を直した")
     _commit(d, "印")
     assert _回す(d)[0] == 0
-    assert _回す(d, "push")[0] == 1   # main への push は HEAD^ と比べる＝印だけの commit は形を変えていない
+    # main への push は push の前の先端と比べる＝1 度の push の commit の全部（形を変えた commit と印の commit）を見る
+    assert _回す(d, "push", **_pushの出来事(d.parent, _rev(d, "origin/main"), 緑=True))[0] == 0
 
 
 def test_丸ごとの契約に新しいfileを足しても変わり(作り物の_repo):
@@ -393,3 +415,43 @@ def test_相手に形が1つも無ければ初めて置く形は印が無くて�
     _commit(d, "初めて形を置く")
     rc, 出 = _回す(d)
     assert rc == 0 and 出.splitlines()[-1].startswith("緑: "), 出
+
+
+# ── main への push の比べる相手（push の前の先端・使えなければ前の版の印）────────────────────────
+
+def _形を変えて印の無い_push(d: Path) -> str:
+    """main の先端（push の前の先端）から、列を変えた commit と文書だけの commit を 1 度に push する形。前の先端を返す。"""
+    前 = _rev(d)
+    _書く(d, ["会社", "支給月", "氏名"])
+    _commit(d, "列を足す")
+    (d / "文書.md").write_text("文書\n", encoding="utf-8")
+    _commit(d, "文書だけ")
+    return 前
+
+
+def test_pushは前の先端からの全部のcommitを見る(作り物の_repo):
+    d = 作り物の_repo
+    前 = _形を変えて印の無い_push(d)
+    rc, 出 = _回す(d, "push", **_pushの出来事(d.parent, 前, 緑=True))
+    assert rc == 1 and "作り物/型.json" in 出, 出   # 1 つ前の commit（文書だけ）とだけ比べると見落とす
+
+
+def test_前の先端にciの緑が無ければ前の版の印と比べる(作り物の_repo):
+    d = 作り物の_repo
+    _git(d, "tag", "v0.1.0")
+    _書く(d, ["会社", "支給月", "氏名"])
+    _commit(d, "列を足す（ここの push の ci は赤）")
+    赤の先端 = _rev(d)
+    (d / "文書.md").write_text("文書\n", encoding="utf-8")
+    _commit(d, "次の push は文書だけ")
+    rc, 出 = _回す(d, "push", **_pushの出来事(d.parent, 赤の先端, 緑=False))
+    assert rc == 1 and "作り物/型.json" in 出, 出   # 赤だった先端と比べると、そこで赤だった変わりを緑で通す
+
+
+@pytest.mark.parametrize("before", ["0" * 40, "a" * 40, "短い"])
+def test_前の先端が使えず印も無ければ赤(作り物の_repo, before):
+    """枝を作った push（全部 0）・今の祖先でない（強制 push）・形でない before。"""
+    d = 作り物の_repo
+    _形を変えて印の無い_push(d)
+    rc, 出 = _回す(d, "push", **_pushの出来事(d.parent, before, 緑=True))
+    assert rc == 1 and "比べる相手が取れない" in 出 and "前の版の印も取れない" in 出, 出

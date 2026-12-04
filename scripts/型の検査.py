@@ -8,7 +8,9 @@
 版の中の位（形の版＝初期設定/型の口.形の版()）が Drive の形の印。小の位はパックだけの直し。型.json は自分の版を持たない。
 「- 互換が切れる: 」は API・CLI の互換の知らせとして別に残る（この検査は見ない）。
 
-比べる相手: PR（GITHUB_EVENT_NAME=pull_request）と手元では merge-base(origin/main, HEAD)、main への push（GITHUB_EVENT_NAME=push）では HEAD^。
+比べる相手: PR（GITHUB_EVENT_NAME=pull_request）と手元では merge-base(origin/main, HEAD)、main への push（GITHUB_EVENT_NAME=push）では
+push の前の先端（出来事の before・決め方の正本は scripts/試験の分け.py の _pushの前の先端＝1 度の push の commit の全部を見る）。
+その先端が使えない時（枝を作った push・強制 push・main の ci の緑が無い）は前の版の印（印は ci の緑の commit にだけ付く）。
 相手が取れない時（浅い clone・origin/main が無い等）・相手の木が読めない時は黙って通さず赤。
 相手に契約の物が 1 つも無い時（初めて形を置く・前の版の main が空の公開の写し）は切れる前の形が無い＝印を求めない。
 印の行は、この枝が足した断片（相手に無い CHANGELOG.d/*.txt）か、版を出す PR がこの枝で版の節へ書いた行だけを数える
@@ -64,11 +66,28 @@ def _git(根: Path, *引数: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(根), *引数], capture_output=True, text=True)
 
 
+def _試験の分け():
+    """push の前の先端の決め方の正本（同じ scripts/ の 試験の分け.py）。file の場所から読む（呼ぶ側の sys.path に頼らない）。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("試験の分け", Path(__file__).resolve().parent / "試験の分け.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def 比べる相手(根: Path) -> tuple[str | None, str]:
     """(相手の commit, 相手の訳)。取れなければ (None, 取れない訳)。"""
     if os.environ.get("GITHUB_EVENT_NAME") == "push":
-        p = _git(根, "rev-parse", "--verify", "-q", "HEAD^")
-        return (p.stdout.strip(), "HEAD^") if p.returncode == 0 else (None, "HEAD^ が無い（浅い clone か最初の commit）")
+        # 1 度の push が足した commit の全部を見る（HEAD^ だと、複数の commit の push で前の commit の変わりを見落とす）。
+        if (前 := _試験の分け()._pushの前の先端(os.environ, 根)):
+            return 前, "push の前の先端"
+        # 前の先端が使えない（赤だった先端と比べると、そこで赤だった変わりを次の push が緑で通す）＝ci の緑の後に付く前の版の印と比べる。
+        p = _git(根, "describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*", "HEAD")
+        if p.returncode == 0 and (印 := p.stdout.strip()):
+            c = _git(根, "rev-parse", "--verify", "-q", f"{印}^{{commit}}")
+            if c.returncode == 0:
+                return c.stdout.strip(), f"前の版の印 {印}（push の前の先端が使えない）"
+        return None, "push の前の先端（main の ci の緑）も前の版の印も取れない"
     p = _git(根, "merge-base", "origin/main", "HEAD")
     if p.returncode == 0 and p.stdout.strip():
         return p.stdout.strip(), "merge-base(origin/main, HEAD)"

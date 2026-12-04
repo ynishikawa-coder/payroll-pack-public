@@ -4,7 +4,7 @@
 
 見る事（#478 のレビュー）:
 1. タブの行が 月を回す の タブ に届き、月の数字として読まれる（出勤簿が無い人が確定した勤怠なしで出る）。
-2. 読み取りの確かめ が 要確認 の行の人は仮＝出口へ出ない（ほかの人は出る）。
+2. 読み取りの確かめ が 要確認 の行の人は仮＝止まる（出口の前の関所が会社の誰も出さない）。
 3. タブが無い台帳（型 47 までに起こした台帳）では、月の数字が要る人だけ「タブが無い」訳と直す手つきで仮＝出ない。
    既定の値で埋めない・会社ごと止めない・タブを勝手に足さない（Drive は書き換えない）。
 """
@@ -70,10 +70,10 @@ def _回す(monkeypatch, capsys, 会社の値, 壊す=None):
     return code, out, 受け
 
 
-def test_要確認の行の人は出ずほかの人は出る(monkeypatch, capsys):
+def test_要確認の行の人は止まり会社の誰も出ない(monkeypatch, capsys):
     code, out, 受け = _回す(monkeypatch, capsys, _会社の値(確かめ="要確認"))
     assert all(r[-2] == "要確認" for r in 受け["タブ"]["月の数字の口"][1:]), 受け
-    assert code == 0 and out["出した"] is True, out
+    assert code == 2 and out["出した"] is False, out   # 1 人でも止まれば誰も出さない（出口の前の関所）
     assert set(頭._除いた(out)) == {_簿の無い人}, out
 
 
@@ -82,7 +82,7 @@ def test_タブが無い台帳では月の数字が要る人だけ訳と直す�
     import 月次
     code, out, 受け = _回す(monkeypatch, capsys, _会社の値(タブ=タブ), 壊す=_タブを消す)
     assert 受け["無い"] is True and "月の数字の口" not in 受け["タブ"], 受け
-    assert code == 0 and out["出した"] is True, out   # 会社ごと止めない（ほかの人は出る）
+    assert code == 2 and out["出した"] is False, out   # 1 人でも止まれば誰も出さない（出口の前の関所）
     除 = 頭._除いた(out)
     assert set(除) == {_簿の無い人}, out
     assert 月次.月の数字の口が無い訳 in 除[_簿の無い人] and "足りないタブ" in 除[_簿の無い人], 除

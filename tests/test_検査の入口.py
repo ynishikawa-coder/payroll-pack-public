@@ -52,6 +52,7 @@ def test_試験の前に止まっても赤(tmp_path):
 # ---- 公開の検査の段（土台の public-guard を repo の中身の全部に当てる）----
 # 公開の写しへ版を運ぶ時に当たる字（例 メールの形）を、手元と CI の入口で赤にする。作り物の小さな repo を tmp に作り、
 # 入口の写しをその中で回す（本物の repo に当たる字を置かない）。当たる字そのものも字を分けて組む（この file が当たらない）。
+# 入口の部品は手元の入口が読む物（試験の分け.py は repo の全部に頼る＝写さない。check_all.sh は無ければ部に分けない）。
 _入口の部品 = ("scripts/check_all.sh", "scripts/型の検査.py", ".github/workflows/土台の版.json")
 
 
@@ -69,7 +70,9 @@ def _作り物のrepo(tmp_path: Path, 中身: str) -> Path:
 
 
 def _入口を回す(r: Path) -> tuple[int, list[str]]:
-    env = {k: v for k, v in os.environ.items() if k not in ("AF_DENY_BUNDLE", "AF_DENY_WORDS", "AF_DENY_WORDS_FILE")}
+    # 作り物の repo は CI の出来事（push・PR）の中に無い＝親の CI の環境（GITHUB_*・CI）を渡さず手元として回す。
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("AF_DENY_BUNDLE", "AF_DENY_WORDS", "AF_DENY_WORDS_FILE", "CI") and not k.startswith("GITHUB_")}
     p = subprocess.run(["bash", str(r / "scripts" / "check_all.sh")], capture_output=True, text=True, timeout=300,
                        cwd=r, env={**env, "PAYROLL_CHECK_ALL_NESTED": "1"})
     return p.returncode, p.stdout.splitlines()
