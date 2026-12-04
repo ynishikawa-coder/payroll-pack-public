@@ -300,6 +300,43 @@ def _範囲の頭(x: dict) -> tuple[str, list[list]]:
     raise _止める(f"{x.get('タブ')}: 値を書く に 範囲 か セル が要る")
 
 
+def _書くセル(x: dict) -> dict:
+    """値を書く の手順が書くセル → 書く字（{(行, 列): 字}・行と列は 1 から）。"""
+    頭のセル, 値 = _範囲の頭(x)
+    r0, c0 = drive口.セルの番地(頭のセル.split(":")[0])
+    return {(r0 + ri, c0 + ci): _字(v) for ri, r in enumerate(値) for ci, v in enumerate(r)}
+
+
+def _書いた字へ前をそろえる(残り: list, 済んだ: list) -> list:
+    """残りの 値を書く の 前・前の行 のうち、済んだ 値を書く（同じファイル・タブ）が書いたセルを書いた字へそろえた写しを返す
+    （同じ行の D 列と F 列を別の手順で書き、D が済み F が残って落ちた時、打ち直しの F の照らしが D の書いた字で止まらない）。"""
+    書いた: dict = {}
+    for x in 済んだ:
+        if x.get("する") == "値を書く" and x.get("ファイル") and isinstance(x.get("タブ"), str):
+            書いた.setdefault((x["ファイル"], x["タブ"]), {}).update(_書くセル(x))
+    if not 書いた:
+        return 残り
+    外 = []
+    for y in 残り:
+        w = 書いた.get((y.get("ファイル"), y.get("タブ"))) if y.get("する") == "値を書く" else None
+        if not w or not ("前" in y or "前の行" in y):
+            外.append(y)
+            continue
+        y = dict(y)
+        if "前" in y and (y.get("範囲") or y.get("セル")):
+            k = drive口.セルの番地(str(y.get("範囲") or y.get("セル")).split(":")[0])
+            if k in w:
+                y["前"] = w[k]
+        p = y.get("前の行")
+        if isinstance(p, dict) and isinstance(p.get("範囲"), str) and isinstance(p.get("値"), list):
+            pr0, pc0 = drive口.セルの番地(p["範囲"].split(":")[0])
+            y["前の行"] = {**p, "値": [[w.get((pr0 + ri, pc0 + ci), v) if v is not None else None
+                                       for ci, v in enumerate(r)] if isinstance(r, list) else r
+                                      for ri, r in enumerate(p["値"])]}
+        外.append(y)
+    return 外
+
+
 def _行たち(x: dict) -> list[dict]:
     """行を足す の 値＝名の行（{列の名: 値}）の並び。名の行でない物は 足す行を置く が訳を言って止める（並びの行は受けない）。"""
     値 = x.get("値")
@@ -310,6 +347,7 @@ def _行たち(x: dict) -> list[dict]:
 
 def _字(v) -> str:
     return "" if v is None else str(v).strip()
+
 
 
 def _写しへ当てる(写し: dict, s: str, x: dict, 間引く: bool = False) -> list[list[str]] | None:
@@ -739,6 +777,26 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
             外 = 台帳へ書く.戻す手順を照らす(今, 手順)
             if 外:
                 return 止める([f"戻す手順の頭: {m}" for m in 外])
+        前の読み: dict = {}   # (fid, タブ, 範囲) → ① の読み（① は書かない＝同じ打ちの中で読み直さない）
+
+        def _前を読む(i, x, fid, タブ, 範囲):
+            """値を書く の 前・前の行 の照らしの読み。同じファイルの残りの 値を書く の照らしをまとめて 1 回で読む
+            （問いが 7 つでも Sheets の 1 分の枠を問いの数だけ使わない）。"""
+            k = (fid, タブ, 範囲)
+            if k not in 前の読み:
+                ks = [k]
+                for y in 手順[i:]:   # この手順の読みも同じ 1 回へ（照らしの頭・前の行・書く範囲）
+                    if y.get("する") != "値を書く" or y.get("ファイル") != x.get("ファイル") or not y.get("タブ"):
+                        continue
+                    if "前の行" in y and isinstance(y["前の行"], dict) and isinstance(y["前の行"].get("範囲"), str):
+                        ks.append((fid, y["タブ"], y["前の行"]["範囲"]))
+                    if "前" in y and (y.get("範囲") or y.get("セル")):
+                        ks.append((fid, y["タブ"], str(y.get("範囲") or y.get("セル")).split(":")[0]))
+                ks = [kk for kk in dict.fromkeys(ks) if kk not in 前の読み]
+                for kk, v in zip(ks, drive口.まとめて読む(口, fid, [drive口.範囲(t, r) for _f, t, r in ks])):
+                    前の読み[kk] = v
+            return 前の読み[k]
+
         for i, x in enumerate(手順):
             s = x["する"]
             if s in ("形を照らす", "md を書き換える"):
@@ -865,6 +923,7 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
                 前 = [] if fid is None or 鍵 in 足したタブ else \
                     [["" if v is None else str(v) for v in r] for r in 口.表を読む(fid, drive口.範囲(タブ))]
                 写し[鍵] = {"名": 名, "タブ": タブ, "前": 前, "後": [list(r) for r in 前]}
+            書く前の姿 = [list(r) for r in 写し[鍵]["後"]]   # 値を書く の ② の照らし（このセルの書く前の字＝① で読んだ表へ前の手順を当てた姿）
             try:
                 写した行 = _写しへ当てる(写し[鍵], s, x, 間引く=not 型の表)
             except ValueError as e:
@@ -873,35 +932,53 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
                 証たち += [str(v) for v in (x.get("証") or [])]
             if s == "値を書く":
                 頭のセル, 値 = _範囲の頭(x)
+                if ("前" in x or "前の行" in x) and fid is None:
+                    raise _止める(f"手順 {i + 1}: 作る file の値に 前・前の行 は照らせない")
+                # 照らしは 1 つの形: 照らす各セルの今は手順の 前（前の行）の字か、そのセルをこの打ちのどれかの 値を書く
+                # （同じファイル・タブ）が書くならその書く字（＝前の打ちが書けて読み戻す前に落ちた所。② が「既に書いてあった」で飛ぶ）。
+                # どの手順も書かない列はいつも照らす。前の打ちで済んだ手順が書いた字は 残りの手順 の 前・前の行 へそろえて返してある。
+                r0, c0 = drive口.セルの番地(頭のセル.split(":")[0])
+                書く字たち: dict = {}
+                for y in 手順:
+                    if y.get("する") == "値を書く" and y.get("ファイル") == x.get("ファイル") and y.get("タブ") == x.get("タブ"):
+                        for k, v in _書くセル(y).items():
+                            書く字たち.setdefault(k, set()).add(v)
+
+                def 通る(今の字, 前の字, 行, 列):
+                    return 今の字 == 前の字 or 今の字 in 書く字たち.get((行, 列), ())
+
                 if "前" in x:
-                    if fid is None:
-                        raise _止める(f"手順 {i + 1}: 作る file の値に 前 は照らせない")
-                    今 = 口.表を読む(fid, drive口.範囲(タブ, 頭のセル.split(":")[0]))
+                    今 = _前を読む(i, x, fid, タブ, 頭のセル.split(":")[0])
                     今の字 = _字(今[0][0]) if 今 and 今[0] else ""
-                    if 今の字 != _字(x["前"]):
+                    if not 通る(今の字, _字(x["前"]), r0, c0):
                         raise _止める(f"手順 {i + 1}: {名}「{タブ}」{頭のセル} の今「{今の字}」が手順の 前「{_字(x['前'])}」と違う"
                                      "（人が直した・ほかの手が入った＝書かない。今を読んで手順を組み直す）")
                 if "前の行" in x:
                     # 書く前に同じ行のほかの列も読んだ字のままかを照らす（書かない・照らすだけ＝字の型を書き換えない）
                     p = x["前の行"]
-                    if fid is None or not isinstance(p, dict) or not isinstance(p.get("範囲"), str) \
+                    if not isinstance(p, dict) or not isinstance(p.get("範囲"), str) \
                             or not isinstance(p.get("値"), list) or not all(isinstance(r, list) for r in p["値"]):
                         raise _止める(f"手順 {i + 1}: 前の行 は 在る file の {{範囲, 値（2 次元の並び）}}")
-                    今 = 口.表を読む(fid, drive口.範囲(タブ, p["範囲"]))
+                    今 = _前を読む(i, x, fid, タブ, p["範囲"])
+                    pr0, pc0 = drive口.セルの番地(p["範囲"].split(":")[0])
                     for ri, r in enumerate(p["値"]):
                         for ci, v in enumerate(r):
                             if v is None:   # 照らさない列
                                 continue
                             今の字 = _字(今[ri][ci]) if ri < len(今) and ci < len(今[ri]) else ""
-                            if 今の字 != _字(v):
+                            if not 通る(今の字, _字(v), pr0 + ri, pc0 + ci):
                                 raise _止める(f"手順 {i + 1}: {名}「{タブ}」{p['範囲']} の今の {ci + 1} 列目「{今の字}」が"
                                              f"手順の 前の行「{_字(v)}」と違う（行が並べ替わった・人が直した＝書かない。今を読んで組み直す）")
                 要 = drive口.要る格子(頭のセル.split(":")[0], 値)
-                計画.append((x, s, (fid, 名, タブ, 頭のセル, 値, 要)))
+                r0, c0 = drive口.セルの番地(頭のセル.split(":")[0])
+                書く前 = [[書く前の姿[r0 - 1 + ri][c0 - 1 + ci]
+                         if r0 - 1 + ri < len(書く前の姿) and c0 - 1 + ci < len(書く前の姿[r0 - 1 + ri]) else ""
+                         for ci in range(len(r))] for ri, r in enumerate(値)]
+                計画.append((x, s, (fid, 名, タブ, 頭のセル, 値, 要, 書く前)))
             else:
                 if 写した行 and max(len(r) for r in 写した行) > g[タブ][1]:
                     raise _止める(f"手順 {i + 1}: {名}「{タブ}」の列の数 {g[タブ][1]} より広い行を足す")
-                計画.append((x, s if 写した行 else "既に在る", (fid, 名, タブ, 写した行)))
+                計画.append((x, s if 写した行 else "既に在る", (fid, 名, タブ, 写した行, 書く前の姿)))
         for w in 写し.values():
             訳 = 質問と回答.書いた後の表の外の訳(w["名"], w["タブ"], w["前"], w["後"], 証たち, 知らせ, 知らせの問い)
             if 訳:
@@ -932,14 +1009,69 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
                 and any(y.get("ファイル") == x.get("名") for y in 後)]
         引き直す += [{"する": "作ったシートを引く", "根": x.get("根"), "名": x.get("名"), "印": _作った印(途中[id(x)][1]),
                   "タブ": 途中[id(x)][0]} for x in 手順 if id(x) in 途中]
-        return 引き直す + [x for x in 後 if id(x) not in 途中]
+        return 引き直す + _書いた字へ前をそろえる([x for x in 後 if id(x) not in 途中], [x for x in 手順 if id(x) in 済み])
 
     def 印(x):
         return f"{x['する']}: {x.get('ファイル') or x.get('名') or x.get('先') or x.get('前') or '管理表'}" \
                f"{'／' + _タブの字(x['タブ']) if x.get('タブ') else ''}"
 
+    # 値を書く の照らし（書く直前の読み）と読み戻しは、同じシートの分をまとめて 1 回で読む（drive口.まとめて読む）＝
+    # 問いが 7 つでも Sheets の 1 分の枠を問いの数だけ使わない。照らしの読みは この打ちが其のセルへ書く手前の今の字
+    # （書けば其のセルの読みを捨てる・行を足せば其のタブの読みを捨てる＝鍵で揃えると下の行が空になる）
+    照らし: dict = {}   # (fid, タブ, セル) → 今の格子
+    読み戻し待ち: list = []   # 書いて まだ読み戻していない 値を書く（読み戻すまで 済み にしない＝落ちても残りに残り、打ち直しは「既に書いてあった」で飛ぶ）
+
+    def _枠(セル, 値):
+        r0, c0 = drive口.セルの番地(セル)
+        r1, c1 = drive口.要る格子(セル.split(":")[0], 値)
+        return r0, c0, r1, c1
+
+    def _セルの枠(セル):   # 範囲の字の枠（尾が読めなければ大きく取る＝重なると見て読み直す）
+        r0, c0 = drive口.セルの番地(セル)
+        try:
+            r1, c1 = drive口.セルの番地(セル.split(":")[1]) if ":" in セル else (r0, c0)
+        except ValueError:
+            r1, c1 = 10 ** 9, 10 ** 9
+        return r0, c0, r1, c1
+
+    def _重なる(a, b):
+        return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+    def _格子の字(今, 値):
+        今 = 今 or []
+        return [[_字(今[ri][ci]) if ri < len(今) and ci < len(今[ri]) else "" for ci in range(len(r))]
+                for ri, r in enumerate(値)]
+
+    def _照らしを読む(fid, タブ, セル):
+        k = (fid, タブ, セル)
+        if k not in 照らし:   # 残りの 値を書く のうち同じシートでまだ読んでいない物をまとめて読む
+            ks = list(dict.fromkeys([k] + [(c[0], c[2], c[3]) for x2, s2, c2 in 計画 if s2 == "値を書く"
+                                           for c in [c2] if c[0] == fid and id(x2) not in 済み
+                                           and (c[0], c[2], c[3]) not in 照らし]))
+            for kk, v in zip(ks, drive口.まとめて読む(口, fid, [drive口.範囲(t, セ) for _f, t, セ in ks])):
+                照らし[kk] = v
+        return 照らし[k]
+
+    def _読み戻す():
+        if not 読み戻し待ち:
+            return
+        by: dict = {}   # 読み戻せた物だけ 読み戻し待ち から外す（読む所で落ちれば残る＝中断の受け口がもう一度読み戻す）
+        for w in list(読み戻し待ち):
+            by.setdefault(w[1], []).append(w)
+        for fid, ws in by.items():
+            for w, 今 in zip(ws, drive口.まとめて読む(口, fid, [drive口.範囲(w[2], w[3]) for w in ws])):
+                x, _fid, タブ, セル, 値, 名 = w
+                if _格子の字(今, 値) != [[_字(v) for v in r] for r in 値]:   # 間に別の窓が同じセルへ書いた＝止まる（黙って勝ったと言わない）
+                    raise drive口.版が違う(f"{名}「{_タブの字(タブ)}」{セル} を書いた後の読み戻しが書いた字と違う"
+                                       "（別の窓が同時に書いた。今を読んで手順を組み直す）")
+                済み.add(id(x))
+                当てた.append(印(x))
+                読み戻し待ち[:] = [v for v in 読み戻し待ち if v is not w]
+
     try:
         for x, s, c in 計画:
+            if 読み戻し待ち and not (s == "値を書く" and c[0] is not None and c[0] == 読み戻し待ち[-1][1]):
+                _読み戻す()
             if s == "既に在る":
                 pass
             elif s == "スプレッドシートを作る":
@@ -989,21 +1121,60 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
                 from 月次 import 月の表 as 月
                 月.頼みを当てる(口, 置き場, x)
             elif s == "値を書く":
-                fid, 名, タブ, セル, 値, 要 = c
+                # 書く直前に読み直す（Sheets に比べて置く打ちは無い＝別の窓との間は 読み直し→書く→読み戻す で狭める）:
+                # 今が書く字なら書かない・① の書く前の字なら書く・どちらでもなければ別の窓か人が書いた＝書かずに残りを返して止まる
+                fid, 名, タブ, セル, 値, 要, 書く前 = c
+                作った = fid is None
                 fid = fid or 引く.作った[名]
+                if any(w[1] == fid and w[2] == タブ and _重なる(_枠(w[3], w[4]), _枠(セル, 値)) for w in 読み戻し待ち):
+                    _読み戻す()   # 同じ打ちで前に書いたセルへ重ねて書く＝重ねる前に前の書きを読み戻す
+                if not 作った:
+                    今の字 = _格子の字(_照らしを読む(fid, タブ, セル), 値)
+                    if 今の字 == [[_字(v) for v in r] for r in 値]:
+                        済み.add(id(x))
+                        当てた.append(印(x) + "（既に書いてあった）")
+                        continue
+                    if 今の字 != [[_字(v) for v in r] for r in 書く前]:
+                        raise drive口.版が違う(f"{名}「{_タブの字(タブ)}」{セル} の今が ① で読んだ字と違う"
+                                           "（別の窓か人が先に書いた＝書かない。今を読んで手順を組み直す）")
                 行, 列 = 口.格子を読む(fid)[タブ]
                 if 要[0] > 行 or 要[1] > 列:
                     口.格子を広げる(fid, タブ, max(行, 要[0]), max(列, 要[1]))
                 口.表へ書く(fid, drive口.範囲(タブ, セル), 値)
+                if not 作った:   # 読み戻す＝続く同じシートの 値を書く とまとめて 1 回で読み戻す（_読み戻す）
+                    枠 = _枠(セル, 値)
+                    for k in [k for k in 照らし if k[0] == fid and k[1] == タブ]:
+                        if _重なる(枠, _セルの枠(k[2])):
+                            照らし.pop(k)
+                    読み戻し待ち.append((x, fid, タブ, セル, 値, 名))
+                    continue
             else:
                 # 行を足す＝① で当てた後の写しの見出しへ名で置いた行をそのまま足す（解き直さない。質問と回答・マスタの外は
                 # ① が読んだ今のタブと同じ中身の行を間引いた＝打ち直しても二重にならない）
-                fid, 名, タブ, 写した行 = c
+                # 足す前に読み直し、足した後に読み戻す（drive口.鍵で足す）＝2 つの窓が同じ行を同時に足しても 1 行に揃える
+                # （上の行が勝ち・下の同じ行を空にする）。別の窓が同じ鍵を別の中身で先に書いていれば 版が違う＝残りを返して止まる
+                # 足す前の読みは ① の写し（この手順の前までを当てた姿）を使う＝足すごとに読むのは読み戻しの 1 回
+                fid, 名, タブ, 写した行, 書く前の姿 = c
                 fid = fid or 引く.作った[名]
-                口.表へ足す(fid, drive口.範囲(タブ, "A1"), 写した行)
+                for k in [k for k in 照らし if k[0] == fid and k[1] == タブ]:   # 鍵で揃えると下の行が空になる＝其のタブの照らしは読み直す
+                    照らし.pop(k)
+                # 空の表へは見出しごと足す＝見出しの行は行の全部の列で揃え（2 つの窓が同時に見出しを足しても 1 つ）、中身の行を鍵で揃える
+                空 = not any(any(_字(v) for v in r) for r in 書く前の姿)
+                揃え = 質問と回答.足す行の鍵(名, タブ, 写した行 if 空 else 書く前の姿)
+                何 = f"{名}「{_タブの字(タブ)}」"
+                if 揃え is None:
+                    口.表へ足す(fid, drive口.範囲(タブ, "A1"), 写した行)
+                else:
+                    頭 = 揃え[1] if 空 else 0
+                    if 頭:
+                        drive口.鍵で足す(口, fid, タブ, 写した行[:頭], None, 頭の行数=0, 何=何, 読んだ表=書く前の姿)
+                    if 写した行[頭:]:
+                        drive口.鍵で足す(口, fid, タブ, 写した行[頭:], 揃え[0], 頭の行数=揃え[1], 何=何,
+                                     読んだ表=写した行[:頭] if 空 else 書く前の姿)
             済み.add(id(x))
             当てた.append(印(x) + ("（既に在った）" if s == "既に在る" else "（足りないタブを持たせた）" if s == "作ったシートにタブを持たせる"
                                  else "（名だけ変えた）" if s == "名を変える" else ""))
+        _読み戻す()
         for x in 手順:
             if x["する"] == "形を照らす":
                 済み.add(id(x))
@@ -1016,7 +1187,12 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
             当てた += [f"md を書き換える: {n}" for n in mo.get("書いた", [])]
             当てた += [f"md を書き換える: {n}（既に当たっていた）" for n in mo.get("既に当たっていた", [])]
     except (Exception, KeyboardInterrupt) as e:  # 中断もここで受け、当てた物と残りを失わず返す
-        return 止める([f"当てる途中で止まった: {type(e).__name__}: {e}"], 当てた, 残り())
+        赤 = [f"当てる途中で止まった: {type(e).__name__}: {e}"]
+        try:   # 落ちる前に書けた 値を書く を読み戻して 当てた へ（読み戻せなければ残りに残す＝打ち直しは「既に書いてあった」で飛ぶ）
+            _読み戻す()
+        except (Exception, KeyboardInterrupt) as e2:
+            赤.append(f"書いた後の読み戻しも止まった: {type(e2).__name__}: {e2}")
+        return 止める(赤, 当てた, 残り())
     return 0, {"当てた": 当てた, "残りの手順": [], **({"知らせ": 知らせ, "知らせの問い": 知らせの問い} if 知らせ else {})}
 
 

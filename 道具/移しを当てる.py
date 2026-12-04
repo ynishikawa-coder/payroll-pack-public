@@ -675,29 +675,28 @@ def _控えの時(名: str, 本: str) -> datetime | None:
 def _前の形のルールの値(口, sid: str) -> list[dict]:
     """前の形のマスタ（控え）の、ルールの値を持っていた所 → 移すはずの行たち {顧客ID, 段, 対象, 項目, 値, 適用開始, 所}。
     どの列・行がルールの値かは移しの部品 道具/移し/ルールのタブ.py の決まり（残す人の列・会社に残す・項目.json）を使う。"""
-    from 道具.移し import ルールのタブ as 規
+    from 道具.移し import ルールのタブ as 規, _ルールの値 as 値
     マ = 型の口.名("マスタ")
     換 = 型の口.Driveの列の読み替え(マ)
     鍵, 人 = 換["会社"], 換["NO"]
-    表 = {x["項目"] for x in 型の口.項目たち()}
     タブ = {t: 型の口.タブの名(マ, t) for t in ("社員", "勤務の型", "会社")}
     格子 = _タブたちを読む(口, sid, list(タブ.values()))
     out = []
     社員 = 格子.get(タブ["社員"], [])
     h = [str(c).strip() for c in 社員[0]] if 社員 else []
     for x in _格子の行たち(社員):
-        for 名 in (c for c in h if c in 表 and c not in 規.残す人の列 and x.get(c)):
+        for 名 in (c for c in h if c not in 規.残す人の列 and 値.照らす値か(c, x.get(c))):
             out.append({鍵: x.get(鍵, ""), "段": "人", "対象": x.get(人, ""), "項目": 名, "値": x[名], "適用開始": None,
                         "所": f"{タブ['社員']} の {x['_行']} 行目 {名}"})
     型 = 格子.get(タブ["勤務の型"], [])
     h = [str(c).strip() for c in 型[0]] if 型 else []
     for x in _格子の行たち(型):
-        for 名 in (c for c in h if c in 表 and x.get(c)):
+        for 名 in (c for c in h if 値.照らす値か(c, x.get(c))):
             out.append({鍵: x.get(鍵, ""), "段": "勤務の型", "対象": x.get("型の名", ""), "項目": 名, "値": x[名],
                         "適用開始": None, "所": f"{タブ['勤務の型']} の {x['_行']} 行目 {名}"})
     for x in _格子の行たち(格子.get(タブ["会社"], [])):
         名 = x.get("項目", "")
-        if not 名 or 名 in 規.会社に残す or 名.startswith("会社.名") or 型の口.製品の行か(x):
+        if not 名 or 名 in 規.会社に残す or 名.startswith("会社.名") or 型の口.製品の行か(x) or not 値.照らす値か(名, x.get("今の値")):
             continue
         out.append({鍵: x.get(鍵, ""), "段": "会社", "対象": "", "項目": 名, "値": x.get("今の値", ""),
                     "適用開始": x.get("適用開始", ""), "所": f"{タブ['会社']} の {x['_行']} 行目 {名}"})
@@ -711,7 +710,7 @@ def ルールの値を照らす(口, 根id: str, 物: dict[str, str]) -> dict:
     移した行が無い（前の形から移していない事務所）なら照らす物が無い＝どの会社も 0。
     物＝版を照らさずに引いた事務所の物（版を書く前＝版の門を通らない。引くのは Driveの版を書く の中だけ）。
     → {"前の形の控え": 名, "会社": {顧客ID: {"落ち・変わり": [{"種", "所"}], "件数": {"落ち", "変わり"}}}}。1 社でも差が在れば 照らしで止める。"""
-    from 道具.移し import _新しい形 as 形
+    from 道具.移し import _新しい形 as 形, _ルールの値 as 値
     マ = 型の口.名("マスタ")
     鍵 = 型の口.顧客IDの列()
     try:
@@ -738,10 +737,10 @@ def ルールの値を照らす(口, 根id: str, 物: dict[str, str]) -> dict:
         for x in (x for x in 前 if x[鍵] == c):
             先 = 在る.get((c, *(x[i] for i in k)), [])
             if x["適用開始"] is not None:
-                先 = [y for y in 先 if y.get("適用開始", "") == x["適用開始"]]
+                先 = [y for y in 先 if 値.適用開始の字(y.get("適用開始")) == 値.適用開始の字(x["適用開始"])]
             if not 先:
                 差.append({"種": "落ち", "所": x["所"]})
-            elif all(y.get("値", "") != x["値"] for y in 先):
+            elif all(値.値の字(x["項目"], y.get("値")) != 値.値の字(x["項目"], x["値"]) for y in 先):
                 差.append({"種": "変わり", "所": x["所"]})
         out["会社"][c] = {"落ち・変わり": 差, "件数": {s: sum(d["種"] == s for d in 差) for s in ("落ち", "変わり")}}
         if 差:

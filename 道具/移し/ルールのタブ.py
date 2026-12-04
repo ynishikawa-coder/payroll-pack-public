@@ -55,11 +55,17 @@ def 照らす(場) -> None:
             先[仕] = None
             continue
         行 = [{c: (_字(x[i]) if i < len(x) else "") for i, c in enumerate(h) if c} for x in g[1:]]
-        先[仕] = {"T": T, "在る": T in タブたち, "格子": g, "h": h, "行": 行, "作った": False,
-                 "組": {tuple(d.get(c, "") for c in h) for d in 行}, "足した": set()}
+        先[仕] = {"T": T, "在る": T in タブたち, "格子": g, "h": h, "行": 行, "作った": False, "足した": set()}
+
+    from 道具.移し import _ルールの値 as 字   # 値・適用開始のそろえは照らす側（移しを当てる.ルールの値を照らす）と同じ物
 
     def _鍵(d: dict) -> tuple:
-        return tuple(d.get(k, "") for k in (鍵, "段", "対象", "項目", "適用開始"))
+        return (*(_字(d.get(k, "")) for k in (鍵, "段", "対象", "項目")), 字.適用開始の字(d.get("適用開始")))
+
+    def _そろえた行(d: dict, h: list[str]) -> tuple:
+        """同じ行か＝値と適用開始は字をそろえて比べる（時間給＝時給・2026-06＝2026.06支給）。ほかの列はそのまま。"""
+        return tuple(字.値の字(_字(d.get("項目")), d.get(c)) if c == "値" else 字.適用開始の字(d.get(c)) if c == "適用開始"
+                     else _字(d.get(c, "")) for c in h if c)
 
     def 足す(c, 値: dict, 訳: str, 問いの当て: dict) -> bool:
         """先に同じ行が在れば True（元を空にする・消す案を出してよい）。無ければ足す案だけを出して False。"""
@@ -71,7 +77,7 @@ def 照らす(場) -> None:
         if s is None:
             return False
         行 = tuple(_字(値.get(k, "")) for k in s["h"])
-        if 行 in s["組"]:
+        if any(_そろえた行(d, s["h"]) == _そろえた行(値, s["h"]) for d in s["行"]):
             return True
         違う = [d for d in s["行"] if _鍵(d) == _鍵(値)]
         if 違う:
