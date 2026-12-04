@@ -238,3 +238,40 @@ def test_つないだ鍵が読めなければ値を出さず変数の名だけ�
     with pytest.raises(開けない, match="作り物の鍵の変数_1〜作り物の鍵の変数_2 をつないだ物") as e:
         開く(鍵の変数名="作り物の鍵の変数")
     assert 秘密の印 not in str(e.value)
+
+
+def test_求める範囲はdriveだけ_代理の人の委任をdriveだけで開ける(monkeypatch):
+    """ドメイン全体の委任は求めた範囲が全部許されていないとトークンを断る。drive だけを委任した事務所でも開けるよう、
+    資格に求める範囲は drive の 1 つだけ（Sheets v4 も drive の範囲で通る）。google の module は作り物で差し替える。"""
+    import types
+    求めた = {}
+
+    class 作り物の資格:
+        @classmethod
+        def from_service_account_info(cls, 鍵, scopes):
+            求めた["範囲"] = list(scopes)
+            return cls()
+
+        def with_subject(self, 人):
+            求めた["代理"] = 人
+            return self
+
+    google = types.ModuleType("google")
+    oauth2 = types.ModuleType("google.oauth2")
+    sa = types.ModuleType("google.oauth2.service_account")
+    sa.Credentials = 作り物の資格
+    oauth2.service_account = sa
+    google.oauth2 = oauth2
+    api = types.ModuleType("googleapiclient")
+    disc = types.ModuleType("googleapiclient.discovery")
+    disc.build = lambda 名, 版, **k: (名, 版)
+    api.discovery = disc
+    for 名, m in {"google": google, "google.oauth2": oauth2, "google.oauth2.service_account": sa,
+                 "googleapiclient": api, "googleapiclient.discovery": disc}.items():
+        monkeypatch.setitem(sys.modules, 名, m)
+    monkeypatch.setenv("作り物の鍵の変数", json.dumps(作り物の鍵))
+    monkeypatch.setenv("作り物の代理", "作り物の人@example.invalid")
+    口 = 開く(鍵の変数名="作り物の鍵の変数", 代理の人の変数名="作り物の代理")
+    assert 求めた["範囲"] == ["https://www.googleapis.com/auth/drive"]
+    assert 求めた["代理"] == "作り物の人@example.invalid"
+    assert 口 is not None

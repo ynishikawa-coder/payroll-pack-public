@@ -10,7 +10,9 @@ import os
 
 from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
 
-範囲の許し = ["https://www.googleapis.com/auth/drive", "https://www.googleapis.com/auth/spreadsheets"]
+# 求める範囲は drive の 1 つだけ。Sheets v4 の読み書きも drive の範囲で通る。ドメイン全体の委任（代理の人）は
+# 求めた範囲が全部許されていないとトークンを断る＝ここに範囲を足すと、drive だけを委任した事務所では全部の命令が開けなくなる。
+範囲の許し = ["https://www.googleapis.com/auth/drive"]
 読む形 = {"valueRenderOption": "UNFORMATTED_VALUE", "dateTimeRenderOption": "FORMATTED_STRING"}
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
