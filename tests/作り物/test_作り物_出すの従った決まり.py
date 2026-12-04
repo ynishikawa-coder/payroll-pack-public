@@ -21,6 +21,7 @@ _s = importlib.util.spec_from_file_location("従った決まり_頭から終わ�
 頭 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(頭)
 置, 手, 出す = 頭.置, 頭.手, 頭.出す
+from 出口 import 版の口  # noqa: E402  出す が読む口と同じ 1 つの正本（git の版の印・読めない時だけ CHANGELOG）
 
 
 def _指紋(字: str) -> str:
@@ -42,7 +43,7 @@ def _回す(monkeypatch, capsys, 会社の値):
 def test_返りに従った決まりがパックの版と2つのmdの指紋で載る(monkeypatch, capsys):
     値 = 頭._会社の値()
     out = _回す(monkeypatch, capsys, 値)
-    assert out["従った決まり"] == {"パックの版": 置.元.名と版.パックの版(),
+    assert out["従った決まり"] == {"パックの版": 版の口.パックの版(),
                                "給与のルール": _指紋(値["給与のルール"]), "作業のルール": _指紋(値["作業のルール"])}, out
 
 
