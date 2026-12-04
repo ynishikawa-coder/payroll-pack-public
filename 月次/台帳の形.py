@@ -107,9 +107,9 @@ def _分(v) -> int | None:
     return int(m.group(1)) * 60 + int(m.group(2)) if m else None
 
 
-def _日の鍵(r) -> tuple:
+def 日の鍵(r) -> tuple:
+    """行 → その日の鍵 (支給月, 会社, NO, 日付)（読んだままの勤怠・確定した勤怠・区間の行を同じ日として並べる口）。"""
     return (支給月の字.殻の字へ(r.get("支給月")), 会社の照らし字(値の字(r.get("会社"))), 値の字(r.get("NO")), 値の字(r.get("日付")))
-
 
 def 出勤と退勤(区間たち) -> dict[tuple, tuple[str, str]]:
     """表 B の行 → {(支給月, 会社, NO, 日付): (出勤の時刻, 退勤の時刻)}（台帳「勤怠」の写しの列へ）。
@@ -120,7 +120,7 @@ def 出勤と退勤(区間たち) -> dict[tuple, tuple[str, str]]:
     労働: dict[tuple, list] = {}
     for b in 区間たち:
         if 値の字(b.get("区間の種別")) == "労働" and _分(b.get("始め")) is not None:
-            労働.setdefault(_日の鍵(b), []).append(b)
+            労働.setdefault(日の鍵(b), []).append(b)
     out = {}
     for k, bs in 労働.items():
         順 = sorted(bs, key=lambda b: (_分(b.get("始め")), _分(b.get("終わり")) is None, _分(b.get("終わり")) or 0))
@@ -152,7 +152,7 @@ def 長さの字(分: int | None) -> str:
 
 def 日の要約の表(日の要約) -> dict[tuple, tuple[int | None, int | None]]:
     """芯/集計 の `日の要約`（[{支給月, 会社, NO, 日付, 休憩, 労働}]）→ {(支給月, 会社, NO, 日付): (休憩の分, 労働の分)}（台帳の行の鍵で引く）。"""
-    return {_日の鍵(x): (x.get("休憩"), x.get("労働")) for x in 日の要約 or ()}
+    return {日の鍵(x): (x.get("休憩"), x.get("労働")) for x in 日の要約 or ()}
 
 
 def _写しを足す(鍵: str, 行たち, 写し, *, 厳しく: bool = False, 書き直す=()) -> list[dict]:
@@ -443,7 +443,7 @@ def 締まった勤怠の表(集計の行, 締め=(), 氏名: dict | None = None
 def _日の写し(r, 名: dict, 出退: dict, 要約: dict | None, *, 鍵: str = "", 厳しく: bool = False, リンク: dict | None = None) -> dict:
     """台帳「勤怠」の 1 行の写しの列（氏名・曜日・出勤の時刻・退勤の時刻・休憩の合計・労働の合計）。
     要約: 日の要約の表（芯が数えた値）。None なら 休憩の合計・労働の合計 は出さない（書かない）。芯が出さない日は空。"""
-    k = _日の鍵(r)
+    k = 日の鍵(r)
     出, 退 = 出退.get(k, ("", ""))
     out = {"氏名": _氏名を引く(鍵, 名, r, 厳しく), "曜日": 曜日(r.get("日付")), "出勤の時刻": 出, "退勤の時刻": 退}
     if 要約 is not None:
@@ -498,7 +498,7 @@ def 止めた行を要確認へ(読んだまま, 止めた行) -> list[dict]:
     理由: dict[tuple, list[str]] = {}
     元: dict[tuple, dict] = {}
     for x in 止めた行:
-        k = _日の鍵(x)
+        k = 日の鍵(x)
         字 = f"勤怠の照らし: {値の字(x.get('理由')).strip()}"
         if 値の字(x.get("区間の番号")).strip():
             字 += f"（区間 {値の字(x.get('区間の番号')).strip()}）"
@@ -507,7 +507,7 @@ def 止めた行を要確認へ(読んだまま, 止めた行) -> list[dict]:
         元.setdefault(k, {"会社": 値の字(x.get("会社")), "支給月": k[0], "NO": k[2], "日付": k[3]})
     在る: set[tuple] = set()
     for r in 読んだまま:
-        k = _日の鍵(r)
+        k = 日の鍵(r)
         if k in 理由 and k not in 在る:
             元[k] = dict(r)
             在る.add(k)

@@ -523,7 +523,7 @@ def test_勤怠保存後の読戻しがエラーを返しても既存の復旧�
     # 原本からの再生成はこの試験の外。正規に組んだ期待を渡し、保存と読戻しは実際の命令を通す。
     x.p[型の口.タブの本(型の口.名("マスタ"), "社員")] = x.p["管理表"]
     monkeypatch.setattr(置き場, "マスタを読む", lambda *args: [])
-    monkeypatch.setattr(命, "_組んだ原本たちを読む", lambda *args: [("作り物の原本", {"台帳の名": "台帳_2099"})])
+    monkeypatch.setattr(命, "_組んだ原本たちを読む", lambda *args, **kw: [("作り物の原本", {"台帳の名": "台帳_2099"})])
     monkeypatch.setattr(命.出す口, "_台帳を読む", lambda *args: {})
     h = 型の口.見出し(型の口.名("台帳"), "確定した勤怠")
     cell = qa.列の字(h.index("時刻の無い休憩") + 1) + "2"
@@ -531,7 +531,7 @@ def test_勤怠保存後の読戻しがエラーを返しても既存の復旧�
     x.d.表へ書く(x.bid, drive口.範囲(tab, cell), [["1"]])
     plan = {"書く手順": [{"する": "値を書く", "ファイル": "台帳_2099", "タブ": "確定した勤怠",
                            "範囲": cell, "値": [["0"]], "書き方": "RAW"}], "期待する勤怠": x.expected}
-    monkeypatch.setattr(命, "_今の原本で組む", lambda *args: plan)
+    monkeypatch.setattr(命, "_今の原本で組む", lambda *args: (plan, []))
     monkeypatch.setitem(sys.modules, "月次_反映済みを照らす", 反映)
     read, write, update = 反映.質問と回答を読む, x.d.表へ書く, 月.状態を更新する
     build = 根拠.日の回答の根拠を組む

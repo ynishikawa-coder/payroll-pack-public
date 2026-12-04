@@ -257,6 +257,7 @@ def 照らす(読んだまま, 読んだままの区間, 確定, 確定の区間
     見出し = None if 決まりの見出したち is None else {_字(x) for x in 決まりの見出したち}
     問い = None if 問いの番号たち is None else {_字(x) for x in 問いの番号たち}
     問いの範囲 = [] if 問いの確認範囲 is None else list(問いの確認範囲)
+    範囲の鍵 = {_字(x.get("問いの鍵")) for x in 問いの範囲}
     原本の名 = None if 原本の名たち is None else {_字(x) for x in 原本の名たち}
 
     def 範囲の行に当たる(x, k):
@@ -409,7 +410,8 @@ def 照らす(読んだまま, 読んだままの区間, 確定, 確定の区間
             elif m.group(1) == "問い" and 問い is not None and not 範囲に在る(m.group(2).strip(), k):
                 # 答えには人・日が無い: その人・その日に当たる確認範囲（2_答え から採用した物）が無ければ止める。
                 # 範囲の無い答え（旧記録）は人・日を確かめられない＝同じ会社の答えでも通さない。
-                中 = ("質問と回答のその会社の答えのある問いに無い" if m.group(2).strip() not in 問い
+                # 範囲を持つ鍵は 問いの番号たち に入らない（月を回す が外す）＝範囲にも 問い にも無い鍵だけ「無い」と言う。
+                中 = ("質問と回答のその会社の答えのある問いに無い" if m.group(2).strip() not in 問い | 範囲の鍵
                      else "答え（2_答え）の確認範囲がこの人・この日に当たらない")
                 挙げる(k, "直した訳の形", f"{何}の直した訳の問い「{m.group(2).strip()}」が{中}", 日付, 番号)
             elif m.group(1) != "問い":
@@ -529,6 +531,17 @@ def _日付か(s: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def 原本のセルたち(訳: str) -> list[tuple[str, str, str]]:
+    """直した訳の字 → その中の `原本:<名>!<シート>!<セル>` の (名, シート, セル) の並び（出口が原本のセルを読む口）。
+    形の外の `原本:` は入れない（形の外は 照らす が「直した訳の形」で挙げる）。"""
+    out = []
+    for x in _訳たち(訳):
+        m = re.fullmatch(r"原本:(.+)", x)
+        if m and _原本のセルか(m.group(1).strip()):
+            out.append(tuple(p.strip() for p in m.group(1).split("!")))
+    return out
 
 
 def _原本のセルか(s: str) -> bool:
