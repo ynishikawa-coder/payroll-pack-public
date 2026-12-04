@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ中身, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
 
 # 求める範囲は drive の 1 つだけ。Sheets v4 の読み書きも drive の範囲で通る。ドメイン全体の委任（代理の人）は
 # 求めた範囲が全部許されていないとトークンを断る＝ここに範囲を足すと、drive だけを委任した事務所では全部の命令が開けなくなる。
@@ -472,6 +472,55 @@ class Googleの口:
             return
         self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
             {"addSheet": {"properties": {"title": t}}} for t in 足りない]}), 書く=True)
+
+    def _タブのid(self, シートid: str) -> list[tuple[int, str]]:
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
+        return [(x["properties"]["sheetId"], x["properties"]["title"]) for x in r.get("sheets", [])]
+
+    def タブの名を変える(self, シートid: str, 名の対: list[tuple[str, str]]) -> None:
+        """[(前の名, 新しい名)] を 1 回の batchUpdate（updateSheetProperties の title）で（全部当たるか何も当たらない）。
+        前の名が無ければ 見つからない、新しい名が既に在る（前の名どうしの入れ替えを除く）なら ValueError で何も変えない。"""
+        対 = [(str(a), str(b)) for a, b in 名の対 if a != b]
+        if not 対:
+            return
+        在る = self._タブのid(シートid)
+        ids = {t: i for i, t in 在る}
+        前たち = {a for a, _ in 対}
+        if any(a not in ids for a, _ in 対):
+            raise 見つからない("変える前の名のタブが無い（訳に名を入れない）")
+        if any(b in ids and b not in 前たち for _, b in 対) or len({b for _, b in 対}) != len(対):
+            raise ValueError("新しい名のタブが既に在る・同じ新しい名が 2 つ＝変えない")
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"updateSheetProperties": {"properties": {"sheetId": ids[a], "title": b}, "fields": "title"}} for a, b in 対]}),
+            書く=True)
+
+    def タブの並びを変える(self, シートid: str, 並び: list[str]) -> None:
+        """並びのタブを頭から並びどおりに置く（updateSheetProperties の index・中身は触らない・既にその並びなら打たない）。"""
+        在る = self._タブのid(シートid)
+        ids = {t: i for i, t in 在る}
+        並び = list(dict.fromkeys(並び))
+        if any(t not in ids for t in 並び):
+            raise 見つからない("並べるタブが無い（訳に名を入れない）")
+        if [t for _, t in 在る][:len(並び)] == 並び:
+            return
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"updateSheetProperties": {"properties": {"sheetId": ids[t], "index": k}, "fields": "index"}}
+            for k, t in enumerate(並び)]}), 書く=True)
+
+    def タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
+        消さない("タブを消す")
+
+    def _タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
+        """タブを丸ごと消す（deleteSheet）。消す前に今の中身を読み、読んだ中身（控えに置いた物）と違えば 版が違う で消さない。"""
+        今 = self.表を読む(シートid, 範囲(タブ), _書く=True)
+        if not 同じ中身(今, 読んだ中身):
+            raise 版が違う(f"「{タブ}」の中身が読んだ時と違う＝消さない。読み直して控えを取り直す")
+        ids = [i for i, t in self._タブのid(シートid) if t == タブ]
+        if len(ids) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"deleteSheet": {"sheetId": ids[0]}}]}), 書く=True)
 
     def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:
         """式だけのタブを空けて A1 に式を 1 つだけ置く（1 回の batchUpdate＝タブ全部の値と式を消す updateCells と

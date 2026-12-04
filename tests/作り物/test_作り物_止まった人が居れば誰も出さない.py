@@ -15,7 +15,7 @@ for p in (根 / "tests" / "出す", 根 / "tests" / "給与エージェント", 
 
 import test_出す as 試  # noqa: E402
 import 手伝い as 手  # noqa: E402
-from 管理表 import 管理表 as 管理表の型  # noqa: E402  管理表の Drive のタブの名（例 1_月の表）
+from 管理表 import 管理表 as 管理表の型  # noqa: E402  管理表の Drive のタブの名（例 1_月ごとの進み具合）
 from 管理表 import 月の状態 as 状態  # noqa: E402
 
 表 = [["従業員コード", "氏名", "基本給"], ["1", "作り物 一郎", "1000"], ["2", "作り物 二郎", "2000"]]   # 月次が仮の NO 3 を外した残り（鍵の欄の名は事務所の形しだい）

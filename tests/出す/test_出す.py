@@ -24,7 +24,7 @@ import 出口.名と版 as 名と版  # noqa: E402
 from drive口.作り物 import 作り物のDrive  # noqa: E402
 
 import importlib.util  # noqa: E402
-from 管理表 import 管理表 as 表  # noqa: E402  管理表の Drive のタブの名（1_月の表 など）
+from 管理表 import 管理表 as 表  # noqa: E402  管理表の Drive のタブの名（1_月ごとの進み具合 など）
 
 _spec = importlib.util.spec_from_file_location("出す_試験", 根 / "出口" / "出す.py")
 出す = importlib.util.module_from_spec(_spec)
@@ -32,7 +32,7 @@ _spec.loader.exec_module(出す)
 
 # 管理表の列（顧客ID が行の鍵・会社と組は表示だけ）。出す は見出しの名で書く＝並びは型と違ってよい（ここでは末に置く）
 _出した物の頭 = ["会社", "支給年月", "回", "物", "今の版", "リンク", "顧客ID", "組"]
-月の見出し = list(表.見出し(表.月の表))   # 1_月の表（顧客ID×支給年月×回・段①〜⑥の 済んだ日・止まり）
+月の見出し = list(表.見出し(表.月の表))   # 1_月ごとの進み具合（顧客ID×支給年月×回・段①〜⑥の 済んだ日・止まり）
 月のタブ = 表.Driveのタブ(表.月の表)
 支給年月 = "209901"   # 手.月（2099.01支給）の 6 桁
 出した物の見出し = [*_出した物の頭, *(k for k in 表.見出し("出した物") if k not in _出した物の頭)]

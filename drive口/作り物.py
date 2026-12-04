@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import itertools
 
-from drive口 import Googleの物は読めない, シートは読めない, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -286,6 +286,51 @@ class 作り物のDrive:
         for t in 足りない:
             タブ[t] = []
             格子[t] = 格子の既定
+        self._変えた(シートid)
+
+    def タブの名を変える(self, シートid: str, 名の対: list[tuple[str, str]]) -> None:
+        """実の口と同じ: 全部当たるか何も当たらない・前の名が無ければ 見つからない・新しい名が在れば ValueError。並びは保つ。"""
+        対 = [(str(a), str(b)) for a, b in 名の対 if a != b]
+        if not 対:
+            return
+        タブ = self._シート(シートid)
+        前たち = {a for a, _ in 対}
+        if any(a not in タブ for a, _ in 対):
+            raise 見つからない("変える前の名のタブが無い")
+        if any(b in タブ and b not in 前たち for _, b in 対) or len({b for _, b in 対}) != len(対):
+            raise ValueError("新しい名のタブが既に在る・同じ新しい名が 2 つ＝変えない")
+        変え = dict(対)
+        x = self.物[シートid]
+        x["タブ"] = {変え.get(t, t): v for t, v in タブ.items()}
+        for 欄 in ("格子", "計算結果"):
+            if 欄 in x:
+                x[欄] = {変え.get(t, t): v for t, v in x[欄].items()}
+        self._変えた(シートid)
+
+    def タブの並びを変える(self, シートid: str, 並び: list[str]) -> None:
+        タブ = self._シート(シートid)
+        並び = list(dict.fromkeys(並び))
+        if any(t not in タブ for t in 並び):
+            raise 見つからない("並べるタブが無い")
+        if list(タブ)[:len(並び)] == 並び:
+            return
+        self.物[シートid]["タブ"] = {t: タブ[t] for t in 並び} | {t: v for t, v in タブ.items() if t not in 並び}
+        self._変えた(シートid)
+
+    def タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
+        消さない("タブを消す")
+
+    def _タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
+        """実の口と同じ: 今の中身が読んだ中身と違えば 版が違う で消さない。"""
+        表 = self._シート(シートid)
+        if タブ not in 表:
+            raise 見つからない("タブが無い")
+        if not 同じ中身(self.表を読む(シートid, f"{タブ}!A1:ZZ"), 読んだ中身):
+            raise 版が違う(f"「{タブ}」の中身が読んだ時と違う＝消さない。読み直して控えを取り直す")
+        del 表[タブ]
+        for 欄 in ("格子", "計算結果"):
+            self.物[シートid].get(欄, {}).pop(タブ, None)
         self._変えた(シートid)
 
     def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None:

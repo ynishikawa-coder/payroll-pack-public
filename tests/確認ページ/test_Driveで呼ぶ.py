@@ -116,10 +116,10 @@ def test_作るは担当の組と違えば3でDriveを読まない(monkeypatch, 
 
 
 def test_html_を置くはhtmlをfileへ替える(tmp_path):
-    答え = {"html": "<p>上</p>", "下書きの名": "10_会社/作り物の組/確認事項_v1.html"}
+    答え = {"html": "<p>上</p>", "下書きの名": "10_会社/作り物の組/確認ページ_v1.html"}
     out = 呼.html_を置く(答え, tmp_path)
-    assert "html" not in out and Path(out["html_file"]).name == "確認事項_v1.html"
-    assert (tmp_path / "確認事項_v1.html").read_text(encoding="utf-8") == "<p>上</p>"
+    assert "html" not in out and Path(out["html_file"]).name == "確認ページ_v1.html"
+    assert (tmp_path / "確認ページ_v1.html").read_text(encoding="utf-8") == "<p>上</p>"
     assert 呼.html_を置く({"html": "<p>x</p>"}, tmp_path)["html_file"].endswith("確認ページ.html")
     assert 呼.html_を置く({"赤": ["x"], "html": None}, tmp_path) == {"赤": ["x"], "html": None}   # 赤の時は書かない
 

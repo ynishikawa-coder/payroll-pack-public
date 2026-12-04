@@ -79,7 +79,7 @@ def test_見出しの無い答えの行は聞き直して次の問いに答え�
     書 = subprocess.run([sys.executable, str(根 / "月次" / "答えの書き戻し.py")], cwd=根, capture_output=True, text=True,
                        input=json.dumps({"振り分けたち": [dict(zip(振頭, r)) for r in 振行], "顧客ID": 顧, "支給月": "2027-02",
                                          "今日": "2027-02-04", "マスタ": {t: d.表を読む(ids["マスタ"], drive口.範囲(タ))
-                                                                        for t, タ in (("社員", "1_社員"), ("人ごとの支給控除", "2_人ごとの支給控除"))}},
+                                                                        for t, タ in (("社員", "3_社員"), ("人ごとの支給控除", "5_人ごとの支給控除の額"))}},
                                         ensure_ascii=False))
     戻 = json.loads(書.stdout)
     assert 書.returncode == 2 and 戻["手順"] == [] and not 戻["赤"] and 戻["未解決"], 戻
