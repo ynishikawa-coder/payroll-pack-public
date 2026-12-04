@@ -41,14 +41,24 @@ def _版か(x) -> bool:
     return isinstance(x, str) and bool(re.fullmatch(r"v\d+\.\d+\.\d+([+-]\S+)?", x))
 
 
+会社の宛て = "会社"
+
+
+def _宛て(q: dict) -> str:
+    """締めの問いの宛て。NO が空・None・会社 なら会社の宛て（全員に効く）。"""
+    NO = str(q.get("NO") if q.get("NO") is not None else "").strip()
+    return NO if NO and NO != 会社の宛て else 会社の宛て
+
+
 def 足りない訳(人: dict, 問い=()) -> list[str]:
     """1 人の締めで足りない物を訳の字にする。空なら締めてよい。欄が無い・形が崩れた人は締めない（既定で止める）。"""
+    xs = 人.get(足りない物の欄)
     if 足りない物の欄 not in 人:
-        return [f"{足りない物の欄} が読めない（集計が返していない）"]
-    xs = 人[足りない物の欄]
-    if not isinstance(xs, list):
-        return [f"{足りない物の欄} の形が崩れている"]
-    訳 = []
+        訳, xs = [f"{足りない物の欄} が読めない（集計が返していない）"], []
+    elif not isinstance(xs, list):
+        訳, xs = [f"{足りない物の欄} の形が崩れている"], []
+    else:
+        訳 = []
     for x in xs:
         if isinstance(x, dict):
             訳.append("・".join(str(x.get(k, "")).strip() for k in ("項目", "日", "訳") if str(x.get(k, "")).strip())
@@ -57,7 +67,8 @@ def 足りない訳(人: dict, 問い=()) -> list[str]:
             訳.append(str(x).strip() or "中身の無い足りない物")
     NO = str(人.get("NO", "")).strip()
     for q in 問い or ():
-        if isinstance(q, dict) and str(q.get("NO", "")).strip() == NO and str(q.get("仕事", "")).strip() == "締め":
+        # 宛ての NO が空・会社 の締めの問いは会社の問い＝全員を止める（会社の止まりを誰にも結ばずに締めない）
+        if isinstance(q, dict) and str(q.get("仕事", "")).strip() == "締め" and _宛て(q) in (NO, 会社の宛て):
             訳.append(f"締めの問いが開いている: {str(q.get('問い', '')).strip() or '（問いの字が無い）'}")
     return 訳
 
@@ -65,7 +76,10 @@ def 足りない訳(人: dict, 問い=()) -> list[str]:
 def 締める(会社: str, 支給月: str, 人たち, *, 締めた日: str, パックの版: str, 問い=()) -> dict:
     """足りない物の無い人だけを 締めた の行にする。足りない物の在る人は 止めた人 へ（行を作らない）。
 
-    人たち: [{"NO","氏名", 月の語…, "締めで足りない物": [...]}]。行は 鍵＋氏名＋月の語＋締めの列。"""
+    人たち: [{"NO","氏名", 月の語…, "締めで足りない物": [...]}]。行は 鍵＋氏名＋月の語＋締めの列。
+    問い: [{"NO","仕事","問い", "問いの鍵"?, "答えが届いた"?, "聞き直し"?}]。仕事 が 締め の問いの在る人は締めない
+    （NO が空・会社 の締めの問いは全員を止める）。
+    締めてよいかを決めるのは足りない物と問いだけ（締める人を選ぶ口は持たない＝止まりの無い人だけを締める）。"""
     if not str(会社 or "").strip() or not str(支給月 or "").strip():
         return {"赤": ["形: 会社 と 支給月 が要る"]}
     if not _日か(締めた日):

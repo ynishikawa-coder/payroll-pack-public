@@ -1,0 +1,1 @@
+- 型の検査は main への push で、1 つ前の commit でなく push の前の先端と比べる（1 度の push の commit を全部見る）。前の先端に main の CI の緑が無い時は前の版の印と比べる。

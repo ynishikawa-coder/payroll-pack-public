@@ -4,7 +4,7 @@
 （人は版の見出しを書かない・決め方は土台 agent-foundation-public の scripts/release/next_tag.py）。
   - 今の commit に印が付いている → その印 vX.Y.Z
   - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
-  - git が無い・印が読めない（浅い clone・公開の写し） → CHANGELOG.md の一番上の版の節（出口/名と版.py の パックの版）へ戻る
+  - git が無い・印が読めない（浅い clone・git の無い写し） → 空（版を読めないとして読む所が止める・CHANGELOG.md へは戻らない）
 
   python3 -m 出口.版の口 版                    # パックの版
   python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
@@ -45,8 +45,7 @@ def パックの版() -> str:
     m = re.fullmatch(r"(v\d+\.\d+\.\d+)-(\d+)-g[0-9a-f]+", d)
     if m:
         return m.group(1) + ("" if m.group(2) == "0" else "+未リリース")
-    from 出口.名と版 import パックの版 as CHANGELOGの版   # 印が読めない時だけの戻り（CHANGELOG を読むのはそこ 1 か所）
-    return CHANGELOGの版()
+    return ""
 
 
 def 足した断片の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[str, str, str]]:

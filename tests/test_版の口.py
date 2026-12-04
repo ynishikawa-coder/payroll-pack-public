@@ -1,4 +1,4 @@
-"""パックの版を読む 1 つの口（出口/版の口.py）: 正本は git の版の印・印が読めない時だけ CHANGELOG へ戻る。
+"""パックの版を読む 1 つの口（出口/版の口.py）: 正本は git の版の印・印が読めなければ空（CHANGELOG へ戻らない）。
 
 作り物の小さな git の repo を tmp に作り、口の根をそこへ向けて回す（本物の repo の印に頼らない）。
 読む所（drive口・出す・移しを当てる・型の口）が版の字を写さず口を通る事も見る。
@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from 出口 import 名と版, 版の口
+from 出口 import 版の口
 
 根 = Path(__file__).resolve().parents[1]
 
@@ -53,10 +53,11 @@ def test_印より先へ進めば未リリースの印を付けて読む(repo):
     assert 版の口.パックの版() == "v0.1.1"
 
 
-def test_印が無ければCHANGELOGへ戻る(tmp_path, monkeypatch):
-    monkeypatch.setattr(版の口, "_根", tmp_path)                # .git の無い所（公開の写し・浅い取り出し）
+def test_印が無ければ空でCHANGELOGへ戻らない(tmp_path, monkeypatch):
+    (tmp_path / "CHANGELOG.md").write_text("## [v9.9.9] - 作り物\n- 作り物\n", encoding="utf-8")
+    monkeypatch.setattr(版の口, "_根", tmp_path)                # .git の無い所（git の無い写し・浅い取り出し）
     assert 版の口.前の版の印() == ""
-    assert 版の口.パックの版() == 名と版.パックの版()
+    assert 版の口.パックの版() == ""
 
 
 def test_前の印から足した行と形の行を読む(repo):
@@ -72,13 +73,13 @@ def test_前の印から足した行と形の行を読む(repo):
 
 
 def test_読む所は口を通り版の字を写さない():
-    """CHANGELOG の版を直に読むのは 名と版（口の戻り）だけ。読む所は 版の口 を通る。"""
+    """読む所は 版の口 を通り、CHANGELOG の版を読む 名と版.パックの版（どこからも呼ばない古い道）を呼ばない。"""
     読む所 = ["drive口/__init__.py", "drive口/置き場.py", "道具/移しを当てる.py", "出口/出す.py", "初期設定/型の口.py",
             "月次/段の関所.py"]
     for 名 in 読む所:
         字 = (根 / 名).read_text(encoding="utf-8")
         assert not re.search(r"名と版\.パックの版|from 出口\.名と版 import パックの版", 字), f"{名} が CHANGELOG の版を直に読む"
         # 道具/移しを当てる.py は型の検査が file を丸ごと Drive の形の契約として比べる＝止める文の字だけの直しも形の変わりに
-        # 数える。文の古い字はそちらの範囲の直しと一緒に直す（PR の「残り」）。読む道（上の照らし）はここで見る
+        # 数える。文の古い字はそちらの範囲の直しと一緒に直す（PR の「残り」）
         if 名 != "道具/移しを当てる.py":
             assert "CHANGELOG.md の版の節" not in 字, f"{名} が版の正本を CHANGELOG と言う"

@@ -72,7 +72,7 @@ if [ -z "$part" ] || [ "$part" = 形 ]; then
   fi
   echo "公開の検査（土台 $af_ref・中身の全部）: 当たり 0"
 
-  # 型の検査: */型.json が「版」を持つか、契約が比べる相手（PR は merge-base(origin/main, HEAD)・main への push は HEAD^）と違うのに断片に「互換が切れる」が無ければ止める。
+  # 型の検査: Drive の形の契約と断片の「- Drive の形が変わる: 」の行が両向きで合わなければ止める（比べる相手と範囲の正本は scripts/型の検査.py の頭の説明・ここに写さない）。
   if ! python3 scripts/型の検査.py; then
     exit 1
   fi
