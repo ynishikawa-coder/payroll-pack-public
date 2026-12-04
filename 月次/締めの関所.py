@@ -118,7 +118,8 @@ def 締める(会社: str, 支給月: str, 人たち, *, 締めた日: str, パ�
     return {"赤": [], "書く行": 書く, "止めた人": 止めた}
 
 
-def _行たち(表) -> list[dict]:
+def 行たち(表) -> list[dict]:
+    """締まった勤怠 の格子（見出しの行つき）→ 行の辞書たち。見出しに鍵と締めの必須列が無ければ拒む（読みの正本）。"""
     if not isinstance(表, list) or not 表 or not isinstance(表[0], list):
         raise 拒む(f"{締めのタブ} の見出しが無い")
     h = [str(x) for x in 表[0]]
@@ -135,7 +136,7 @@ def _同じ月(r: dict, 会社: str, 支給月: str) -> bool:
 def 締まった人(締まった勤怠, 会社: str, 支給月: str) -> dict[str, dict]:
     """その会社・支給月で 締めの状態 が 締めた の人 {NO: 行}。同じ NO の行が 2 つ在れば後の行（台帳へ足した順）。"""
     人 = {}
-    for r in _行たち(締まった勤怠):
+    for r in 行たち(締まった勤怠):
         if _同じ月(r, 会社, 支給月):
             人[str(r["NO"]).strip()] = r
     return {k: v for k, v in 人.items() if str(v.get("締めの状態", "")).strip() == 締めた}
