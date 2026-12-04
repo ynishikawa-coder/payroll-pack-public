@@ -124,7 +124,7 @@ def test_移しの口を開く名は表の命令だけに在り_どれも自分�
             出る[str(道)] = 字
     assert sorted(出る) == sorted(drive口.移しの命令)
     for 道, 字 in 出る.items():
-        名たち = set(re.findall(r'移しを開く\([^"]*"([^"]+)"\)', 字, re.S))
+        名たち = set(re.findall(r'移しを開く\([^"]*"([^"]+)"\s*[,)]', 字, re.S))
         assert 名たち == {道}, (道, 名たち)
     for 鍵, 訳 in drive口.移しの命令.items():
         assert (根 / 鍵).is_file() and len(訳.strip()) >= 10

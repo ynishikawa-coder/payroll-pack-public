@@ -364,7 +364,7 @@ class 文脈:
     区分の読み替え: dict = field(default_factory=dict)  # 顧客だけの区分の語 → 既定の区分の語 か 事実の dict
     人の区分の読み替え: dict = field(default_factory=dict)  # 人（NO か 勤怠の表記）→ {語: 読み}。その人だけ 区分の読み替え の上に重ねる
                                                          # （同じ会社で同じ語の夜勤を、人ごとに違う勤務の型へ読む）
-    対応表: list = field(default_factory=list)       # マスタ 6_対応表 の行（読むのは 初期設定/対応表.読む だけ）
+    対応表: list = field(default_factory=list)       # マスタ 9_勤怠ツール・給与ソフトとの字の対応 の行（読むのは 初期設定/対応表.読む だけ）
     # ---- 人ごとの前提（どれも任意。鍵は NO か 勤怠の表記。値は殻が会社の決まり・マスタの段から出す） ----
     人の型: dict = field(default_factory=dict)       # 人 → 勤務の型の鍵（表 A の 勤務の型 へ置く・型の休日 を引く）
     型の休日: dict = field(default_factory=dict)     # 勤務の型 → 休日の日付の set か {日付: True=休日／False=勤務日}
@@ -593,7 +593,7 @@ class 日の材料:
     勤怠の表記: str
     日付: str
     原本の名前: str
-    NO: str = ""                        # 引ける読み口（6_対応表 の人の行）は先に入れる。空なら 勤怠の表記 から引く
+    NO: str = ""                        # 引ける読み口（9_勤怠ツール・給与ソフトとの字の対応 の人の行）は先に入れる。空なら 勤怠の表記 から引く
     事実: dict = field(default_factory=dict)   # 表 A の列名 → 値（区分を読んだ物など）
     区間: list = field(default_factory=list)   # (種別, 始めの分, 終わりの分 or None, 出所)
     印: list = field(default_factory=list)

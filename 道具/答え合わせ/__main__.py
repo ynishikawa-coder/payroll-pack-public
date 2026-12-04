@@ -184,7 +184,7 @@ def main(argv=None) -> int:
     月の表.支給年月の引数(b)
     b.add_argument("--出す", required=True)
     if "--つなぎ" in (sys.argv[1:] if argv is None else argv):
-        print("前の名 --つなぎ は止めた。--欄の対応 欄の対応.json で渡す（{項目, 欄, 形} の行・6_対応表 の 種＝欄 の行と ④ から組む）", file=sys.stderr)
+        print("前の名 --つなぎ は止めた。--欄の対応 欄の対応.json で渡す（{項目, 欄, 形} の行・9_勤怠ツール・給与ソフトとの字の対応 の 種＝欄 の行と ④ から組む）", file=sys.stderr)
         return 2
     a = ap.parse_args(argv)
     if getattr(a, "支給年月", None):
