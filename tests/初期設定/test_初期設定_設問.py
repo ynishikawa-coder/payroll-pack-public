@@ -364,14 +364,14 @@ def test_まとめると箱の順の1枚で確認ページの毎月が緑(回し
     assert 人の問い and 確認._まとまり(人の問い[0]) == "person"
     assert 人の問い[0]["対象"].startswith("人:作り物 いちろう／") and "社保." not in 人の問い[0]["対象"]
     # qa-html の check.mjs（在れば）: 全問が緑（問いの字数・1 問に 2 つ・数を聞く字の線は check.mjs が正本＝設問.py に写さない）。
-    # 12 問を超えた問いは 作る が同じ版の枚に分ける（1 枚 12 問の赤は出ない）
+    # 問いが多くても 作る は 1 枚にまとめる（1 枚の問いの数の上限は無い・2026-12-04）
     if qa_htmlの検査.在る:
         def 赤(問い):
             r = 確認.作る({"今ある名": [], "履歴にある名": [], "組": "作り物の組", "支給月": "2099.06支給", "用": "毎月", "問い": 問い, "原本の箱のid": [箱のid], "読んだ資料": _箱の資料(問い)})
-            out = list(r["赤"])   # 作る が自分で check.mjs を当てる版は 赤 に返す・当てない版は枚ごとに当てる
-            for x in r.get("枚たち") or ():
-                f = tmp_path / f"確認_{x['枚']}.html"
-                f.write_text(x["html"], encoding="utf-8")
+            out = list(r["赤"])   # 作る は自分で check.mjs を当てて 赤 に返す。緑の 1 枚はもう一度 CLI でも当てる
+            if r.get("html"):
+                f = tmp_path / "確認.html"
+                f.write_text(r["html"], encoding="utf-8")
                 out += json.loads(qa_htmlの検査.当てる(f, "--json", tmp=tmp_path, 問い=問い).stdout)["red"]
             return out
         assert 赤(m["問い"]) == []
@@ -384,7 +384,7 @@ def test_まとめると箱の順の1枚で確認ページの毎月が緑(回し
     # シートに書いて読み直した行（質問と回答の列だけ・字のまま＝前提の列）でも同じページになる
     読み直し = [{k: str(v) for k, v in q.items() if k in {*作り物.qa.問いの行の列名(), *設問.根拠の列}} for q in m["問い"]]
     再 = 確認.作る({"今ある名": [], "履歴にある名": [], "組": "作り物の組", "支給月": "2099.06支給", "用": "毎月", "問い": 読み直し, "原本の箱のid": [箱のid], "読んだ資料": _箱の資料(読み直し)})
-    assert [x["html"] for x in 再["枚たち"]] == [x["html"] for x in r["枚たち"]] and all(x["html"] for x in r["枚たち"])
+    assert 再["html"] == r["html"] and r["html"]
     # 既にある問いは出さない（その月だけの物は同じ支給月の行だけを見る）
     二 = まとめる(種, 会社=C, 支給月="2099.06支給", 今日="2099-06-02", 既にある=_既(m["問い"]))
     assert 二["問い"] == []
@@ -644,7 +644,7 @@ def test_当たる人がいない決まりの問いは先に決めておきた�
     assert all("当たる人が出た時" in q["対象"] and q["答え方の例"].endswith("起きた時に確かめる") for q in 後)
     assert all(設問.まだ起きていないか({k: v for k, v in q.items() if k != "まとまり"}) for q in 後)   # 列だけから読み直せる
     h = 確認.作る({"今ある名": [], "履歴にある名": [], "組": "作り物の組", "支給月": "2099.04支給", "用": "毎月", "問い": m["問い"], "原本の箱のid": [箱のid], "読んだ資料": _箱の資料(m["問い"])})
-    html = h["html"] or "".join(x["html"] for x in h["枚たち"])
+    html = h["html"]
     群 = re.findall(r'data-group="([a-z]+)"', html)
     assert 群 and 群[-len(後):] == ["later"] * len(後) and "once" in 群[:-len(後)]   # later はいつも最後
     assert "先に決めておきたい事" in html

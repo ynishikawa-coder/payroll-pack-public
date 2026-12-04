@@ -11,7 +11,6 @@ import re
 from decimal import Decimal as D
 from pathlib import Path
 
-import pytest
 
 import 始める入力の作り物 as 始める入力
 
@@ -81,10 +80,10 @@ def test_読めない字は今のまま止める():
     assert r["止める"]
 
 
-@pytest.mark.parametrize("空", [[], ()])
-def test_出口の欄たちが空なら省いた時と同じ(空):
+def test_出口の欄たちが空なら省いた時と同じ():
+    """空の [] は省いた時と同じ（台帳の当てはめは set() で読む＝並びの型を問わない）。"""
     省いた = _案(前任の台帳)
-    assert _案({**前任の台帳, "出口の欄たち": 空}) == 省いた
+    assert _案({**前任の台帳, "出口の欄たち": []}) == 省いた
     assert 省いた["振込の額"]["当てはめ"] == "穴"
 
 

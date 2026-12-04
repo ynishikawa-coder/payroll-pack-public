@@ -15,10 +15,12 @@ from 芯 import 設定
 有限でない = "有限の数でない（NaN・Infinity は数として扱わない）"   # 期待の字は試験の側で書く（芯/設定.py の 有限でない訳 を読まない＝字が誤って変わると赤）
 有限でない字 = ("NaN", "nan", "sNaN", "Infinity", "-Infinity", "inf", " Infinity ")
 数の項目 = sorted((n, 所) for n, e in 設定.表().items() if e["形"] in 設定.数の形 for 所 in e["読む所"])
+# 照らす形は項目と字で分かれない（数の形 1 つの道）＝全部の掛け合わせは要らない。項目ごとに字 1 つ（回して当てる）＋字ごとに項目 1 つ。
+照らす組 = sorted({(名, 所, 有限でない字[i % len(有限でない字)]) for i, (名, 所) in enumerate(数の項目)}
+                | {(*数の項目[0], 字) for 字 in 有限でない字})
 
 
-@pytest.mark.parametrize("名,所", 数の項目)
-@pytest.mark.parametrize("字", 有限でない字)
+@pytest.mark.parametrize("名,所,字", 照らす組)
 def test_数の形の有限でない字は外れ(名, 所, 字):
     v, 外 = 設定.照らす({名: 字}, 所)
     assert [x.名 for x in 外] == [名]

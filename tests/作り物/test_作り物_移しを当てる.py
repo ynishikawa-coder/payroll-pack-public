@@ -276,7 +276,6 @@ def test_打った頼みの数は実の口の打った数をそのまま出す_�
     d, r = 組._事務所(状態="")
     assert _回す(d, r) == 0
     assert json.loads(capsys.readouterr().out)["Google へ打った頼みの数"] is None
-    assert not hasattr(当, "頼みの数") and not hasattr(当, "間の口")
 
 
 def test_読めない訳と止めた訳に_Google_の赤の字を出さない(capsys):

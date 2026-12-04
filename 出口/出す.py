@@ -47,7 +47,7 @@ if str(根の場所) not in sys.path:
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
-from 出口 import 名と版  # noqa: E402
+from 出口 import 名と版, 版の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 
@@ -484,7 +484,7 @@ def _決まりを付ける(o: dict, 文: dict) -> dict:
     出す の JSON の 従った決まり に出る。作業の記録へ置くのは殻（〔口: 記録を置く〕）＝パックは記録の置き場を持たない。"""
     if not isinstance(o, dict):
         return o
-    return {**o, "従った決まり": {"パックの版": 名と版.パックの版(), **{k: 決まりの指紋(v) for k, v in 文.items()}}}
+    return {**o, "従った決まり": {"パックの版": 版の口.パックの版(), **{k: 決まりの指紋(v) for k, v in 文.items()}}}
 
 
 # ── 2. 仮の判定・照らし（パックの口の返りを読むだけ） ─────────────────────
@@ -1136,8 +1136,8 @@ def 出す置き場へ(口, 会社の置き場: dict, 支給月: str) -> tuple[d
 
 
 def _版の芯() -> str | None:
-    """締めた時のパックの版（vX.Y.Z）。CHANGELOG の版に 未リリース の印が付いていても芯の版だけを記す。読めなければ None（締めない）。"""
-    m = re.match(r"v\d+\.\d+\.\d+", 名と版.パックの版() or "")
+    """締めた時のパックの版（vX.Y.Z）。作業中の版（+未リリース）でも芯の版だけを記す。読めなければ None（締めない）。"""
+    m = re.match(r"v\d+\.\d+\.\d+", 版の口.パックの版() or "")
     return m.group(0) if m else None
 
 
@@ -1184,7 +1184,7 @@ def _締める(口, 置き場: dict, 支給月: str, *, 締めた日: str) -> tu
     from 月次 import 締めの関所 as 関
     版 = _版の芯()
     if not 版:
-        return 2, {"締めた": [], "赤": ["パックの版が読めない（CHANGELOG.md）＝締めた時の版を記せないので締めない"]}
+        return 2, {"締めた": [], "赤": ["パックの版が読めない（版の印・出口/版の口.py）＝締めた時の版を記せないので締めない"]}
     o, 赤 = 読んで回す(口, 置き場, 置き場["会社"], 支給月, "月", 締め=(締めた日, 版))
     赤 = 赤 or list(o.get("赤") or [])
     if 赤:

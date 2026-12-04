@@ -1,0 +1,99 @@
+"""パックの版を読む 1 つの口（読む所はみなここを通る・版の字を写さない）。
+
+正本は git の版の印（tag vX.Y.Z）。印は main の CI が緑に終わった後に .github/workflows/tag.yml が合流ごとに打つ
+（人は版の見出しを書かない・決め方は土台 agent-foundation-public の scripts/release/next_tag.py）。
+  - 今の commit に印が付いている → その印 vX.Y.Z
+  - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
+  - git が無い・印が読めない（浅い clone・公開の写し） → CHANGELOG.md の一番上の版の節（出口/名と版.py の パックの版）へ戻る
+
+  python3 -m 出口.版の口 版                    # パックの版
+  python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
+  python3 -m 出口.版の口 形の行 [--先 SHA]     # その中の「Drive の形が変わる」の行（初期設定/型の口.形が変わる印）
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+_根 = Path(__file__).resolve().parent.parent
+_印の形 = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+_印を探す = "v[0-9]*.[0-9]*.[0-9]*"   # git の --match の形（版の印 vX.Y.Z）
+
+
+def _git(*引数: str) -> str | None:
+    """この repo の git を読む（git が無い・読めない・時間切れは None）。"""
+    if not (_根 / ".git").exists():
+        return None
+    try:
+        return subprocess.run(["git", "-C", str(_根), *引数], capture_output=True, text=True, timeout=20,
+                              check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def 前の版の印(先: str = "HEAD") -> str:
+    """先（commit）から辿れる一番新しい版の印 vX.Y.Z。印が無い・git が読めない（浅い clone・公開の写し）は空。"""
+    d = (_git("describe", "--tags", "--abbrev=0", "--match", _印を探す, 先) or "").strip()
+    return d if _印の形.match(d) else ""
+
+
+def パックの版() -> str:
+    """パックの版（モジュールの頭の訳）。読めなければ空。"""
+    d = (_git("describe", "--tags", "--long", "--match", _印を探す) or "").strip()
+    m = re.fullmatch(r"(v\d+\.\d+\.\d+)-(\d+)-g[0-9a-f]+", d)
+    if m:
+        return m.group(1) + ("" if m.group(2) == "0" else "+未リリース")
+    from 出口.名と版 import パックの版 as CHANGELOGの版   # 印が読めない時だけの戻り（CHANGELOG を読むのはそこ 1 か所）
+    return CHANGELOGの版()
+
+
+def 足した断片の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[str, str, str]]:
+    """前の版の印（基・既定は 前の版の印(先)）から先までに CHANGELOG.d/ の断片（README.md の外）へ足した `- ` の行。
+    返す: [(足した commit, file, 行)]。消した行・CHANGELOG.md は数えない。足した commit は その file を範囲の中で最後に
+    触った commit（印を打つ口がその PR の札を引く）。印が無い・git が読めない時は今の断片の全部の行（commit は空）。"""
+    基 = 前の版の印(先) if 基 is None else 基
+    if not 基:
+        断片 = _根 / "CHANGELOG.d"
+        files = sorted(f for f in 断片.glob("*") if f.is_file() and f.name != "README.md") if 断片.is_dir() else []
+        return [("", f"CHANGELOG.d/{f.name}", l) for f in files
+                for l in f.read_text(encoding="utf-8").splitlines() if l.startswith("- ")]
+    差 = _git("-c", "core.quotePath=false", "diff", "--unified=0", "--no-renames", 基, 先, "--", "CHANGELOG.d/")
+    if 差 is None:
+        return []
+    出: list[tuple[str, str]] = []
+    名 = None
+    for l in 差.splitlines():
+        if l.startswith("+++ "):
+            名 = l[6:] if l.startswith("+++ b/") else None
+        elif l.startswith("+") and 名 and not 名.endswith("/README.md") and l[1:].startswith("- "):
+            出.append((名, l[1:]))
+    commit = {n: (_git("log", "-1", "--format=%H", f"{基}..{先}", "--", n) or "").strip() for n in {n for n, _ in 出}}
+    return [(commit[n], n, 行) for n, 行 in 出]
+
+
+def 足した形の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[str, str, str]]:
+    """足した断片の行のうち、頭が「Drive の形が変わる」の印（初期設定/型の口.形が変わる印）の行。"""
+    from 初期設定 import 型の口
+    return [x for x in 足した断片の行(先, 基) if x[2].startswith(型の口.形が変わる印)]
+
+
+def main(argv: list[str]) -> int:
+    import 口の引数   # 使い方の誤りは終わりの値 64
+    ap = 口の引数.引数の読み(prog="出口.版の口")
+    ap.add_argument("する", choices=("版", "足した行", "形の行"))
+    ap.add_argument("--先", default="HEAD")
+    a = ap.parse_args(argv)
+    if a.する == "版":
+        print(パックの版())
+        return 0
+    for x in (足した形の行 if a.する == "形の行" else 足した断片の行)(a.先):
+        print("\t".join(x))
+    return 0
+
+
+if __name__ == "__main__":
+    if str(_根) not in sys.path:
+        sys.path.insert(0, str(_根))
+    sys.exit(main(sys.argv[1:]))

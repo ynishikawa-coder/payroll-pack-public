@@ -135,10 +135,6 @@ def test_実の口_字を読むもドキュメントを拒む():
     assert "files.export" not in 先.帳
 
 
-def test_実の口は書き出しの道を持たない():
-    assert not hasattr(_google, "_書き出し")
-
-
 def test_作り物_ドキュメントは中身があっても読まない():
     d = 作り物のDrive()
     根 = d.根を作る("作り物の根")

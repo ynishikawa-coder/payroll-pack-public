@@ -103,7 +103,7 @@ def test_土台の版の印は1か所にだけ書く():
     import json
     import re
     版 = json.loads(_土台の版.read_text(encoding="utf-8"))
-    印たち = {k: 版[k] for k in ("土台", "版の印を打つ道具")}
+    印たち = {k: 版[k] for k in ("土台",)}
     for k, v in 印たち.items():
         assert re.fullmatch(r"v\d+\.\d+\.\d+", v), f"土台の版.json の {k} が版の印の形でない: {v}"
     for f in _土台を読む所:

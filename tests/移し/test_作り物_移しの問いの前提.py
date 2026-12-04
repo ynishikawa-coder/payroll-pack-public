@@ -90,7 +90,7 @@ def test_当てると列が在り_2度目は何も変えず_収まるまで版�
     assert n == 0 and json.loads(out)["完了"], out
     q = _問いのタブ(d)
     assert q[0].count(列) == 1 and q[0][-1] == 列 and q[1][q[0].index("問いの文")] == "作り物の問い"
-    assert 版() == 型の口.版()
+    assert 版() == 型の口.形の版()
     n, out = _回す(d, r, "--Driveの版を書く", capsys=capsys)
     assert n == 0 and json.loads(out)["Drive の版"]["する"] == "無い", out
 
@@ -107,4 +107,4 @@ def test_列だけ書いて止まった途中から再開すると列を2つに�
     assert 版() == "v0.0.1"
     n, out = _回す(d, r, "--Driveの版を書く", "--当てる", capsys=capsys)
     assert n == 0 and json.loads(out)["完了"], out
-    assert _問いのタブ(d)[0].count(列) == 1 and 版() == 型の口.版()
+    assert _問いのタブ(d)[0].count(列) == 1 and 版() == 型の口.形の版()

@@ -97,7 +97,7 @@ def 前の形を外す(口, 会社の置き場: dict, 支給年月, 回, 理由:
         raise 止めた("理由: 前の形を外す は --理由 が要る（空は拒む・オーナーの決めた記録の所を書く）")
     from drive口 import 今のcommit, 今の窓
     from 初期設定 import 型の口
-    from 出口.名と版 import パックの版
+    from 出口.版の口 import パックの版
     今 = 今 or datetime.now(ZoneInfo("Asia/Tokyo"))
     行 = 月.行を読む(口, 会社の置き場, 支給年月, 回)
     対象 = f"{会社の置き場.get('顧客ID', '')}・{月.支給年月(支給年月)}・{月.回(回)}"

@@ -79,7 +79,7 @@ def test_標準更新は列追加から現状態と本番範囲まで終えて�
     assert row["全体状況"] == "記録未確認"
     assert row["利用者のメモ"] == "作り物の残すメモ" and row["止まりの訳"] == "作り物の以前の記録"
     assert row["状態更新日時"] == "" and row["勤怠期間開始"] == "" and row["納品期限"] == ""
-    assert _版(d, sid) == 型の口.版()
+    assert _版(d, sid) == 型の口.形の版()
     backups = [x for x in d.物.values() if x["name"].startswith("控え_") and "タブ" in x]
     assert any(x["タブ"].get(月タブ) == old for x in backups)
     before = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)

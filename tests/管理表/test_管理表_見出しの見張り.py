@@ -1,29 +1,21 @@
-"""見張り: 管理表の タブの見出しの並びは 管理表/型.json の「列」の順そのまま（試験の側に並びを写さない＝正本は型.json 1 つ）。"""
-import importlib.util
+"""見張り: 管理表/型.json のタブの形（1 列目と鍵の先頭が顧客ID・型の版を持たない）。"""
 import json
 from pathlib import Path
 
 ここ = Path(__file__).resolve().parent
 _型の場所 = ここ.parent.parent / "管理表" / "型.json"
-_spec = importlib.util.spec_from_file_location("管理表_試験", ここ.parent.parent / "管理表" / "管理表.py")
-管理表 = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(管理表)
 
 
 def _型():
     return json.loads(_型の場所.read_text(encoding="utf-8"))
 
 
-def test_見出しの並びは型の列の順のまま():
-    型 = _型()
-    並び = {t["タブ"]: [c["名"] for c in t["列"]] for t in 型["タブ"]}
-    assert "版" not in 型 and "版" not in 管理表.型()   # 型の版はパックの版の印 1 つ（型.json に持たない）
-    assert 管理表.全部の見出し() == 並び
-    for 名, 列たち in 並び.items():
-        assert 管理表.見出し(名) == 列たち
+# 見出しの並びが型.json の列の順のままかの照らしは畳んだ（管理表.全部の見出し と同じ内包を試験に写すだけ＝守る物なし）。
+# 見出しを型の列の順で書く振る舞いは test_管理表_今のタブを必ず受ける.py::test_値の無いタブは空の並びで渡せば見出しを置く が守る。
 
 
 def test_どのタブも1列目と鍵の先頭が顧客ID():
+    assert "版" not in _型()   # 型の版はパックの版の印 1 つ（型.json に持たない）
     for t in _型()["タブ"]:
         if t["タブ"] == "既定":   # 既定は事務所の 項目 の表＝会社の行を持たない（鍵も顧客ID も無い）
             assert "鍵" not in t and "顧客ID" not in {c["名"] for c in t["列"]}

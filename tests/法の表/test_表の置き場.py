@@ -22,7 +22,7 @@ def _表の形か(p: Path) -> bool:
 
 
 def test_法の表の形の_json_は法の表の外に無い():
-    外 = [str(p.relative_to(根)) for p in 根.rglob("*.json")
+    外 = [str(p.relative_to(根)) for p in sorted(根.rglob("*.json"))
          if p.parts[len(根.parts)] not in ("法の表", "tests", ".git") and _表の形か(p)]
     assert 外 == []
 

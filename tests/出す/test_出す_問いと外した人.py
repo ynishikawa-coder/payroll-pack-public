@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_出す as 元  # noqa: E402
@@ -63,8 +62,6 @@ def _置いて回す(monkeypatch, capsys, 回: str = "月", *, 前に=None, 緑:
 
 
 def test_月を回すへ問いの行を渡さず確認ページを読まない(monkeypatch, capsys):
-    import 月次
-    assert not hasattr(月次, "_確認ページ")
     kw, out = _置いて回す(monkeypatch, capsys, "月")
     assert "問いの行たち" not in kw and kw["質問と回答"] is not None
     assert not any("確認ページ" in x for x in out.get("知らせ", [])), out

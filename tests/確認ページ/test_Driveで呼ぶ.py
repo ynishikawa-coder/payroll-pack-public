@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import sys
+
+import pytest
 from pathlib import Path
 
 根 = Path(__file__).resolve().parents[2]
@@ -113,13 +115,13 @@ def test_作るは担当の組と違えば3でDriveを読まない(monkeypatch, 
     assert 呼.main(["作る", "--担当の組", "作り物の組"]) == 3 and capsys.readouterr().out == ""
 
 
-def test_html_を置くは上の段と枚たちのhtmlをfileへ替える(tmp_path):
-    答え = {"html": "<p>上</p>", "下書きの名": "10_会社/作り物の組/確認事項_v1.html",
-            "枚たち": [{"html": "<p>一</p>", "名": "一枚目.html"}, {"html": "<p>二</p>"}]}
+def test_html_を置くはhtmlをfileへ替える(tmp_path):
+    答え = {"html": "<p>上</p>", "下書きの名": "10_会社/作り物の組/確認事項_v1.html"}
     out = 呼.html_を置く(答え, tmp_path)
     assert "html" not in out and Path(out["html_file"]).name == "確認事項_v1.html"
-    assert [Path(x["html_file"]).name for x in out["枚たち"]] == ["一枚目.html", "確認ページ_2.html"]
-    assert (tmp_path / "一枚目.html").read_text(encoding="utf-8") == "<p>一</p>"
+    assert (tmp_path / "確認事項_v1.html").read_text(encoding="utf-8") == "<p>上</p>"
+    assert 呼.html_を置く({"html": "<p>x</p>"}, tmp_path)["html_file"].endswith("確認ページ.html")
+    assert 呼.html_を置く({"赤": ["x"], "html": None}, tmp_path) == {"赤": ["x"], "html": None}   # 赤の時は書かない
 
 
 def test_根が無ければ止める(monkeypatch, capsys):
@@ -183,3 +185,29 @@ def test_管理表の行は担当の組の会社の一覧だけを芯へ渡す()
     d, 根id = _事務所()
     入力 = 呼.足す(d, 根id, "管理表の行", dict(_管理表の行), "作り物の組")
     assert [r[一覧の頭.index(型の口.顧客IDの列())] for r in 入力["会社の一覧"][1:]] == [顧客.自社]
+
+
+def _部品が無い(**k):
+    raise ModuleNotFoundError("作り物の部品が無い", name="作り物の部品")
+
+
+@pytest.mark.parametrize("壊す, 段, 型", [
+    ("部品", "Drive を開く", "ModuleNotFoundError（部品 作り物の部品）"),
+    ("既定 会社 置き場", "Drive から読む", "版が違う"),   # 既定が無い＝版の印が読めない
+    ("会社 置き場", "Drive から読む", "引けない"),
+])
+def test_管理表の行は担当の窓で読む所で止まれば合わないと言わず段と型を言って2(monkeypatch, capsys, 壊す, 段, 型):
+    d, 根id = _事務所()
+    if 壊す != "部品":   # 管理表の 置き場・会社・既定 のタブが無い（形が違う管理表）
+        タブ = next(物["タブ"] for 物 in d.物.values() if 型の口.タブの名("管理表", "会社") in (物.get("タブ") or {}))
+        for t in 壊す.split():
+            タブ.pop(型の口.タブの名("管理表", t))
+    code, out = _走る(monkeypatch, capsys, d, ["管理表の行", "--根", 根id, "--担当の組", "作り物の組"], _管理表の行)
+    if 壊す == "部品":
+        monkeypatch.setattr(drive口, "開く", _部品が無い)
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(_管理表の行, ensure_ascii=False)))
+        code, out = 呼.main(["管理表の行", "--根", 根id, "--担当の組", "作り物の組"]), capsys.readouterr()
+    assert code == 2, (code, out)
+    赤 = " ".join(json.loads(out.out)["赤"])
+    assert f"{段} で止まった: " in 赤 and 型 in 赤, 赤
+    assert "合わない" not in 赤 + out.err and "作り物A" not in 赤 and "作り物B" not in 赤

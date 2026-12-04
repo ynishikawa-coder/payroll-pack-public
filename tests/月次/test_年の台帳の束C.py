@@ -392,7 +392,7 @@ def test_月を回すは関所を通った人だけ進め12月でない値は口
     t = _読む("月次_試験_束C_月次", 根 / "tests" / "月次" / "test_月次.py")
     _, _, o = t._回す(tmp_path / "a")
     x = o["有給の始めを進める"]
-    assert isinstance(x, 進め.進める値) and {r["NO"] for r in x} <= set(t.人たち)   # 作り物の会社は端数の確かめが無く全員が止まり得る
+    assert isinstance(x, 進め.進める値) and {r["NO"] for r in x} == set(t.人たち)   # 関所を通った全員が進む（空でも通る <= にしない）
     _, _, o = t._回す(tmp_path / "b", 人={"0002": {"入社日": ""}})
     assert "0002" not in {r["NO"] for r in o["有給の始めを進める"]}   # 有給で仮の人は進めない
     with pytest.raises(進め.有給の進めの誤り, match="12 月支給"):   # 作り物の月は 2 月支給＝新しい年の始めにしない

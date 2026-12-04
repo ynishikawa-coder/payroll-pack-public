@@ -119,7 +119,7 @@ def test_確認ページは読んだ時刻の確認をまとまりの頭に並�
         pytest.skip("土台の qa-html の検査の道具が無い（P6・CI は QA_HTML_CHECK で当てる）")
     p = 確認.作る(入力)
     assert p["赤"] == [], p["赤"]
-    html = p["枚たち"][0]["html"]
+    html = p["html"]
     assert 確認.読んだ時刻の確認の1行[確認._まとまり(読[0])] in html
     assert html.index(読[0]["質問"]) < html.index(ほか[0]["質問"])   # 渡した並びに依らずまとまりの頭
 

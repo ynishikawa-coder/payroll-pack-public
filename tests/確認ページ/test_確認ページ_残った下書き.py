@@ -19,7 +19,8 @@ _s.loader.exec_module(口)
 
 
 def _名(v, 下書き=False, 組=組, 支=支, 枚=None):
-    return 口.名(組, 支, v, 下書き=下書き, 枚=枚)
+    n = 口.名(組, 支, v, 下書き=下書き)
+    return n[:-len(".html")] + f"-{枚}.html" if 枚 else n   # 枚＝前に分けて作った頃の名（今は作らない）
 
 
 @pytest.mark.parametrize("名, 移すか", [
@@ -54,8 +55,7 @@ def test_形の外は止める(今ある名, 今日の字):
 
 def test_配る手順の下書きの移しと同じ名と先():
     今 = [_名(1), _名(2, 下書き=True)]
-    h = (f"<!doctype html>\n{口.枚の印(1, 1)}\n"
-         f'<input type="hidden" name="__版__" value="{口.版の字(支, 2)}">')
-    配る = 口.配る手順(組, 支, [(_名(2), h)], 今, [], 今日)
+    h = f'<!doctype html>\n<input type="hidden" name="__版__" value="{口.版の字(支, 2)}">'
+    配る = 口.配る手順(組, 支, (_名(2), h), 今, [], 今日)
     下書きの移し = [x for x in 配る["移す"] if "下書き_" in x["元"]]
     assert 下書きの移し == 口.残った下書きを移す(組, 支, 今, 今日)["移す"]
