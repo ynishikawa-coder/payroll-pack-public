@@ -15,7 +15,7 @@ _s = importlib.util.spec_from_file_location("段の解決の鍵の名_作り物"
 作 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(作)
 
-# この試験を回す条件（守る物に触る PR と main への push だけ）の正本は scripts/試験の分け.py の 変異の試験・変異が守る物。
+# この試験を回す条件（PR も main への push も、変えた file が守る物に触る時だけ）の正本は scripts/試験の分け.py の 変異の試験・変異が守る物。
 # この file が読む物（根 / … の file・読み込む file・import）が、その一覧から辿る 守る物 に入っているかを下で照らす。
 _ws = importlib.util.spec_from_file_location("試験の分け_変異", 根 / "scripts" / "試験の分け.py")
 分け = importlib.util.module_from_spec(_ws)

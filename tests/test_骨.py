@@ -777,6 +777,8 @@ def 命令を借りる所(根_: Path = 根) -> list[str]:
     幹たち = {Path(c).stem for c in 命令たち}
     点の名 = {c.removesuffix(".py").replace("/", ".") for c in 命令たち}
     字の印 = {*命令たち, *点の名, *{f"{x}.py" for x in 幹たち}}
+    # 印は語の境で照らす（前後が語の字〔\w・日本語を含む〕でない所だけ）＝ 消す.py が 取り消す.py の中で当たらない
+    字の形 = re.compile("|".join(rf"(?<!\w){re.escape(印)}(?!\w)" for 印 in sorted(字の印, key=len, reverse=True))) if 字の印 else None
     在りか = []
     for 相対, src in _見る所(根_):
         木 = ast.parse(src)
@@ -792,7 +794,7 @@ def 命令を借りる所(根_: Path = 根) -> list[str]:
                     if 頭 in 点の名 or 頭.split(".")[-1] in 幹たち or f"{頭}.{a.name}" in 点の名 or a.name in 幹たち:
                         在りか.append(f"{相対}:{n.lineno} from {頭} import {a.name}")
             elif (isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in 説明
-                  and any(印 in n.value for 印 in 字の印)):
+                  and 字の形 and 字の形.search(n.value)):
                 在りか.append(f"{相対}:{n.lineno} 表の命令を字で指す")
     return 在りか
 
@@ -903,6 +905,9 @@ def test_許しの一覧の誤りを見つけられる(tmp_path):
         assert 命令を借りる所(tmp_path), 名
         (tmp_path / 名).unlink()
     置く("出口/説明.py", '"""道具/移しを当てる.py が当てる。"""\n')
+    assert 命令を借りる所(tmp_path) == []
+    # 語の境で照らす: 名の一部に命令の名を含む別の字（前後に語の字が続く）は指していない
+    置く("出口/似た名.py", "名 = '道具/移しを当てる.pyc'\n別 = '写し移しを当てる.py'\n")
     assert 命令を借りる所(tmp_path) == []
     # 今の repo: 3 つの入口は形・在る・Drive を開く が通り、drive口/・tests/・表の命令の外で消しの名を書く所が無い
     assert 消しの在りか() == []
