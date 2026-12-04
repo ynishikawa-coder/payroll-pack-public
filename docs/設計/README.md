@@ -42,7 +42,6 @@
 | `確認ページ/前の答えの表を置く.py` | 前の答えの照らし（前の答え.py）が読む 質問と回答 の表を Drive から読んで file に置き、照らしの命令へ渡す変数を出す 1 命令 |
 | `config/skill-values.json` | 土台の skill に渡す給与のパックの値（qa-html の なぜ聞くか の文を給与の語に・確認ページ.py も読む） |
 | `scripts/型の検査.py` | 型の検査: `*/型.json` が「版」の鍵を持つ・契約が比べる相手と違うのにこの枝の互換の記録が無い時に止める（消費口が使わないと確認した場所の説明文だけを比較から外す。型の版はパックの版の印 1 つ・`scripts/check_all.sh` が回す・比べる相手が取れなければ赤） |
-| `scripts/ci_evidence.py` | CI の全件成功の証拠。実 checkout/tree・コマンド・実依存・検査道具を Actions の実行結果に残し、同じ repo の該当 PR と同条件の main だけで使う。取得不能・不一致なら全件へ戻す（`scripts/check_all.sh` が呼ぶ） |
 | `.github/workflows/土台の版.json` | 土台（agent-foundation-public）を読む版の印の正本（public-mirror.yml・tag.yml・scripts/check_all.sh が直に読む。ci.yml の確認ページの検査は土台の main の先端を取る＝版で止めない・`docs/版の出し方.md`） |
 | `初期設定/` | 事務所・会社を始める時の設定 |
 | `初期設定/Driveから組む.py` | 始める・集める の 必ず の入力（会社の一覧・置き場・事務所のルール・既にある 質問と回答 など）を事務所の Drive から組んで呼ぶ 1 命令（`--担当の組` でほかの組の会社の名と答えを渡さない） |
