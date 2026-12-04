@@ -468,8 +468,6 @@ def 状態を更新する(口, 置き場: dict, 支給年月の字, 回の字, *
                     e[n] = 表.日(e[n], n)
             e["反映した記録"] = list(dict.fromkeys(済んだ))
             e["状態更新日時"] = _今()
-            for n in 状態.工程たち:
-                e.setdefault("工程", {}).setdefault(n, {}).setdefault("待ち", "給与担当（実施者・記録の確認）")
             for n, fail in e.get("直近の失敗", {}).items():
                 if n in 状態.工程たち:
                     f = e.setdefault("工程", {}).setdefault(n, {})
@@ -525,13 +523,7 @@ def 実施記録を組む(口, p, ym, kind, 記録: dict) -> dict:
             sort_keys=True, allow_nan=False).encode()).hexdigest()[:32]}
     facts = {"関連記録": [], **meta}
     if 名 == "原本受領":
-        必要 = 記録.get("必要な原本")
-        if not isinstance(必要, list) or any(not isinstance(x, str) or not x.strip() for x in 必要) or len(set(必要)) != len(必要):
-            raise 表.拒む("必要な原本は重複の無いファイル名の並びで渡す（未受領の原本も含む）")
-        if not 必要 and not 記録.get("不要の理由"):
-            raise 表.拒む("原本が不要なら確認した不要の理由を渡す")
-        return {**meta, "原本の対象": [{"名": n} for n in 必要], "原本対象の根拠": [根拠],
-                "原本不要の理由": 記録.get("不要の理由", ""), "成功した工程": ["原本受領"]}
+        raise 表.拒む("原本受領は手で記録しない。原本の行（原本の名前・原本のリンク）を台帳へ取り込めば月の表が数える")
     if 名 == "確認事項の評価":
         current = _根拠を読む(行を読む(口, p, ym, kind), 口=口, 置き場=p, 支給年月=ym, 回=kind)
         from 月次 import 月の根拠 as 証
@@ -610,7 +602,7 @@ def 実施記録を組む(口, p, ym, kind, 記録: dict) -> dict:
             "給与ソフト出力": 記録["給与ソフト出力"], "対象の鍵": json.dumps(keys, ensure_ascii=False),
             **{k: str(記録[k]) for k in ("差の行", "外した人", "突き合わせた人")}, "更新日": 今日()}})
     else:
-        raise 表.拒む("記録できる工程は原本受領・確認事項の評価・確認事項の送付・給与ソフト取込・給与ソフトとの照合・最終納品")
+        raise 表.拒む("記録できる工程は確認事項の評価・確認事項の送付・給与ソフト取込・給与ソフトとの照合・最終納品")
     return facts
 
 
