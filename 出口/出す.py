@@ -866,11 +866,13 @@ def _手順を当てる(口, 置き場, 手順: list[dict]) -> None:
 
 
 def 管理表へ当てる(口, 本: str, 手順: list[dict]) -> None:
-    """管理表の変更セルを前値と照らして書き、同じ範囲を読戻す。
+    """管理表の変更セルを前値と照らして書き、同じ範囲を読戻す（2 つの窓が同じ管理表へ同時に書いても行を失わず・重ねない）。
 
-    前値の照合は同時書込みのロックではない。月の共通更新口が同じ会社・月を
-    直列にし、ここは古い計画・二重追加・書いた後の食い違いを検出する。
-    同じ値まで既に当たった手順は書き直さず、異なる同じ鍵は再読して組み直す。
+    - 値を書く は「前」（計画した時に読んだ値）が要る。無い手順は書かない（版が違う）。書く直前に読み直し、目当ての値なら
+      飛ばし・前と同じなら書き・違えば 版が違う（別の窓が先に書いた＝読み直して組み直す）。
+      「鍵」と「列」を持つ手順は、書く時に鍵で行を引き直す（別の窓が行を足して・空にして行の場所が変わっても同じ行へ書く）。
+    - 行を足す は drive口.鍵で足す（足して読み戻し、同じ鍵の行が重なれば上の行を勝ちにし下の同じ行を空にする）。
+    同じ会社・月を 1 台の上で直列にするのは月の共通更新口の錠。窓（機械）をまたぐ守りはここの前値の照合と読戻し。
     """
     from 初期設定 import 質問と回答
     from 管理表 import 管理表 as 表
@@ -886,6 +888,10 @@ def 管理表へ当てる(口, 本: str, 手順: list[dict]) -> None:
         return all(字(g[i][j]) == 字(v) if i < len(g) and j < len(g[i]) else 字(v) == ""
                    for i, row in enumerate(want) for j, v in enumerate(row))
 
+    def 鍵の関数(t, h):
+        f, _ = 表.行の鍵(t, h)
+        return f
+
     for s in 手順:
         t = s["タブ"]
         if s["する"] == "行を足す":
@@ -893,47 +899,45 @@ def 管理表へ当てる(口, 本: str, 手順: list[dict]) -> None:
             while g and not any(c.strip() for c in g[-1]):
                 g.pop()
             行 = 質問と回答.足す行を置く(名, t, g, s["値"])
-            型 = next((x for x in 表.型()["タブ"] if t in (x["タブ"], x.get("名"))), None)
-            鍵 = (型 or {}).get("鍵") or []
             h = g[0] if g else []
-            足す = []
-            for r in 行:
-                対象 = dict(zip(h, r))
-                # 行の末尾の空セルは Sheets が省くので、名で同じ鍵を照らす。
-                在る = [old for old in g[1:] if 鍵 and all(
-                    字(old[h.index(k)] if h.index(k) < len(old) else "") == 字(対象.get(k)) for k in 鍵)]
-                if len(在る) > 1:
-                    raise drive口.版が違う(f"管理表「{t}」: 同じ鍵の行が複数ある（再読して重なりを解消する）")
-                if 在る:
-                    if not 同じ([在る[0]], [r]):
-                        raise drive口.版が違う(f"管理表「{t}」: 同じ鍵の行が変わっている（再読して手順を組み直す）")
-                    continue
-                足す.append(r)
-                g.append(r)
-            if 足す:
-                口.表へ足す(本, drive口.範囲(t, "A1"), 足す)
-                後 = 読む(t)
-                for r in 足す:
-                    対象 = dict(zip(h, r))
-                    matches = [old for old in 後[1:] if all(
-                        字(old[h.index(k)] if h.index(k) < len(old) else "") == 字(対象.get(k)) for k in 鍵)] if 鍵 else [old for old in 後[1:] if 同じ([old], [r])]
-                    if len(matches) != 1 or not 同じ([matches[0]], [r]):
-                        raise drive口.版が違う(f"管理表「{t}」: 追加した行の読戻しが合わない（管理表だけ再同期する）")
+            drive口.鍵で足す(口, 本, t, 行, 鍵の関数(t, h) if h else None, 何=f"管理表「{t}」")
         elif s["する"] == "値を書く":
+            if "前" not in s:
+                raise drive口.版が違う(f"管理表「{t}」: 前の値を持たない手順は書かない（読んでから手順を組み直す）")
             範囲 = s.get("範囲") or s["セル"]
+            if "鍵" in s and "列" in s:
+                範囲 = _鍵で引いたセル(読む(t), t, s["鍵"], s["列"], 表)
             値 = s["値"] if "範囲" in s else [[s["値"]]]
             今 = 読む(t, 範囲)
             if 同じ(今, 値):
                 continue
-            if "前" in s:
-                前 = s["前"] if isinstance(s["前"], list) else [[s["前"]]]
-                if not 同じ(今, 前):
-                    raise drive口.版が違う(f"管理表「{t}」{範囲}: 前の値と違う（再読して手順を組み直す）")
+            前 = s["前"] if isinstance(s["前"], list) else [[s["前"]]]
+            if not 同じ(今, 前):
+                raise drive口.版が違う(f"管理表「{t}」{範囲}: 前の値と違う（再読して手順を組み直す）")
             口.表へ書く(本, drive口.範囲(t, 範囲), 値)
             if not 同じ(読む(t, 範囲), 値):
                 raise drive口.版が違う(f"管理表「{t}」{範囲}: 読戻しが合わない（管理表だけ再同期する）")
         else:
             raise ValueError(f"管理表「{t}」: 当てない手順「{s['する']}」（行を足す・値を書く だけ）")
+
+
+def _鍵で引いたセル(g: list[list[str]], t: str, 鍵: dict, 列: str, 表) -> str:
+    """管理表のタブの今の姿 g で、鍵 {列の名: 値} の行（空の行は飛ばし、同じ鍵が重なれば上の行＝勝ち）の 列 のセル（A1）。
+    行が無い・列が無いは 版が違う（読み直して組み直す）。"""
+    h = [str(c).strip() for c in (g[0] if g else [])]
+    if 列 not in h or any(k not in h for k in 鍵):
+        raise drive口.版が違う(f"管理表「{t}」: 見出しに列が無い（読み直して手順を組み直す）")
+    f, _ = 表.行の鍵(t, h)
+    if f is None:
+        raise drive口.版が違う(f"管理表「{t}」: 鍵の無いタブへ鍵で書く手順（読み直して手順を組み直す）")
+    目当て = [""] * len(h)
+    for k, v in 鍵.items():
+        目当て[h.index(k)] = "" if v is None else str(v)
+    k = f(目当て)
+    for i, r in enumerate(g[1:], start=2):
+        if any(str(c).strip() for c in r) and f(r) == k:
+            return f"{表.列の字(h.index(列))}{i}"
+    raise drive口.版が違う(f"管理表「{t}」: 書く行が無い（読み直して手順を組み直す）")
 
 
 _idの形 = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{25,}(?![A-Za-z0-9_-])")
@@ -980,7 +984,7 @@ def 止まりの訳(out: dict, *, code=None, 工程: str = "") -> list[str]:
 
 def _止まりを返す(o) -> dict:
     """月次の返りの 止まり・出し直しの候補・形の崩れ を出す の JSON へ（止めない物も人に見せる）。
-    止まりが在れば 止まりの数 も返す: 待ち（聞いている問い・聞き直した問いの待ちの行＝止まりの "待ち"）を 事務所待ち に数え、
+    止まりが在れば 止まりの数 も返す: 待ち（答えの無い問い＝まだ聞いていない・聞いている・聞き直した問いの待ちの行＝止まりの "待ち"）を 事務所待ち に数え、
     ほかは 待ちでない（止まりの訳を「待ち」として数える＝誰の答えを待つかが数で見える）。"""
     if not isinstance(o, dict):
         return {}

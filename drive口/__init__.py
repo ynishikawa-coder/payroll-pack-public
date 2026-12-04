@@ -234,6 +234,84 @@ def 要る格子(セル: str, 値: list[list]) -> tuple[int, int]:
     return 行 + max(len(値), 1) - 1, 列 + max((len(r) for r in 値), default=1) - 1
 
 
+def _揃えた行(r: list) -> tuple:
+    x = [字にする("" if c is None else str(c)) for c in (r or [])]
+    while x and x[-1] == "":
+        x.pop()
+    return tuple(x)
+
+
+def _空の行(r: list) -> bool:
+    return not any(c.strip() for c in _揃えた行(r))
+
+
+def 鍵で足す(口, シートid: str, タブ: str, 行たち: list[list], 鍵=None, *, 頭の行数: int = 1,
+          試す数: int = 3, 何: str = "", 読んだ表: list[list] | None = None) -> list[list]:
+    """共有の表へ行を足す道（2 つの窓が同じ表へ同時に足しても、行を失わず・重ねない）。
+
+    Sheets は「比べて書く」を持たない＝同時に足すのは防げない。決まった勝ち方で後から揃える:
+    同じ鍵の行が 2 つ以上なら **いちばん上の行が勝つ**（足す（INSERT_ROWS）は末にしか入らない＝上の行は後から変わらない）。
+      1. 足す前に読み、同じ鍵の行が在る: 中身が同じなら足さない・違えば 版が違う（読み直して組み直す）。
+      2. 残りを足し、読み戻す。勝った行が自分の行と同じなら、下に重なった同じ中身の行を空にする。
+         勝った行が違う（別の窓が先に別の中身を書いた）なら、自分の行を空にして 版が違う。
+      3. 空にする前にその行を読み直し、まだ同じ中身の時だけ空にする（別の窓の違う中身の行は空にしない）。
+         空にした後に読み戻し、鍵ごとに空でない行が 1 つの時だけ通る。
+    行を消さない（消してよい命令は限る）＝空の行が残る。読む側は空の行を飛ばし、行の場所は鍵で引く。
+    鍵: 行 → 比べる値（None は行の中身そのもの）。返りは足した行。
+    読んだ表: 呼ぶ側が直前に読んだ表（1. の読みに使う＝Sheets の読む枠を足すごとに使わない）。古くても 2. の読み戻しが揃える。"""
+    元の鍵 = 鍵 or _揃えた行
+
+    def 鍵(r):   # 鍵の列が空の行（鍵 None）は行の中身そのもので比べる（空の鍵どうしを同じ行と見ない）
+        k = 元の鍵(r)
+        return ("行", _揃えた行(r)) if k is None else ("鍵", k)
+    名 = 何 or f"「{タブ}」"
+
+    def 読む() -> list[list[str]]:
+        return [list(r) for r in (口.表を読む(シートid, 範囲(タブ)) or [])]
+
+    def 同じ鍵(g, k) -> list[int]:
+        return [i for i in range(頭の行数, len(g)) if not _空の行(g[i]) and 鍵(g[i]) == k]
+
+    今 = [list(r) for r in 読んだ表] if 読んだ表 is not None else 読む()
+    足す: list[list] = []
+    for r in 行たち:
+        k = 鍵(r)
+        在る = [今[i] for i in 同じ鍵(今, k)] + [x for x in 足す if 鍵(x) == k]
+        if 在る:
+            if not 同じ行(在る[0], r):
+                raise 版が違う(f"{名}: 同じ鍵の行が別の中身で在る（読み直して手順を組み直す）")
+            continue
+        足す.append(list(r))
+    if 足す:
+        口.表へ足す(シートid, 範囲(タブ, "A1"), 足す)
+    負け = False
+    for _ in range(max(試す数, 1)):
+        g = 読む()
+        空にする: list[tuple[int, list]] = []
+        for r in 行たち:
+            i_たち = 同じ鍵(g, 鍵(r))
+            if not i_たち:
+                raise 版が違う(f"{名}: 足した行の読み戻しが無い（読み直して手順を組み直す）")
+            勝ち = g[i_たち[0]]
+            if not 同じ行(勝ち, r):
+                負け = True
+                空にする += [(i, r) for i in i_たち if 同じ行(g[i], r)]
+            else:
+                空にする += [(i, r) for i in i_たち[1:] if 同じ行(g[i], r)]
+        if not 空にする:
+            break
+        for i, r in sorted(set((i, tuple(r)) for i, r in 空にする)):
+            セル = f"A{i + 1}"
+            いま = 口.表を読む(シートid, 範囲(タブ, f"{セル}:ZZ{i + 1}")) or [[]]
+            if 同じ行(いま[0] if いま else [], list(r)):
+                口.表へ書く(シートid, 範囲(タブ, セル), [[""] * max(len(いま[0]), 1)])
+    else:
+        raise 版が違う(f"{名}: 同じ鍵の行が {試す数} 回揃えても重なる（読み直して手順を組み直す）")
+    if 負け:
+        raise 版が違う(f"{名}: 同じ鍵の行を別の窓が先に別の中身で書いた（読み直して手順を組み直す）")
+    return 足す
+
+
 def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイル: str | None = None,
         代理の人の変数名: str | None = None, 命令: str | None = None) -> Drive口:
     """実の Google Drive を開く。鍵は 鍵のファイル（path）か、環境の変数 鍵の変数名 の中身（サービスアカウントの JSON そのままか、

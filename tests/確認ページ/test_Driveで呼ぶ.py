@@ -31,7 +31,7 @@ def _行(頭, **値):
     return [値.get(c, "") for c in 頭]
 
 
-def _事務所():
+def _事務所(Q1の状態: str = ""):
     """2 つの組（作り物の組・ほかの組）に 1 社ずつ。質問と回答 に両社の問いが 1 つずつ。"""
     d = 作り物のDrive()
     根id = d.根を作る("給与計算")
@@ -50,7 +50,7 @@ def _事務所():
     本 = d.シートを作る(根id, qa.ファイル(), [qa.Driveのタブ(t) for t in qa.タブたち])
     頭 = {t: qa.見出し(t) for t in qa.タブたち}
     d.表へ書く(本, drive口.範囲(qa.Driveのタブ("問い"), "A1"), [
-        頭["問い"], _行(頭["問い"], 問いの鍵="Q1", 顧客ID=顧客.自社, 問いの文="自社の問い"),
+        頭["問い"], _行(頭["問い"], 問いの鍵="Q1", 顧客ID=顧客.自社, 問いの文="自社の問い", 状態=Q1の状態),
         _行(頭["問い"], 問いの鍵="Q2", 顧客ID=顧客.他社, 問いの文="ほかの組の問い")])
     d.表へ書く(本, drive口.範囲(qa.Driveのタブ("答え"), "A1"), [頭["答え"]])
     d.表へ書く(本, drive口.範囲(qa.Driveのタブ("振り分け"), "A1"), [頭["振り分け"]])
@@ -211,3 +211,38 @@ def test_管理表の行は担当の窓で読む所で止まれば合わない�
     赤 = " ".join(json.loads(out.out)["赤"])
     assert f"{段} で止まった: " in 赤 and 型 in 赤, 赤
     assert "合わない" not in 赤 + out.err and "作り物A" not in 赤 and "作り物B" not in 赤
+
+
+def test_作るは質問と回答の全部のタブを表に足し_担当の組ならその組の会社の行だけにする():
+    d, 根id = _事務所()
+    入力 = 呼.足す(d, 根id, "作る", {"顧客ID": 顧客.自社, "組": "作り物の組"}, "作り物の組")
+    assert set(入力["表"]) == {qa.Driveのタブ(t) for t in qa.タブたち}
+    問い = json.dumps(入力["表"][qa.Driveのタブ("問い")], ensure_ascii=False)
+    assert "Q1" in 問い and "Q2" not in 問い and "ほかの組の問い" not in 問い
+    入力 = 呼.足す(d, 根id, "作る", {"顧客ID": 顧客.自社})
+    assert "Q2" in json.dumps(入力["表"][qa.Driveのタブ("問い")], ensure_ascii=False)   # 担当を渡さなければ全部
+
+
+def test_作るは担当の組の外の顧客IDなら答えずに断る():
+    d, 根id = _事務所()
+    with pytest.raises(呼._断る):
+        呼.足す(d, 根id, "作る", {"顧客ID": 顧客.他社, "組": "作り物の組"}, "作り物の組")
+
+
+def test_作るは顧客IDが無ければDriveを開かずに2(monkeypatch, capsys):
+    def 開かない(**k):
+        raise AssertionError("顧客ID の無い 作る で Drive を開いた")
+    monkeypatch.setattr(drive口, "開く", 開かない)
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"組": "作り物の組"}, ensure_ascii=False)))
+    assert 呼.main(["作る", "--根", "作り物の根", "--担当の組", "作り物の組"]) == 2
+    assert "顧客ID" in json.loads(capsys.readouterr().out)["赤"][0]
+
+
+def test_作るは前提の無い開いた問いがあれば名指しの赤でページを作らない(monkeypatch, capsys):
+    d, 根id = _事務所(Q1の状態=qa.まだ聞いていない)   # 前提の列が空＝前の版で足した問い
+    code, out = _走る(monkeypatch, capsys, d, ["作る", "--根", 根id, "--担当の組", "作り物の組"],
+                    {"顧客ID": 顧客.自社, "組": "作り物の組", "問い": [], "支給月": "2099.04支給", "用": "毎月",
+                     "履歴にある名": [], "今ある名": [], "読んだ資料": []})
+    assert code == 2, out
+    赤 = " ".join(json.loads(out.out)["赤"])
+    assert "Q1" in 赤 and "Q2" not in 赤 and not json.loads(out.out).get("html")

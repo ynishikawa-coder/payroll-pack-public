@@ -409,12 +409,20 @@ def test_候補の額を渡せば問いに候補ごとの総支給を添える()
 
 # ── 5 口 ──
 
-def test_口はJSONで回る():
+def test_口はJSONで回り_種はまとめるの1本で寄せる():
+    """点検・網・その月だけの物・種 の口は畳んだ（窓が種を手で寄せない）＝まとめる の口が入力の鍵から種を作って 1 枚にする。"""
     t = _タブ(会社の行=[("割増.休日の率", "1.25")])
-    p = subprocess.run([sys.executable, str(根 / "初期設定" / "設問.py"), "点検"], input=json.dumps(
-        {"タブ": t, "会社": C, "支給月": "2099.04支給"}, ensure_ascii=False), capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    assert json.loads(p.stdout)["種"][0]["何が無いか"] == "法の線: 割増.休日の率（全員）"
+    def 回す(名, 入力):
+        p = subprocess.run([sys.executable, str(根 / "初期設定" / "設問.py"), 名], input=json.dumps(入力, ensure_ascii=False),
+                           capture_output=True, text=True)
+        return p.returncode, p.stdout
+    code, out = 回す("まとめる", {"会社": C, "支給月": "2099.04支給", "今日": "2099-04-01", "既にある": [], "読んだ資料": 読んだ,
+                               "根拠": {"法の線: 割増.休日の率（全員）": _根拠},
+                               "点検": {"タブ": t}, "その月だけの物": {"根拠": [{"資料": "作り物の勤怠", "場所": "1 行目", "原文": "作り物の原文"}]}})
+    assert code == 0, out
+    assert [q["何が無いか"] for q in json.loads(out)["問い"]] == ["法の線: 割増.休日の率（全員）", "その月だけの物"]
+    for 名 in ("点検", "網", "その月だけの物", "種"):
+        assert 回す(名, {})[0] == 64, 名
 
 
 def test_芯の法の線の赤は答える人の言葉で確認ページまで通る():
