@@ -1,4 +1,4 @@
-"""回帰の見張り: パックの版と事務所の Drive の版を照らす 1 か所（drive口/置き場.py 事務所の物）と、Drive の版を書く 1 命令
+"""回帰の見張り: パックの形の版（vX.Y）と事務所の Drive の版を照らす 1 か所（drive口/置き場.py 事務所の物）と、Drive の版を書く 1 命令
 （道具/移しを当てる.py --Driveの版を書く）。値は全部作り物（id は作り物の口が振る字だけ）。
 
 - 照らす: 同じなら通る・違う／空／行が無い／タブが無いは 版が違う で止める（何も返さない・訳に id を出さない）・止めは毎回（覚えない）
@@ -7,6 +7,8 @@
 - 段の解決・決まりを集めるは「Drive の版」の行を会社の決まりとして読まない（型の口.Driveの版の行か）
 - 作業中のパック（版に +未リリース）: 版の字は外さずに比べ、写しの印の無い Drive（本番）は止める・印の在る Drive（写し）は通る。
   --Driveの版を書く も作業中の版は写しにだけ書く（台帳 U1）。版の印のパックは印が無くても通る
+- 形の版（型の口.形の版）: パックの版 vX.Y.Z の中の位まで。作業中は断片の `- Drive の形が変わる: ` の行で中を 1 上げる。
+  前の Drive が書いた vX.Y.Z は vX.Y として照らす（同じ形なら通る・--Driveの版を書く が vX.Y の字へ書き直す）
 """
 import importlib.util
 import json
@@ -27,7 +29,7 @@ _s = importlib.util.spec_from_file_location("移しを当てる_版", 根 / "道
 _s.loader.exec_module(当)
 今 = datetime(2099, 3, 10, 9, 30, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
 所 = 型の口.Driveの版の所()
-版 = 型の口.版()
+版 = 型の口.形の版()
 既定のタブ = 型の口.タブの名(所["シート"], 所["タブ"])
 
 
@@ -60,21 +62,90 @@ def _事務所(既定=None, *, 写し=True):
 
 
 def test_パックの版は版の印の字で作業中の印を外さない():
-    from 出口.名と版 import パックの版
-    assert 版.startswith("v") and 版 == パックの版()
+    from 出口.版の口 import パックの版
+    assert 型の口.版() == パックの版() and 型の口.版().startswith("v")
+    assert 版.startswith("v") and 版 == 型の口.形の版()
+    assert 型の口.作業中の版か(型の口.版()) == 型の口.作業中の版か(版)   # 形の版も +未リリース を外さない
     assert 型の口.作業中の版か("v0.0.9+未リリース") and not 型の口.作業中の版か("v0.0.9")
 
 
+@pytest.mark.parametrize("パックの版, 印, 形", [
+    ("v0.64.3", False, "v0.64"),                   # 出した版＝中の位まで
+    ("v0.64.3", True, "v0.64"),                    # 出した版は断片を見ない
+    ("v0.64.3+未リリース", False, "v0.64+未リリース"),   # 作業中・形は変わらない＝今の中のまま
+    ("v0.64.3+未リリース", True, "v0.65+未リリース"),    # 作業中・断片に形が変わる印＝中を 1 上げる
+    ("v1.9.0+未リリース", True, "v1.10+未リリース"),
+    ("", False, ""),                               # 読めなければ空
+])
+def test_形の版はパックの版の中の位までで_形が変わる印で中を上げる(monkeypatch, パックの版, 印, 形):
+    monkeypatch.setattr(型の口, "版", lambda: パックの版)
+    monkeypatch.setattr(型の口, "_形が変わる断片が在る", lambda *a: 印)
+    assert 型の口.形の版() == 形
+
+
+def test_形が変わる印は断片の行の頭だけを見る(tmp_path):
+    d = tmp_path / "CHANGELOG.d"
+    d.mkdir()
+    (d / "README.md").write_text(f"{型の口.形が変わる印}README は断片でない\n", encoding="utf-8")
+    assert not 型の口._形が変わる断片が在る(tmp_path)
+    (d / "20990101-a.txt").write_text(f"- 甲の直し（{型の口.形が変わる印.strip()} とは書かない）\n", encoding="utf-8")
+    assert not 型の口._形が変わる断片が在る(tmp_path)
+    (d / "20990101-b.txt").write_text(f"- 乙の直し\n{型の口.形が変わる印}列を足した\n", encoding="utf-8")
+    assert 型の口._形が変わる断片が在る(tmp_path)
+    assert not 型の口._形が変わる断片が在る(tmp_path / "無い")
+
+
+@pytest.mark.parametrize("字, 形", [
+    ("v0.64.3", "v0.64"), ("v0.64", "v0.64"), (" v0.64.3+未リリース ", "v0.64+未リリース"),
+    ("v0.64+未リリース", "v0.64+未リリース"), ("", ""), ("作り物", "作り物"),
+])
+def test_前の形の版の字は形の版に直して読む(字, 形):
+    assert 型の口.形の版の字(字) == 形
+
+
+@pytest.mark.parametrize("Drive, パック, 写し, 前", [
+    ("v0.63", "v0.64", False, True),
+    ("v0.63.2", "v0.64", False, True),             # 前の Drive の 3 段の値も読む
+    ("v0.64.1", "v0.64", False, False),            # 同じ形（小はパックだけの直し）＝前でない
+    ("v0.64", "v0.64", False, False),
+    ("v0.65", "v0.64", False, False),              # 新しい
+    ("v0.64", "v0.64+未リリース", False, True),     # 出した形の Drive を作業中のパックが写しで移せる
+    ("v0.64+未リリース", "v0.65+未リリース", True, True),
+    ("v0.64+未リリース", "v0.65+未リリース", False, False),   # 作業中の字は写しの時だけ読む
+    ("作り物", "v0.64", False, False),
+])
+def test_前の版かは形の版で比べる(Drive, パック, 写し, 前):
+    assert 置き場の口.前の版か(Drive, パック, 写し=写し) is 前
+
+
+@pytest.mark.parametrize("パック, Drive, 写し", [
+    ("v0.9", "v0.9.3", False),                    # 前の Drive の vX.Y.Z は同じ形なら止めない
+    ("v0.9+未リリース", "v0.9.3+未リリース", True),
+])
+def test_前の形の版の字のDriveも同じ形なら通る(monkeypatch, パック, Drive, 写し):
+    monkeypatch.setattr(型の口, "形の版", lambda: パック)
+    d, r, 設定 = _事務所([[所["項目"], Drive, ""]], 写し=写し)
+    assert 置き場の口.事務所の物(d, r)[型の口.Driveの名(所["シート"])] == 設定
+
+
+def test_前の形の版の字は形の版の字へ書き直す(monkeypatch, capsys):
+    monkeypatch.setattr(型の口, "形の版", lambda: "v0.9")
+    d, r, 設定 = _事務所([[所["項目"], "v0.9.3", ""]], 写し=False)
+    assert _回す(d, r, "--当てる") == 0
+    assert json.loads(capsys.readouterr().out)["Drive の版"] == {"する": "書く", "前": "v0.9.3", "後": "v0.9"}
+    assert _既定(d, 設定)[1][:2] == [所["項目"], "v0.9"]
+
+
 @pytest.mark.parametrize("パック, Drive, 写し, 通る", [
-    ("v0.0.9+未リリース", "v0.0.9+未リリース", False, False),   # 作業中 × 本番（印が無い）＝止める
-    ("v0.0.9+未リリース", "v0.0.9+未リリース", True, True),     # 作業中 × 写し＝通る
-    ("v0.0.9+未リリース", "v0.0.9", True, False),               # +未リリース を外して比べない
-    ("v0.0.9", "v0.0.9+未リリース", True, False),
-    ("v0.0.9", "v0.0.9", False, True),                         # 版の印のパック × 本番＝通る
-    ("v0.0.9", "v0.0.9", True, True),                          # 版の印のパック × 写し＝通る
+    ("v0.9+未リリース", "v0.9+未リリース", False, False),   # 作業中 × 本番（印が無い）＝止める
+    ("v0.9+未リリース", "v0.9+未リリース", True, True),     # 作業中 × 写し＝通る
+    ("v0.9+未リリース", "v0.9", True, False),               # +未リリース を外して比べない
+    ("v0.9", "v0.9+未リリース", True, False),
+    ("v0.9", "v0.9", False, True),                         # 版の印のパック × 本番＝通る
+    ("v0.9", "v0.9", True, True),                          # 版の印のパック × 写し＝通る
 ])
 def test_作業中のパックは写しの印の在るDriveでだけ回る(monkeypatch, パック, Drive, 写し, 通る):
-    monkeypatch.setattr(型の口, "版", lambda: パック)
+    monkeypatch.setattr(型の口, "形の版", lambda: パック)
     d, r, 設定 = _事務所([[所["項目"], Drive, ""]], 写し=写し)
     if 通る:
         assert 置き場の口.事務所の物(d, r)[型の口.Driveの名(所["シート"])] == 設定
@@ -88,7 +159,7 @@ def test_作業中のパックは写しの印の在るDriveでだけ回る(monke
 
 
 def test_作業中の版は写しにだけ書く(monkeypatch, capsys):
-    monkeypatch.setattr(型の口, "版", lambda: "v0.0.9+未リリース")
+    monkeypatch.setattr(型の口, "形の版", lambda: "v0.9+未リリース")
     d, r, 設定 = _事務所([[所["項目"], "v0.0.1", ""]], 写し=False)
     前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
     assert _回す(d, r, "--当てる") == 2
@@ -96,15 +167,15 @@ def test_作業中の版は写しにだけ書く(monkeypatch, capsys):
     assert "写しの印が無い" in capsys.readouterr().err
     d, r, 設定 = _事務所([[所["項目"], "v0.0.1", ""]], 写し=True)
     assert _回す(d, r, "--当てる") == 0
-    assert _既定(d, 設定)[1][:2] == [所["項目"], "v0.0.9+未リリース"]
+    assert _既定(d, 設定)[1][:2] == [所["項目"], "v0.9+未リリース"]
     assert 置き場の口.事務所の物(d, r)[型の口.Driveの名(所["シート"])] == 設定
 
 
 def test_版の印の版は印の無いDriveにも書ける(monkeypatch):
-    monkeypatch.setattr(型の口, "版", lambda: "v0.0.9")
+    monkeypatch.setattr(型の口, "形の版", lambda: "v0.9")
     d, r, 設定 = _事務所([[所["項目"], "v0.0.1", ""]], 写し=False)
     assert _回す(d, r, "--当てる") == 0
-    assert _既定(d, 設定)[1][:2] == [所["項目"], "v0.0.9"]
+    assert _既定(d, 設定)[1][:2] == [所["項目"], "v0.9"]
 
 
 def test_写しの印の行は会社の決まりでない():

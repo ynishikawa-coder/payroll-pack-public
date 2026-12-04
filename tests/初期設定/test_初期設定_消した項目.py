@@ -48,9 +48,11 @@ def test_消した項目は17():
     assert len(set(消した項目)) == 17
 
 
-@pytest.mark.parametrize("名", 消した項目)
-def test_消した項目は辞書に無い(名):
-    assert 名 not in {it["項目"] for it in _読む("項目.json")["項目"]}
+# 1 本で 17 項目を全部照らし、辞書に戻った名を全部並べる（行ごとに分けても守る物は同じ「辞書に無い」1 つ）。
+def test_消した項目は辞書に無い():
+    辞書の名 = {it["項目"] for it in _読む("項目.json")["項目"]}
+    assert 辞書の名
+    assert [名 for 名 in 消した項目 if 名 in 辞書の名] == []
 
 
 def test_消した項目を聞く所と埋める所に無い():

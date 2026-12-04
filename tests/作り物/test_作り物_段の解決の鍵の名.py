@@ -15,6 +15,24 @@ _s = importlib.util.spec_from_file_location("段の解決の鍵の名_作り物"
 作 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(作)
 
+# この試験を回す条件（守る物に触る PR と main への push だけ）の正本は scripts/試験の分け.py の 変異の試験・変異が守る物。
+# この file が読む物（根 / … の file・読み込む file・import）が、その一覧から辿る 守る物 に入っているかを下で照らす。
+_ws = importlib.util.spec_from_file_location("試験の分け_変異", 根 / "scripts" / "試験の分け.py")
+分け = importlib.util.module_from_spec(_ws)
+_ws.loader.exec_module(分け)
+
+
+def test_回す条件の守る物に自分が読む物が在る():
+    import re
+    自分 = Path(__file__).resolve()
+    assert 分け.変異の試験 == 自分.relative_to(根).as_posix()
+    読む = {"/".join(re.findall(r'"([^"]+)"', m)) for m in re.findall(r'根((?:\s*/\s*"[^"]+")+)', 自分.read_text(encoding="utf-8"))}
+    読む = {f for f in 読む if (根 / f).is_file()}
+    assert 読む, "根 / … で読む file が見つからない＝照らしが空回り"
+    外れ = sorted(f for f in 読む if not 分け.守る物か(f, 根))
+    assert not 外れ, f"変異の試験が読むのに scripts/試験の分け.py の守る物に無い（その file を直す PR で変異が回らない）: {外れ}"
+
+
 import 月次  # noqa: E402
 
 C, 月 = 作.C, 作.支給月   # 作り物の会社の月は 2027.02支給

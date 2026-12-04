@@ -26,11 +26,53 @@ def 型() -> dict:
 
 
 def 版() -> str:
-    """型の版＝パックの版の印 1 つ（vX.Y.Z）。型ごとの番号は持たない。正本は CHANGELOG の版の節
-    （出口/名と版.py の パックの版）。作業中のパック（未リリースの断片が在る）は `+未リリース` を付けたまま返す
+    """型の版＝パックの版の印 1 つ（vX.Y.Z）。型ごとの番号は持たない。正本は git の版の印
+    （出口/版の口.py の パックの版・印が読めない時だけ CHANGELOG の版の節）。作業中のパック（未リリースの断片が在る）は `+未リリース` を付けたまま返す
     （外さない＝外すと作業中の中身も出した版の印と同じ字になり、Drive の版の照らしが効かない＝台帳 U1）。読めなければ空。"""
-    from 出口.名と版 import パックの版
+    from 出口.版の口 import パックの版
     return パックの版()
+
+
+形が変わる印 = "- Drive の形が変わる: "   # 断片（CHANGELOG.d/*.txt）の行の頭。在れば作業中の形の版の 中 を 1 上げる
+_版の字の形 = re.compile(r"^v(\d+)\.(\d+)(?:\.\d+)?(\+.*)?$")
+
+
+def 形の版() -> str:
+    """Drive に書く・照らす版＝形の版 vX.Y（中の位まで）。中＝Drive の形が変わった印、小＝パックだけの直し（Drive は同じ形）。
+    パックの正確な版（版()・vX.Y.Z）から作る（版の字を写さない）: 出した版 v0.64.3 → v0.64。作業中のパック（+未リリース）は
+    +未リリース を付けたまま、断片（CHANGELOG.d/*.txt）に `- Drive の形が変わる: ` で始まる行が在れば中を 1 上げる
+    （v0.64.3+未リリース → v0.65+未リリース）、無ければ今の中のまま（v0.64+未リリース）。読めなければ空。"""
+    m = _版の字の形.match(版())
+    if not m:
+        return ""
+    中 = int(m.group(2))
+    if m.group(3) and _形が変わる断片が在る():
+        中 += 1
+    return f"v{m.group(1)}.{中}{m.group(3) or ''}"
+
+
+def 形の版の字(版の字: str) -> str:
+    """版の字（vX.Y・前の形の vX.Y.Z・どちらも +… 付きでよい）→ 形の版の字 vX.Y[+…]。前の Drive が書いた vX.Y.Z の値を
+    今の形の版と比べるための 1 か所（v0.64.3 → v0.64・v0.64.3+未リリース → v0.64+未リリース）。形でなければ前後の空白を落とした字のまま。"""
+    d = str(版の字 or "").strip()
+    m = _版の字の形.match(d)
+    return f"v{m.group(1)}.{m.group(2)}{m.group(3) or ''}" if m else d
+
+
+def _形が変わる断片が在る(根: Path | None = None) -> bool:
+    """前の版の印から後に断片（CHANGELOG.d/*.txt）へ足した行に 形が変わる印 で始まる行が在るか（出口/版の口.py の 足した形の行・
+    断片は版ごとに束ねて消さない＝前の印より前の行は数えない）。根を渡した時と印が読めない時は 根/CHANGELOG.d の今の行の全部を見る
+    （根の既定はこの repo・枝は区別しない）。読めなければ False。"""
+    if 根 is None:
+        from 出口 import 版の口
+        if 版の口.前の版の印():
+            return bool(版の口.足した形の行())
+    断片 = (根 or ここ.parent) / "CHANGELOG.d"
+    try:
+        files = [f for f in 断片.iterdir() if f.suffix == ".txt" and f.is_file()]
+        return any(l.startswith(形が変わる印) for f in files for l in f.read_text(encoding="utf-8").splitlines())
+    except OSError:
+        return False
 
 
 def 作業中の版か(版の字: str) -> bool:

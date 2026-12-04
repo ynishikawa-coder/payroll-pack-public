@@ -16,9 +16,10 @@
     全部無ければ答えずに止める（exit 3）。答えの中のほかの組の問いの鍵は、絞った表に無い鍵として芯が赤にする（exit 2）。
   - 管理表の行: 渡した 会社 がその組の会社でなければ答えずに止め（exit 3）、会社の一覧をその組の会社の行だけにして渡す。
   - 作る: 入力の 組 が違えば答えずに止める（exit 3）。
-  Drive を読む所で止まった時も訳を出さずに exit 3。
-- --html の置き場（作る だけ）: 答えの html（上の段と 枚たち の各枚）をその置き場の file（下書きの名 か 名 の末尾・無ければ
-  確認ページ_<i>.html）に書き、答えの html を html_file（書いた道）に替える＝大きな html を標準出力に流さない。
+  Drive を読む所で止まった時（部品が無い・タブが無い など）は「合わない」と言わず、段と赤の型だけ（`drive口.訳`。中身＝
+  名前・値は出さない）を言って exit 2（3 は組が合わない時だけ）。
+- --html の置き場（作る だけ）: 答えの html をその置き場の file（下書きの名 か 名 の末尾・無ければ
+  確認ページ.html）に書き、答えの html を html_file（書いた道）に替える＝大きな html を標準出力に流さない。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
 - 標準出力は 確認ページ.py の答えの JSON。Drive へは書かない（書くのは 出口/出す.py）。
 exit: 64＝使い方の誤り／0＝答えた／2＝赤か止めた（入力の誤り・読めない）／3＝担当の組と合わない（答えを出さない）。
@@ -112,16 +113,14 @@ def _組の行だけ(会社の格子: list[list], ids: set[str]) -> list[list]:
 
 
 def html_を置く(答え: dict, 置き場: Path) -> dict:
-    """作る の答えの html（上の段と 枚たち）を 置き場 の file に書き、html を html_file（書いた道）に替える → 答え。"""
-    枚たち = 答え.get("枚たち") if isinstance(答え.get("枚たち"), list) else []
-    for i, x in enumerate([答え, *枚たち]):
-        if not isinstance(x, dict) or not isinstance(x.get("html"), str):
-            continue
-        名 = os.path.basename(str(x.get("下書きの名") or x.get("名") or "")) or f"確認ページ_{i}.html"
-        置き場.mkdir(parents=True, exist_ok=True)
-        p = 置き場 / 名
-        p.write_text(x.pop("html"), encoding="utf-8")
-        x["html_file"] = str(p)
+    """作る の答えの html（1 回は 1 枚）を 置き場 の file に書き、html を html_file（書いた道）に替える → 答え。"""
+    if not isinstance(答え.get("html"), str):
+        return 答え
+    名 = os.path.basename(str(答え.get("下書きの名") or 答え.get("名") or "")) or "確認ページ.html"
+    置き場.mkdir(parents=True, exist_ok=True)
+    p = 置き場 / 名
+    p.write_text(答え.pop("html"), encoding="utf-8")
+    答え["html_file"] = str(p)
     return 答え
 
 
@@ -167,14 +166,16 @@ def main(argv: list[str] | None = None) -> int:
         根 = a.根 or os.environ.get(drive口.根の変数名の既定)
         if not 根:
             return 止める(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+        段 = "Drive を開く"
         try:
             口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
+            段 = "Drive から読む"
             入力 = 足す(口, 根, a.口, 入力, 担当)
         except _断る:
             return 断る()
-        except Exception as e:  # noqa: BLE001  読めない＝呼ばない（担当の窓には訳を出さない）
+        except Exception as e:  # noqa: BLE001  読めない＝呼ばない（担当の窓には段と型だけ＝ほかの組の名と値を出さない）
             if 担当 is not None:
-                return 断る()
+                return 止める(f"{段} で止まった: {drive口.訳(e)}")
             return 止める(f"Drive を読む所で止まった: {type(e).__name__}: {e}")
     try:
         out = _頁()._口(a.口, 入力)

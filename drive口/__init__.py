@@ -111,9 +111,11 @@ _訳を出してよい赤: tuple[type[BaseException], ...] = ()
 
 def 訳(e: BaseException, 通す: tuple[type[BaseException], ...] = ()) -> str:
     """赤 → 出す字。パックの型の赤（開けない・上限・版が違う・見つからない・消せない）と 通す の型は「型の名: 訳」、
-    ほかの物（Google の HttpError は訳に URL とシート・ファイルの id を持つ）は型の名と状態の番号だけ。出す字の訳はここ 1 か所で組む。"""
+    ほかの物（Google の HttpError は訳に URL とシート・ファイルの id を持つ）は型の名と状態の番号だけ（ImportError は部品の名も）。出す字の訳はここ 1 か所で組む。"""
     if isinstance(e, _訳を出してよい赤 + tuple(通す)):
         return f"{type(e).__name__}: {e}"
+    if isinstance(e, ImportError) and e.name:   # 部品（module）の名は id・名前・値でない＝何を入れれば直るかを言う
+        return f"{type(e).__name__}（部品 {e.name}）"
     状態 = getattr(getattr(e, "resp", None), "status", None)
     return type(e).__name__ + (f"（状態 {状態}）" if 状態 else "")
 
@@ -354,7 +356,7 @@ class 記録する口:
     def _誰の欄(self) -> list[str]:
         """命令・パックの版・commit・窓（命令の間は変わらない＝1 回だけ読む）。"""
         if not hasattr(self, "_誰"):
-            from 出口.名と版 import パックの版
+            from 出口.版の口 import パックの版
             self._誰 = [self.命令, パックの版(), 今のcommit(), 今の窓()]
         return self._誰
 

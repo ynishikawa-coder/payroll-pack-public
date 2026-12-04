@@ -2,9 +2,10 @@
 
 前は main への push で CI の結果を待たずに印を打ち、CI が赤の commit に版の印が付きえた（原因の台帳 81c4a180）。
 ここは 2 つを見る: (1) tag.yml の口が「ci の workflow_run の緑」と「手で打つ口」だけで、main への push で直に回らない。
-(2) 印を打つ段の本文を、道具・gh・git を作り物に替えて回し、先が今回の CI の commit でない版・CI の緑が無い版に印を打たない。
-(3) 先の commit の CHANGELOG.d/ に README.md 以外の変更メモが残る版に印を打たない（v0.58.3 は版を出す PR の後の直しの PR が
-足したメモが残る commit に印が付き、公開への写しの検査で落ちた）。
+(2) 印を打つ段の本文を、土台の next_tag.py・版の口・gh・git を作り物に替えて回し、CI の緑の commit にだけ next_tag.py が
+決めた印を打ち、CI の緑が無い commit には打たない。
+(3) 中の位は「- Drive の形が変わる: 」の行を足した PR の全部に札「形の日」が在る時だけ上がる。札が無ければ印を打たずに止まり、
+行が無ければ札が在っても中は上がらない（人は版の見出しを書かない・決め 2026-12-04 案A）。
 pyyaml は CI に入れないので、tag.yml は字で読む。
 公開の写しは tag.yml を持っていかない（scripts/public_mirror.py の OMIT）＝在る repo でだけ見る。
 """
@@ -75,94 +76,130 @@ def test_注入_pushで直に回る形を拒む():
 
 A = "a" * 40
 B = "b" * 40
+C = "c" * 40
 
 
-def _回す(tmp: Path, 案: str, 緑: set[str], env: dict,
-         メモ: dict[str, list[str]] | None = None) -> tuple[subprocess.CompletedProcess, list[str]]:
-    """打つ段を作り物の道具で回す。メモ は commit ごとの CHANGELOG.d/ の中身（無い commit は空）。返す: (結果, 打った印 [版 sha])。"""
+def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.63.2",), 印の在る: set[str] = frozenset(),
+         形の行: list[tuple[str, str]] = (), 札: dict[str, list[str]] | None = None,
+         main: str = B) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """打つ段を作り物で回す。形の行＝(commit, 行) の「- Drive の形が変わる: 」の行・札＝commit ごとの PR の札。
+    作り物の next_tag.py は --version が在ればそれを、無ければ一番新しい印の小を 1 上げた版を出す（先に印が在れば何も出さない）。
+    返す: (結果, 打った印 [版 sha])。"""
     bin_ = tmp / "bin"
     bin_.mkdir()
     記録 = tmp / "tags.log"
 
     def 置く(名, 中身):
-        p = bin_ / 名
-        p.write_text("#!/bin/bash\n" + 中身, encoding="utf-8")
-        p.chmod(p.stat().st_mode | stat.S_IEXEC)
+        q = bin_ / 名
+        q.write_text("#!/bin/bash\n" + 中身, encoding="utf-8")
+        q.chmod(q.stat().st_mode | stat.S_IEXEC)
 
-    for sha, 名s in (メモ or {}).items():
-        (tmp / f"memos-{sha}").write_text("".join(f"CHANGELOG.d/{n}\n" for n in 名s), encoding="utf-8")
-    # ls-tree は本物の git に倣い、core.quotePath=false が無ければ ASCII でない名を "\345..." の 8 進に逃がして出す。
-    逃がす = ('import sys\nfor l in sys.stdin.read().splitlines():\n'
-            '    b = l.encode()\n'
-            '    print(\'"\' + "".join(chr(c) if c < 128 else "\\\\%03o" % c for c in b) + \'"\' if any(c >= 128 for c in b) else l)\n')
-    (tmp / "逃がす.py").write_text(逃がす, encoding="utf-8")
-    置く("git", f'raw=0; if [ "$1" = -c ] && [ "$2" = core.quotePath=false ]; then raw=1; shift 2; fi\n'
-              f'if [ "$1" = tag ]; then echo "$3 $4" >> "{記録}"; fi\n'
-              f'if [ "$1" = ls-tree ]; then f="{tmp}/memos-$3"; [ -f "$f" ] || exit 0\n'
-              f'  if [ "$raw" = 1 ]; then cat "$f"; else python3 "{tmp}/逃がす.py" < "$f"; fi; fi\nexit 0\n')
+    (tmp / "既の印").write_text("".join(f"{t}\n" for t in 既の印), encoding="utf-8")
+    (tmp / "印の在る").write_text("".join(f"{s}\n" for s in 印の在る), encoding="utf-8")
+    置く("git", f'case "$1" in\n'
+              f'  tag) if [ "$2" = -a ]; then echo "$3 $4" >> "{記録}";\n'
+              f'       elif [ "$2" = --points-at ]; then grep -qx "$3" "{tmp}/印の在る" && echo v0.63.2; true;\n'
+              f'       elif [ "$2" = -l ]; then cat "{tmp}/既の印"; fi;;\n'
+              f'  rev-parse) echo {main};;\n'
+              f'esac\nexit 0\n')
+    for c, ns in (札 or {}).items():
+        (tmp / f"札-{c}").write_text("".join(f"{n}\n" for n in ns), encoding="utf-8")
     緑の式 = " ".join(緑)
-    置く("gh", f'for s in {緑の式}; do case "$*" in *head_sha=$s*) echo 1; exit 0;; esac; done\necho 0\n')
+    置く("gh", f'case "$2" in\n'
+             f'  */actions/workflows/*) for s in {緑の式}; do case "$2" in *head_sha=$s*) echo 1; exit 0;; esac; done; echo 0;;\n'
+             f'  */commits/*/pulls) c="${{2#*/commits/}}"; c="${{c%%/*}}"; cat "{tmp}/札-$c" 2>/dev/null; true;;\n'
+             f'esac\n')
+    # 作り物の版の口（形の行・足した行は 3 列: commit・file・行）
+    口 = tmp / "出口"
+    口.mkdir()
+    行たち = "".join(f"{c}\tCHANGELOG.d/x.txt\t{l}\n" for c, l in 形の行)
+    (口 / "版の口.py").write_text(f"import sys\nsys.stdout.write({行たち!r})\n", encoding="utf-8")
     道具 = tmp / ".agent-foundation-public" / "scripts" / "release"
     道具.mkdir(parents=True)
-    (道具 / "tags_from_changelog.py").write_text(f"import sys\nsys.stdout.write({案!r})\n", encoding="utf-8")
+    (道具 / "next_tag.py").write_text(
+        "import argparse, re\n"
+        "a = argparse.ArgumentParser(); a.add_argument('--repo'); a.add_argument('--ref'); a.add_argument('--version', default='')\n"
+        "a = a.parse_args()\n"
+        f"at = set(open({str(tmp / '印の在る')!r}).read().split())\n"
+        f"tags = open({str(tmp / '既の印')!r}).read().split()\n"
+        "if a.version.strip():\n    print(a.version.strip(), a.ref)\n"
+        "elif a.ref not in at:\n"
+        "    x, y, z = max(tuple(map(int, re.findall(r'\\d+', t))) for t in tags)\n"
+        "    print(f'v{x}.{y}.{z + 1}', a.ref)\n", encoding="utf-8")
     summary = tmp / "summary.md"
     r = subprocess.run(["bash", "-c", 打つ段(TAG.read_text(encoding="utf-8"))], cwd=tmp, capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(summary),
-                            "GITHUB_REPOSITORY": "作り物/パック", "GITHUB_EVENT_NAME": "workflow_run", "IN_VERSION": "", "IN_SHA": "", "CI_SHA": "", **env})
+                            "RUNNER_TEMP": str(tmp), "GITHUB_REPOSITORY": "作り物/パック", "GITHUB_EVENT_NAME": "workflow_run",
+                            "IN_VERSION": "", "IN_SHA": "", "CI_SHA": "", **env})
     打った = 記録.read_text(encoding="utf-8").split("\n")[:-1] if 記録.exists() else []
     return r, 打った
 
 
-def test_自動の口は今回のCIのcommitが先の版だけ打つ(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.2.0 {A}\nv0.3.0 {B}\n", {B}, {"CI_SHA": B})
+def test_CIの緑のcommitに道具が決めた次の印を打つ(tmp_path):
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B})
     assert r.returncode == 0, r.stderr
-    assert 打った == [f"v0.3.0 {B}"]                      # 先が別の commit の v0.2.0 はこの回では打たない
+    assert 打った == [f"v0.63.3 {B}"]                     # 中を上げる行が無い＝小を 1 上げる
 
 
 def test_注入_CIの緑が無い先には印を打たず止める(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", set(), {"CI_SHA": B})
+    r, 打った = _回す(tmp_path, set(), {"CI_SHA": B})
     assert r.returncode != 0 and 打った == []
 
 
 def test_注入_手で打つ口も先のCIの緑を照らす(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.1.0 {A}\n", set(), {"IN_VERSION": "v0.1.0", "IN_SHA": A})
+    r, 打った = _回す(tmp_path, set(), {"IN_VERSION": "v0.70.0", "IN_SHA": A})
     assert r.returncode != 0 and 打った == []
     (tmp_path / "緑").mkdir()
-    r, 打った = _回す(tmp_path / "緑", f"v0.1.0 {A}\n", {A}, {"IN_VERSION": "v0.1.0", "IN_SHA": A})
-    assert r.returncode == 0 and 打った == [f"v0.1.0 {A}"]
+    r, 打った = _回す(tmp_path / "緑", {A}, {"IN_VERSION": "v0.70.0", "IN_SHA": A})
+    assert r.returncode == 0 and 打った == [f"v0.70.0 {A}"]
 
 
-def test_打つ印が無い回は何もしない(tmp_path):
-    r, 打った = _回す(tmp_path, "", set(), {"CI_SHA": B})
+def test_既に印の在るcommitには打たない(tmp_path):
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 印の在る={B})
+    assert r.returncode == 0 and 打った == []
+    (tmp_path / "手").mkdir()                             # 手で版を渡しても同じ commit を 2 度数えない
+    r, 打った = _回す(tmp_path / "手", {B}, {"IN_VERSION": "v0.70.0", "IN_SHA": B}, 印の在る={B})
     assert r.returncode == 0 and 打った == []
 
 
-def test_手で回す口は入力なしでも回り_版ごとに先のCIの緑を照らす(tmp_path):
+def test_手で回す口は入力なしでもmainの先端の緑を照らして打つ(tmp_path):
     """前は入力なしの手で回す口が自動の口の枝へ入り、空の CI_SHA で道具を呼んで落ちた。"""
-    r, 打った = _回す(tmp_path, f"v0.2.0 {A}\nv0.3.0 {B}\n", {A, B}, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
+    r, 打った = _回す(tmp_path, {B}, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, main=B)
     assert r.returncode == 0, r.stderr
-    assert 打った == [f"v0.2.0 {A}", f"v0.3.0 {B}"]
+    assert 打った == [f"v0.63.3 {B}"]
     (tmp_path / "赤").mkdir()
-    r, 打った = _回す(tmp_path / "赤", f"v0.2.0 {A}\nv0.3.0 {B}\n", {B}, {"GITHUB_EVENT_NAME": "workflow_dispatch"})
+    r, 打った = _回す(tmp_path / "赤", {A}, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, main=B)
     assert r.returncode != 0 and 打った == []
 
 
 def test_注入_自動の口でCIのcommitが空なら打たずに止める(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": ""})
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": ""})
     assert r.returncode != 0 and 打った == [] and "空" in r.stderr
 
 
-def test_注入_変更メモが残るcommitには印を打たずメモの名を出して止める(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": B},
-                      {B: ["README.md", "20261130-直し.txt"]})
-    assert r.returncode != 0 and 打った == []
-    assert "CHANGELOG.d/20261130-直し.txt" in r.stdout and "README.md" not in r.stdout
-    (tmp_path / "手").mkdir()
-    r, 打った = _回す(tmp_path / "手", f"v0.3.0 {B}\n", {B}, {"IN_VERSION": "v0.3.0", "IN_SHA": B}, {B: ["20261130-直し.txt"]})
-    assert r.returncode != 0 and 打った == []
+# ---- 中の位: 「- Drive の形が変わる: 」の行を足した PR の全部に札「形の日」が在る時だけ上がる ----
+_形 = "- Drive の形が変わる: 作り物の列を足した"
 
 
-def test_変更メモがREADMEだけのcommitには今までどおり印を打つ(tmp_path):
-    r, 打った = _回す(tmp_path, f"v0.3.0 {B}\n", {B}, {"CI_SHA": B}, {B: ["README.md"]})
+def test_形の行と札が在れば中を上げる(tmp_path):
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 形の行=[(C, _形)], 札={C: ["直し", "形の日"]})
     assert r.returncode == 0, r.stderr
-    assert 打った == [f"v0.3.0 {B}"]
+    assert 打った == [f"v0.64.0 {B}"]
+
+
+def test_注入_形の行に札が無ければ中を上げず印も打たずに止める(tmp_path):
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 形の行=[(C, _形), (A, _形)], 札={C: ["形の日"], A: ["直し"]})
+    assert r.returncode != 0 and 打った == []
+    assert "形の日" in r.stdout and A in r.stdout and _形 in r.stdout
+
+
+def test_札が在っても形の行が無ければ中を上げない(tmp_path):
+    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 札={B: ["形の日"]})
+    assert r.returncode == 0 and 打った == [f"v0.63.3 {B}"]
+
+
+def test_古い道の作り物が残らない():
+    """CHANGELOG の版の節から印を打つ道（tags_from_changelog）は畳んだ。"""
+    今 = TAG.read_text(encoding="utf-8")
+    assert "tags_from_changelog" not in 今 and "版の印を打つ道具" not in 今
+    assert "scripts/release/next_tag.py" in 今

@@ -126,3 +126,42 @@ def test_根が無ければ止める(monkeypatch, capsys):
     code, out = _走る(monkeypatch, capsys, 作り物のDrive(),
                     ["始める", "--会社", "x", "--組", "y", "--最初の支給月", "2099.04支給"])
     assert code == 2 and json.loads(out.out)["止める"] is True
+
+
+def _タブを消す(d, タブたち=("置き場", "会社", "既定")):
+    """管理表から 置き場・会社・既定（既定は版の印も持つ）のタブを消す（形が違う管理表）。"""
+    名たち = [型の口.タブの名("管理表", t) for t in タブたち]
+    for 物 in d.物.values():
+        タブ = 物.get("タブ") or {}
+        if 型の口.タブの名("管理表", "会社") in タブ:
+            for 名 in 名たち:
+                タブ.pop(名, None)
+
+
+def _部品が無い(**k):
+    raise ModuleNotFoundError("作り物の部品が無い", name="作り物の部品")
+
+
+@pytest.mark.parametrize("壊す, 段, 型", [
+    ("部品", "Drive を開く", "ModuleNotFoundError（部品 作り物の部品）"),
+    ("タブ", "Drive から組む", "版が違う"),          # 既定が無い＝版の印が読めない
+    ("会社のタブ", "Drive から組む", "引けない"),
+])
+def test_担当の窓で読む所で止まれば合わないと言わず段と型を言って2(monkeypatch, capsys, 壊す, 段, 型):
+    d, 根id = _事務所()
+    基 = ["集める", "--会社", 顧客.自社, "--組", "作り物の組", "--最初の支給月", "2099.04支給", "--根", 根id,
+         "--担当の組", "作り物の組"]
+    if 壊す == "タブ":
+        _タブを消す(d)
+    if 壊す == "会社のタブ":
+        _タブを消す(d, ("置き場", "会社"))
+    if 壊す == "部品":
+        monkeypatch.setattr(sys, "stdin", io.StringIO("{}"))
+        monkeypatch.setattr(drive口, "開く", _部品が無い)
+        code, out = 組.main(基), capsys.readouterr()
+    else:
+        code, out = _走る(monkeypatch, capsys, d, 基)
+    assert code == 2, (code, out)
+    訳 = " ".join(json.loads(out.out)["止めた訳"])
+    assert f"{段} で止まった: " in 訳 and 型 in 訳, 訳
+    assert "合わない" not in 訳 + out.err and "作り物A" not in 訳 and "作り物B" not in 訳

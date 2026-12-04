@@ -16,7 +16,6 @@ from drive口.作り物 import 作り物のDrive
 from 初期設定 import 型の口
 from 初期設定 import 段の解決 as 段
 import 作り物の顧客ID as 顧客  # noqa: E402
-from 作り物のDriveの版 import 版を置く  # noqa: E402
 
 pytestmark = pytest.mark.丸めの根拠を見る
 根 = Path(__file__).resolve().parents[2]
@@ -127,8 +126,25 @@ def _読む(名, path):
 組 = _読む("移しの点検の試験_丸めの根拠", Path(__file__).resolve().parents[1] / "移し" / "test_作り物_移しの点検.py")
 組.書けない作り物 = 作り物のDrive
 点 = 当.点
-今月 = datetime.now(ZoneInfo("Asia/Tokyo"))
-今月 = f"{今月.year:04d}.{今月.month:02d}支給"   # 部品は今日の月（日本時間）で読む
+今月 = f"{今.year:04d}.{今.month:02d}支給"   # 部品は今日の月（日本時間）で読む＝試験は部品の時計を 今 に固める
+
+
+@pytest.fixture(autouse=True)
+def _部品の時計を固める(monkeypatch):
+    """部品 丸めの根拠 は今日の月を読む。試験の答えを回した日に頼らせない（月の替わり目で赤にしない）。"""
+    元 = 点.部品を読む
+
+    class _時(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return 今.astimezone(tz) if tz else 今
+
+    def 読む(*a, **k):
+        out = 元(*a, **k)
+        if "丸めの根拠" in out:
+            out["丸めの根拠"].datetime = _時
+        return out
+    monkeypatch.setattr(点, "部品を読む", 読む)
 
 
 def _部品の事務所(変更=(), ルール=True, 既定の行=True):

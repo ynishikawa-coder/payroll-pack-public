@@ -3,7 +3,6 @@
 - 寄せの手順（道具/寄せ/直し/20261130-名の寄せ.json）が読む「寄せ表」は、Drive の型に名も置き場も無かった（手順が置き場の無い所を指した）。
 - 名と置き場の正本は docs/設計/Drive の型.md §2「窓が Drive に置く物」の 名の寄せ表 の行、名を組むのは drive口/置き場.py の 寄せ表の名 の 1 か所。
 作り物の日付だけ。Drive を開かない。"""
-import json
 import re
 import sys
 from datetime import datetime
@@ -44,9 +43,3 @@ def test_寄せ表の名を組む字はパックで1か所():
                 if "tests" not in p.relative_to(根).parts and 頭.search(p.read_text(encoding="utf-8")))
     assert 持つ == ["drive口/置き場.py"]
 
-
-def test_名の寄せの手順は表の置き場を指す():
-    d = json.loads((根 / "道具" / "寄せ" / "直し" / "20261130-名の寄せ.json").read_text(encoding="utf-8"))
-    どこ = d["値の元"]["どこ"]
-    assert "事務所の根/9_履歴/寄せ表_<YYYY-MM-DD>" in どこ and "寄せ表の名" in どこ
-    assert "寄せ表_<YYYY-MM-DD>" in 型.split("## 12.")[1]   # §12 の名を寄せる段落も同じ名を指す

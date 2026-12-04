@@ -98,6 +98,9 @@ def test_訳はパックの赤だけ字を出し_ほかは型の名と状態だ�
     assert drive口.訳(ValueError("作り物の秘密")) == "ValueError"
     assert drive口.訳(drive口.見つからない("無い訳")) == "見つからない: 無い訳"
     assert drive口.訳(RuntimeError("通す訳"), (RuntimeError,)) == "RuntimeError: 通す訳"
+    # 部品が無い時は部品（module）の名だけを足す（何を入れれば直るか。字の中身は出さない）
+    assert drive口.訳(ModuleNotFoundError("作り物の秘密", name="作り物の部品")) == "ModuleNotFoundError（部品 作り物の部品）"
+    assert drive口.訳(ImportError("作り物の秘密")) == "ImportError"
 
 
 def test_数えるは打ち直しも続きの打ちも1回と数え_口の打った数に積む():
