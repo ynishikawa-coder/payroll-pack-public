@@ -5,7 +5,7 @@ JSON を受けて JSON を返す。Drive を開かない。
          [--文字コード cp932] [--氏名からNO 氏名.json] --出す 答え.json <file>...
   照らす --芯 芯.json --答え 答え.json --欄の対応 欄の対応.json [--前の記録 記録.json] [--N <数・省くと項目の辞書の既定>] --出す 差.json
   出所を見る --変更の記録 記録.json --答え 答え.json [--答えの資料 名...] [--質問と回答 問い.json] [--会社 名]
-            [--事務所の質問と回答 問い.json] [--md md.json] [--台帳 台帳.json] [--照らし 差.json] --出す 出所.json
+            [--事務所の質問と回答 問い.json] [--台帳 台帳.json] [--照らし 差.json] --出す 出所.json
   逆算   --候補 候補.json --答え 答え.json --欄の対応 欄の対応.json --今日 YYYY-MM-DD --出す 逆算.json
   戻す   --変更の記録 記録.json [--突き合わせの差 差.json] [--直し 直し.json] --今日 YYYY-MM-DD --支給年月 YYYYMM --出す 戻し.json
 
@@ -98,7 +98,7 @@ def 出所を見る(a) -> int:
     資料 = 出所.答えの資料(_読む_json(a.答え)["行"]) | set(a.答えの資料 or ())
     r = 出所.見る(_読む_json(a.変更の記録), 資料, _読む_json(a.質問と回答) if a.質問と回答 else (), a.会社,
                事務所の質問と回答=_読む_json(a.事務所の質問と回答) if a.事務所の質問と回答 else (),
-               md=_読む_json(a.md) if a.md else None, 台帳=_読む_json(a.台帳) if a.台帳 else None,
+               台帳=_読む_json(a.台帳) if a.台帳 else None,
                照らし=_読む_json(a.照らし) if a.照らし else None, 答えの行=_読む_json(a.答え)["行"])
     _書く(a.出す, r.字の形())
     print(f"{a.出す}: 見た {r.見た行の数} 行・外れ {len(r.外れ)} 件" + ("（毎月へ進まない）" if r.止める else ""), file=sys.stderr)
@@ -167,7 +167,6 @@ def main(argv=None) -> int:
     o.add_argument("--質問と回答")
     o.add_argument("--会社")
     o.add_argument("--事務所の質問と回答")
-    o.add_argument("--md", help="{md の名: 字} の JSON（［出所］の行を見る）")
     o.add_argument("--台帳", help="{タブの名: 行} の JSON（確定した勤怠の 直した訳 の 問い:<番号> を見る）")
     o.add_argument("--照らし", help="照らす の出す 差.json（過去の結果の照らしを出所にした値の人×項目の一致を見る）")
     o.add_argument("--出す", required=True)
