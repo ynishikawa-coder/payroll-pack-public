@@ -189,6 +189,46 @@ def _待てと言われた秒(e) -> float | None:
     return 秒 if 秒 >= 0 and 秒 == 秒 and 秒 != float("inf") else None
 
 
+def _空のセル() -> dict:
+    return {"種": "", "値": "", "形": None}
+
+
+def _セルの型(v: dict) -> dict:
+    """Sheets の CellData → {"種","値","形"}（整数の数は int・形は numberFormat そのまま）。"""
+    u = v.get("userEnteredValue") or {}
+    形 = (v.get("userEnteredFormat") or {}).get("numberFormat") or None
+    if "formulaValue" in u:
+        return {"種": "式", "値": u["formulaValue"], "形": 形}
+    if "numberValue" in u:
+        n = u["numberValue"]
+        return {"種": "数", "値": int(n) if isinstance(n, float) and n.is_integer() else n, "形": 形}
+    if "boolValue" in u:
+        return {"種": "真偽", "値": bool(u["boolValue"]), "形": 形}
+    if "stringValue" in u:
+        return {"種": "字", "値": u["stringValue"], "形": 形}
+    if "errorValue" in u:
+        return {"種": "誤り", "値": (u["errorValue"] or {}).get("type", ""), "形": 形}
+    return {"種": "", "値": "", "形": 形}
+
+
+_種の頼み = {"式": "formulaValue", "数": "numberValue", "真偽": "boolValue", "字": "stringValue"}
+
+
+def _セルの頼み(c: dict) -> dict:
+    """{"種","値","形"} → updateCells の CellData（空は値を持たない＝消す・形が無ければ表示の形も外す）。"""
+    種 = c.get("種", "")
+    if 種 == "誤り":
+        raise ValueError("誤りのセルは書けない（元の式から直す）")
+    if 種 not in ("", *_種の頼み):
+        raise ValueError("知らない種のセル")
+    out: dict = {}
+    if 種:
+        out["userEnteredValue"] = {_種の頼み[種]: c["値"]}
+    if c.get("形"):
+        out["userEnteredFormat"] = {"numberFormat": c["形"]}
+    return out
+
+
 def セルの字(v) -> str:
     """表の値 → 字（12.0→"12"・真偽→TRUE/FALSE・空→""）。"""
     if v is None:
@@ -450,6 +490,44 @@ class Googleの口:
             {"updateCells": {"start": {"sheetId": sid, "rowIndex": 0, "columnIndex": 0},
                              "rows": [{"values": [{"userEnteredValue": {"formulaValue": 式}}]}],
                              "fields": "userEnteredValue"}}]}), 書く=True)
+
+    def セルを読む(self, シートid: str, タブ: str) -> list[list[dict]]:
+        """タブの全部のセルを、人が入れた値（userEnteredValue）の型と表示の形（numberFormat）つきで読む（字にしない）。
+        ARRAYFORMULA が広げたセルは人が入れた値を持たない＝空で返る（式の頭の 1 つだけが式）。"""
+        r = self._表(self._s.spreadsheets().get(
+            spreadsheetId=シートid, ranges=[範囲(タブ)], includeGridData=True,
+            fields="sheets(data(startRow,startColumn,rowData(values(userEnteredValue,userEnteredFormat(numberFormat)))))"))
+        ss = r.get("sheets", [])
+        if len(ss) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        out: list[list[dict]] = []
+        for d in ss[0].get("data", []):
+            r0, c0 = d.get("startRow", 0), d.get("startColumn", 0)
+            for i, row in enumerate(d.get("rowData", [])):
+                while len(out) <= r0 + i:
+                    out.append([])
+                行 = out[r0 + i]
+                for j, v in enumerate(row.get("values", [])):
+                    while len(行) <= c0 + j:
+                        行.append(_空のセル())
+                    行[c0 + j] = _セルの型(v)
+        return out
+
+    def セルを書く(self, シートid: str, タブ: str, 行: int, 列: int, 値: list[list[dict]], *,
+                 読んだ版: str | None = None) -> None:
+        """セルを読む の形のセルを (行, 列)（0 起点）から 1 回の updateCells で書く（値の型と表示の形をそのまま・空は値も形も外す）。"""
+        if 行 < 0 or 列 < 0:
+            raise ValueError("行と列は 0 起点の正の数")
+        rows = [{"values": [_セルの頼み(c) for c in r]} for r in 値]
+        self._版を照らす(シートid, 読んだ版)
+        r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
+        ss = [x for x in r.get("sheets", []) if x["properties"]["title"] == タブ]
+        if len(ss) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        sid = ss[0]["properties"]["sheetId"]
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [
+            {"updateCells": {"start": {"sheetId": sid, "rowIndex": 行, "columnIndex": 列}, "rows": rows,
+                             "fields": "userEnteredValue,userEnteredFormat.numberFormat"}}]}), 書く=True)
 
     def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
         """タブ全体を守る（addProtectedRange・書くと警告が出る形＝warningOnly）。既に守りが在れば足さない（何度打っても同じ）。"""

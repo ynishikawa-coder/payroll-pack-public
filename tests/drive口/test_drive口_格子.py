@@ -120,3 +120,62 @@ def test_出すの置くは新しいタブの格子より広い中身を広げ�
     assert 残る[-1]["中身"] == "書けた"
     assert d.格子を読む(残る[-1]["id"])["作り物の物"] == (drive口.新しいタブの格子[0], 幅)
     assert d.表を読む(残る[-1]["id"], "作り物の物") == 中身
+
+
+日付の形 = {"type": "DATE", "pattern": "yyyy/mm/dd"}
+
+
+def test_Googleの口のセルを読むは型と表示の形のまま_始まりの行と列を空で埋める():
+    記録 = []
+    返し = {"sheets": [{"data": [{"startRow": 1, "startColumn": 1, "rowData": [
+        {"values": [{"userEnteredValue": {"numberValue": 46000}, "userEnteredFormat": {"numberFormat": 日付の形}},
+                    {"userEnteredValue": {"numberValue": 1.5}},
+                    {"userEnteredValue": {"stringValue": "作り物"}}]},
+        {"values": [{"userEnteredValue": {"boolValue": True}}, {"userEnteredValue": {"formulaValue": "=B2"}}, {}]}]}]}]}
+    口 = _google.Googleの口(None, _呼び([返し], 記録))
+    空 = {"種": "", "値": "", "形": None}
+    assert 口.セルを読む("作り物-表", "タブ") == [
+        [],
+        [空, {"種": "数", "値": 46000, "形": 日付の形}, {"種": "数", "値": 1.5, "形": None}, {"種": "字", "値": "作り物", "形": None}],
+        [空, {"種": "真偽", "値": True, "形": None}, {"種": "式", "値": "=B2", "形": None}, 空]]
+    (k,) = [k for 名, k in 記録 if 名 == "get"]
+    assert k["includeGridData"] is True and k["ranges"] == [drive口.範囲("タブ")]
+    assert "userEnteredValue" in k["fields"] and "numberFormat" in k["fields"]
+
+
+def test_Googleの口のセルを書くは型と表示の形を1回のupdateCellsで渡し_空は値も形も外す():
+    記録 = []
+    口 = _google.Googleの口(None, _呼び([{"sheets": [{"properties": {"sheetId": 7, "title": "タブ"}}]}, None], 記録))
+    口.セルを書く("作り物-表", "タブ", 2, 1, [[{"種": "数", "値": 46000, "形": 日付の形}, {"種": "字", "値": "12", "形": None},
+                                          {"種": "", "値": "", "形": None}, {"種": "真偽", "値": False, "形": None},
+                                          {"種": "式", "値": "=A1", "形": None}]])
+    頼み = [k for 名, k in 記録 if 名 == "batchUpdate"]
+    assert 頼み == [{"spreadsheetId": "作り物-表", "body": {"requests": [{"updateCells": {
+        "start": {"sheetId": 7, "rowIndex": 2, "columnIndex": 1},
+        "rows": [{"values": [
+            {"userEnteredValue": {"numberValue": 46000}, "userEnteredFormat": {"numberFormat": 日付の形}},
+            {"userEnteredValue": {"stringValue": "12"}},
+            {},
+            {"userEnteredValue": {"boolValue": False}},
+            {"userEnteredValue": {"formulaValue": "=A1"}}]}],
+        "fields": "userEnteredValue,userEnteredFormat.numberFormat"}}]}}]
+
+
+def test_Googleの口のセルを書くは誤りのセルと負の番地を何も送らずに止める():
+    記録 = []
+    口 = _google.Googleの口(None, _呼び([], 記録))
+    with pytest.raises(ValueError):
+        口.セルを書く("作り物-表", "タブ", 0, 0, [[{"種": "誤り", "値": "#REF!", "形": None}]])
+    with pytest.raises(ValueError):
+        口.セルを書く("作り物-表", "タブ", -1, 0, [[{"種": "字", "値": "a", "形": None}]])
+    assert 記録 == []
+
+
+def test_作り物のセルを書くとセルを読むは型と形を往復し_表を読むは字で見せる():
+    d, s = _シート()
+    セル = [[{"種": "数", "値": 46000, "形": 日付の形}, {"種": "真偽", "値": True, "形": None}, {"種": "字", "値": "12", "形": None}]]
+    d.セルを書く(s, "タブ", 0, 0, セル)
+    assert d.セルを読む(s, "タブ") == セル
+    assert d.表を読む(s, drive口.範囲("タブ")) == [["46000", "TRUE", "12"]]
+    d.セルを書く(s, "タブ", 0, 0, [[{"種": "", "値": "", "形": None}]])
+    assert d.セルを読む(s, "タブ")[0][0] == {"種": "", "値": "", "形": None}

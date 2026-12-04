@@ -15,6 +15,27 @@ class 格子の外(ValueError):
     """実の Sheets が 400「exceeds grid limits」で拒む書き（格子の外のセル）を、作り物も黙って広げずに拒む。"""
 
 
+def _字(c) -> str:
+    """実の口の セルの字 と同じ読み（セルを書く で置いた数・真偽も 表を読む には字で見える）。"""
+    if c is None:
+        return ""
+    if isinstance(c, bool):
+        return "TRUE" if c else "FALSE"
+    if isinstance(c, float) and c.is_integer():
+        return str(int(c))
+    return str(c)
+
+
+def _種(c) -> str:
+    if isinstance(c, bool):
+        return "真偽"
+    if isinstance(c, (int, float)):
+        return "数"
+    if c in ("", None):
+        return ""
+    return "式" if str(c).startswith("=") else "字"
+
+
 class 作り物のDrive:
     def __init__(self) -> None:
         self._番号 = itertools.count(1)
@@ -100,7 +121,7 @@ class 作り物のDrive:
         if タブ not in 表:
             raise 見つからない("タブが無い")
         値 = 表[タブ] if 式で else self._表示(シートid, タブ)
-        out = [[str(c) for c in r[列:]] for r in 値[行:]]
+        out = [[_字(c) for c in r[列:]] for r in 値[行:]]
         while out and not any(out[-1]):
             out.pop()
         return out
@@ -187,7 +208,7 @@ class 作り物のDrive:
             raise 格子の外(f"「{タブ}」の格子（{列の数} 列）の外へ足す（要る {要る列} 列）")
         self._変えた(シートid)
         末 = len(表)
-        while 末 and not any(表[末 - 1]):
+        while 末 and all(c in ("", None) for c in 表[末 - 1]):
             末 -= 1
         del 表[末:]
         for r in 値:
@@ -275,6 +296,46 @@ class 作り物のDrive:
         self._在るタブ(シートid, タブ)
         self._シート(シートid)[タブ] = [[式]]
         self._変えた(シートid)
+
+    def セルを読む(self, シートid: str, タブ: str) -> list[list[dict]]:
+        """保存した値を型のまま（数は数・真偽は真偽・= で始まる字は式）と、表示の形（self.物[id]["形"][タブ][(行, 列)]）つきで。"""
+        g = self._在るタブ(シートid, タブ)
+        形 = self.物[シートid].get("形", {}).get(タブ, {})
+        行の数 = max([len(g), *(r + 1 for r, _ in 形)])
+        out = []
+        for r in range(行の数):
+            row = g[r] if r < len(g) else []
+            幅 = max([len(row), *(c + 1 for rr, c in 形 if rr == r)])
+            out.append([{"種": _種(v), "値": "" if v is None else v, "形": 形.get((r, c))}
+                        for c, v in ((c, row[c] if c < len(row) else "") for c in range(幅))])
+        return out
+
+    def セルを書く(self, シートid: str, タブ: str, 行: int, 列: int, 値: list[list[dict]], *,
+                 読んだ版: str | None = None) -> None:
+        """実の口と同じ: 型と表示の形のまま書く（空は値も形も外す・誤りは書けず止める＝何も変えずに）。"""
+        if 行 < 0 or 列 < 0:
+            raise ValueError("行と列は 0 起点の正の数")
+        for r in 値:
+            for c in r:
+                if c.get("種", "") not in ("", "字", "数", "真偽", "式"):
+                    raise ValueError("誤りのセルは書けない（元の式から直す）" if c.get("種") == "誤り" else "知らない種のセル")
+        表 = self._在るタブ(シートid, タブ)
+        self._版を照らす(シートid, 読んだ版)
+        self._格子に収まる(シートid, タブ, 行 + max(len(値), 1), 列 + max((len(r) for r in 値), default=1))
+        self._変えた(シートid)
+        形 = self.物[シートid].setdefault("形", {}).setdefault(タブ, {})
+        for k, r in enumerate(値):
+            while len(表) <= 行 + k:
+                表.append([])
+            row = 表[行 + k]
+            while len(row) < 列 + len(r):
+                row.append("")
+            for j, c in enumerate(r):
+                row[列 + j] = c["値"] if c.get("種") else ""
+                if c.get("形"):
+                    形[(行 + k, 列 + j)] = copy.deepcopy(c["形"])
+                else:
+                    形.pop((行 + k, 列 + j), None)
 
     def タブを守る(self, シートid: str, タブ: str, 説明: str) -> None:
         self._在るタブ(シートid, タブ)

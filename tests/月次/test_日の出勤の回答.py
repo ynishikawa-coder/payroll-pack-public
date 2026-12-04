@@ -207,7 +207,7 @@ def test_確定勤怠の承認は同じ人日支給月と原本と問いだけ�
     tab, original, common = _準備(tmp_path)
     result = 月次.答えを確定した勤怠へ(月, 社, tab, original, _回答(), **common)
     raw = 月次.読んだままの勤怠を作る(月, 社, tab, original, **{k: v for k, v in common.items() if k != "顧客ID"})
-    proof = 月次._直した訳の照らしの元("", "", _回答(done=True), 社, 支給月=月)
+    proof = 月次._直した訳の照らしの元("", _回答(done=True), 社, 支給月=月)
     p = proof["問いの確認範囲"][0]
     if change == "person":
         p["確認範囲"][0]["対象"] = "0002"
@@ -355,7 +355,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     book = qa.表(policy.問いたち + daily.問いたち, policy.答えたち + daily.答えたち, policy.振り分けたち + daily.振り分けたち)
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed.get("赤"), closed
     daily_stops = [x for x in closed["止まり"] if x.get("発生した場面")]
@@ -376,7 +376,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     confirmed = {k: [*v, *result[k][1:]] for k, v in confirmed.items()}
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed["止まり"], closed
     written = next((x for x in closed["書く行"] if x["NO"] == 人), None)
@@ -404,7 +404,7 @@ def _回答済み月を作る(tmp_path, book):
 def _月を締める(tab, raw, confirmed, common, book):
     return 月次.月を締める(月, 社, tab, **{k: 月次.台帳の形.表にする(k, rows) for k, rows in confirmed.items()},
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n", 給与のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
 
 
