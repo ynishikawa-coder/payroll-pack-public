@@ -27,16 +27,15 @@ def _回して赤を見る(monkeypatch, d, 根):
     return 見た["赤"]
 
 
-def test_給与のルールがドキュメントなら読まずに読めないの赤で止まる(monkeypatch, capsys):
+def test_作業のルールがドキュメントなら読まずに読めないの赤で止まる(monkeypatch, capsys):
     d, 根, ids = 置._事務所()
-    d.物[ids["給与のルール"]]["mimeType"] = ドキュメントのmime   # 同じ名で置かれた Google ドキュメント（中身は 1 枚目だけの写し）
+    d.物[ids["作業のルール"]]["mimeType"] = ドキュメントのmime   # 同じ名で置かれた Google ドキュメント（中身は 1 枚目だけの写し）
     赤 = _回して赤を見る(monkeypatch, d, 根)
-    読めない = [r for r in 赤 if r.startswith("給与のルール.md が読めない")]
+    読めない = [r for r in 赤 if r.startswith("作業のルール.md が読めない")]
     assert len(読めない) == 1 and "1 枚目のタブ" in 読めない[0], 赤
     # 事務所の人に何をどこへ置き直すかが分かる字（関数の名を出さない）
     assert ".md のファイル" in 読めない[0] and "同じフォルダに同じ名で置き直して" in 読めない[0], 読めない
     assert "ファイルを読む" not in 読めない[0], 読めない
-    assert not [r for r in 赤 if r.startswith("作業のルール.md が読めない")], 赤   # md の file のままの方は読む
 
 
 def test_決まりがmdのfileなら読める(monkeypatch, capsys):

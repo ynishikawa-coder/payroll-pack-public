@@ -18,6 +18,17 @@ from drive口 import 置き場 as 置き場の口
 止まった = "止まった"
 
 
+def 控えの名たち(記録: dict) -> list[str]:
+    """記録の 控え を名の並びで読む 1 つの口。部品の記録は控えの名を 1 つ（字）か並びで持つ（Drive の型.md §2 口の記録）。
+    字を 1 字ずつ回さない（字 1 つの記録の控えを取りこぼさない）。"""
+    控え = 記録.get("控え")
+    if isinstance(控え, str):
+        return [控え] if 控え else []
+    if isinstance(控え, (list, tuple)):
+        return [n for n in 控え if isinstance(n, str) and n]
+    return []
+
+
 def 中身(記録: dict) -> bytes:
     return json.dumps(記録, ensure_ascii=False, indent=1).encode("utf-8")
 

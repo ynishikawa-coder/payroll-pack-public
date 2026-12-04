@@ -15,7 +15,7 @@ def _口():
     d = 作り物のDrive()
     根 = d.根を作る("給与計算")
     f = d.フォルダを作る(根, "1_決まり")
-    md = d.ファイルを置く(f, "給与のルール.md", "## 欠勤\n- 引く\n".encode(), "text/markdown")
+    md = d.ファイルを置く(f, "作業のルール.md", "## 欠勤\n- 引く\n".encode(), "text/markdown")
     return d, f, md
 
 
@@ -27,7 +27,7 @@ def test_作り物は中身だけを置き換え_名と親とmimeは変えず_�
     assert set(d.物) == set(前)
     for k in ("id", "name", "mimeType", "親"):
         assert d.物[md][k] == 前[md][k]
-    assert d.名で引く(f, "給与のルール.md")["id"] == md
+    assert d.名で引く(f, "作業のルール.md")["id"] == md
 
 
 def test_作り物は無いfileを作らずKeyError_フォルダとシートはValueError():

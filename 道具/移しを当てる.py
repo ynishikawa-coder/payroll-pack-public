@@ -35,6 +35,10 @@ Google へ打つ間は drive口 の実の口が決める（Sheets の 1 分の�
 使い方: python 道具/移しを当てる.py [--根 <事務所の根の id>] [--会社 <顧客ID>] [--本 <本>] [--タブ <タブ>] [--セル <セル>]
                                   [--行 <行>] [--当てる] [--印 <乾いた回しの印>]
       python 道具/移しを当てる.py --Driveの版を書く [--根 <事務所の根の id>] [--当てる]
+      python 道具/移しを当てる.py --戻す <YYYY-MM-DD_HHMMSS> [--根 <事務所の根の id>] [--当てる]
+  --戻す: 移しの部品が崩れ、回し直しでも戻らない時、崩れた回しの初めの時（記録・控えの名の時）を渡すと、9_履歴 のその時か後の
+  控えを元の名ごとに一番早い 1 冊で選び、元のシートの値をその控えへ戻す（道具/移し/_控えから戻す.py）。既定は並べるだけ。
+  --当てる で戻す前の値も 9_履歴 へ控え、記録 移しを戻した記録_<時>.json を置く。Drive の版は書かない。
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。代わりの人（委任）で開く時は --代理の人の変数名 <宛名を持つ環境の変数の名>。
   --本・--タブ・--セル・--行 を渡すと、点検の案のうちその全部に合う案だけを当てる（案は組み直さず選ぶだけ。乾いた回しで出す字の
   本・タブ・セル・行 の値で渡す。行は 書く物のセルの行も合う）。値が当てる案（書く・足す・消す）に無ければ、何が無いかを言って止める。
@@ -74,6 +78,7 @@ from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯 import 字 as 芯の字  # noqa: E402
 from 道具.移し import _記録の口 as 記  # noqa: E402
+from 道具.移し import _控えから戻す as 戻  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("移しの点検_当てる", 根 / "道具" / "移しの点検.py")
 点 = importlib.util.module_from_spec(_spec)
@@ -672,78 +677,38 @@ def _控えの時(名: str, 本: str) -> datetime | None:
         return None
 
 
-def _前の形のルールの値(口, sid: str) -> list[dict]:
-    """前の形のマスタ（控え）の、ルールの値を持っていた所 → 移すはずの行たち {顧客ID, 段, 対象, 項目, 値, 適用開始, 所}。
-    どの列・行がルールの値かは移しの部品 道具/移し/ルールのタブ.py の決まり（残す人の列・会社に残す・項目.json）を使う。"""
-    from 道具.移し import ルールのタブ as 規, _ルールの値 as 値
-    マ = 型の口.名("マスタ")
-    換 = 型の口.Driveの列の読み替え(マ)
-    鍵, 人 = 換["会社"], 換["NO"]
-    タブ = {t: 型の口.タブの名(マ, t) for t in ("社員", "勤務の型", "会社")}
-    格子 = _タブたちを読む(口, sid, list(タブ.values()))
-    out = []
-    社員 = 格子.get(タブ["社員"], [])
-    h = [str(c).strip() for c in 社員[0]] if 社員 else []
-    for x in _格子の行たち(社員):
-        for 名 in (c for c in h if c not in 規.残す人の列 and 値.照らす値か(c, x.get(c))):
-            out.append({鍵: x.get(鍵, ""), "段": "人", "対象": x.get(人, ""), "項目": 名, "値": x[名], "適用開始": None,
-                        "所": f"{タブ['社員']} の {x['_行']} 行目 {名}"})
-    型 = 格子.get(タブ["勤務の型"], [])
-    h = [str(c).strip() for c in 型[0]] if 型 else []
-    for x in _格子の行たち(型):
-        for 名 in (c for c in h if 値.照らす値か(c, x.get(c))):
-            out.append({鍵: x.get(鍵, ""), "段": "勤務の型", "対象": x.get("型の名", ""), "項目": 名, "値": x[名],
-                        "適用開始": None, "所": f"{タブ['勤務の型']} の {x['_行']} 行目 {名}"})
-    for x in _格子の行たち(格子.get(タブ["会社"], [])):
-        名 = x.get("項目", "")
-        if not 名 or 名 in 規.会社に残す or 名.startswith("会社.名") or 型の口.製品の行か(x) or not 値.照らす値か(名, x.get("今の値")):
-            continue
-        out.append({鍵: x.get(鍵, ""), "段": "会社", "対象": "", "項目": 名, "値": x.get("今の値", ""),
-                    "適用開始": x.get("適用開始", ""), "所": f"{タブ['会社']} の {x['_行']} 行目 {名}"})
-    return out
-
-
 def ルールの値を照らす(口, 根id: str, 物: dict[str, str]) -> dict:
     """移行の後・Drive の版を書く前に、前の形のマスタの控え（9_履歴）のルールの値が、今のマスタの 締めのルール・計算のルール に
-    同じ値で在るかを事務所の会社（管理表「会社」の行）ごとに照らす（読むだけ）。落ち＝行が無い・変わり＝行は在るが値が違う。
+    同じ値で在るかを事務所の会社（管理表「会社」の行）ごとに照らす（読むだけ）。照らしの正本は 道具/答えとマスタの照らし.py の
+    前の形を照らす（照らしは 1 本＝ここは控えと今を読んで会社ごとに渡すだけ）: 落ち＝行が無い・値が空／変わり＝値が違う／
+    言い換え＝前の字を寄せの表（道具/寄せ/直し/*-字の寄せ.json）で寄せた字が今の値（訳＝寄せの表の決まり・止めない）。
     今のルールのタブに移した行（出所 が「… から移した」）が在るのに控えが引けない時は 照らしで止める（照らさずに版を書かない）。
     移した行が無い（前の形から移していない事務所）なら照らす物が無い＝どの会社も 0。
     物＝版を照らさずに引いた事務所の物（版を書く前＝版の門を通らない。引くのは Driveの版を書く の中だけ）。
-    → {"前の形の控え": 名, "会社": {顧客ID: {"落ち・変わり": [{"種", "所"}], "件数": {"落ち", "変わり"}}}}。1 社でも差が在れば 照らしで止める。"""
-    from 道具.移し import _新しい形 as 形, _ルールの値 as 値
+    → {"前の形の控え": 名, "会社": {顧客ID: {"落ち・変わり": [差], "言い換え": [差], "件数": {"言い換え", "落ち", "変わり"}}}}
+    （差＝{元, 会社, 段, 項目, 前, 今, 種, 訳, 行}・人の段の自由な値は「（値）」）。1 社でも 落ち・変わり が在れば 照らしで止める。"""
+    from 道具 import 答えとマスタの照らし as 照
+    from 道具.移し import _新しい形 as 形
     マ = 型の口.名("マスタ")
     鍵 = 型の口.顧客IDの列()
     try:
         管理表 = 物[型の口.Driveの名(置き場の口.設定の役)]
         一覧 = 置き場の口._一覧の行たち(置き場の口.タブを読む(口, 管理表, 型の口.名(置き場の口.設定の役), "会社"))
         今 = _タブたちを読む(口, 物[型の口.Driveの名(型の口.タブの本(マ, "会社"))], [形.ルールのタブ(仕) for 仕 in ("締め", "計算")])
-        今の行 = [x for g in 今.values() for x in _格子の行たち(g)]
-        移した = any(x.get("出所", "").endswith("から移した") for x in 今の行)
+        移した = any(x.get("出所", "").endswith("から移した") for g in 今.values() for x in _格子の行たち(g))
         前id, 前の名 = _前の形のマスタの控え(口, 根id)
         if 移した and not 前id:
             raise 置き場の口.引けない("ルールのタブに前の形から移した行が在るが、9_履歴 に移す前の マスタ の控えが無い")
-        前 = _前の形のルールの値(口, 前id) if 前id else []
+        前 = _タブたちを読む(口, 前id, [型の口.タブの名(マ, t) for t in ("会社", "社員", "勤務の型")]) if 前id else {}
+        寄せ = 照.寄せの表()
     except Exception as e:  # noqa: BLE001 — 読めない・控えが引けない＝照らさずに版を書かない
         raise 照らしで止める(f"移しの後の照らしが読めない（{_訳(e)}）。{照らしの後の訳}", {}) from None
-    k = ("段", "対象", "項目")
-    在る: dict[tuple, list[dict]] = {}
-    for x in 今の行:
-        在る.setdefault((x.get(鍵, ""), *(x.get(c, "") for c in k)), []).append(x)
     out = {"前の形の控え": 前の名 or "無い（ルールのタブに前の形から移した行が無い＝照らす物が無い）", "会社": {}}
     赤 = []
     for r in 一覧:
         c = r[鍵]
-        差 = []
-        for x in (x for x in 前 if x[鍵] == c):
-            先 = 在る.get((c, *(x[i] for i in k)), [])
-            if x["適用開始"] is not None:
-                先 = [y for y in 先 if 値.適用開始の字(y.get("適用開始")) == 値.適用開始の字(x["適用開始"])]
-            if not 先:
-                差.append({"種": "落ち", "所": x["所"]})
-            elif all(値.値の字(x["項目"], y.get("値")) != 値.値の字(x["項目"], x["値"]) for y in 先):
-                差.append({"種": "変わり", "所": x["所"]})
-        out["会社"][c] = {"落ち・変わり": 差, "件数": {s: sum(d["種"] == s for d in 差) for s in ("落ち", "変わり")}}
-        if 差:
+        out["会社"][c] = 照.差をまとめる(照.前の形を照らす(前, 今, c, 寄せ) if 前 else [])
+        if out["会社"][c]["落ち・変わり"]:
             赤.append(c)
     if 赤:
         raise 照らしで止める(f"移しの後の照らしで差が在る（{鍵}: {'・'.join(赤)}・表は出した JSON の 照らし）。{照らしの後の訳}", out)
@@ -851,6 +816,42 @@ def 消しを開けた口(口):
     return drive口.消しを開く(口, "道具/移しを当てる.py")
 
 
+def _戻す回し(a, 口, 今: datetime | None) -> int:
+    """--戻す: 9_履歴 の控えから、崩れた回しが書く前の値へ戻す（V44・中身は 道具/移し/_控えから戻す.py）。
+    口は移しの口（_版まで移す口＝前の版の Drive・途中の Drive も引ける）。乾いた回しは並べるだけ。"""
+    try:
+        時 = 戻.時を読む(a.戻す)
+        根id = 置き場の口.根を受け取る(a.根)
+        間 = _版まで移す口(口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名))
+        案 = 戻.案を組む(間, 根id, 時, "道具/移しを当てる.py")
+    except 戻.戻せない as e:
+        print(f"止めた: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
+        print(f"読めない: {_訳(e)}", file=sys.stderr)
+        return 2
+    out = {"乾いた回し": not a.当てる, "戻す": 戻.見せる(案)}
+    残る = 戻.戻せない物(案)
+    if a.当てる and 残る:   # 一部だけ戻すと、戻した所と戻せない所が混ざる＝何も書かずに止める
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        print("止めた: 戻せない所が在るので何も書かない（人が控えから戻す）: " + "、".join(残る), file=sys.stderr)
+        return 3
+    if a.当てる and 戻.書く物が在る(案):
+        try:
+            out["戻した"] = 戻.当てる(間, 根id, 案, 今=今 or datetime.now(日本), 道具="道具/移しを当てる.py --戻す")
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps(out, ensure_ascii=False, indent=1))
+            print(f"止めた: {_訳(e) if not isinstance(e, 戻.戻せない) else e}", file=sys.stderr)
+            return 3
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    if 残る:
+        print("戻せない（人が控えから戻す）: " + "、".join(残る), file=sys.stderr)
+        return 3
+    print("戻す物は無い（控えと同じ）" if not 戻.書く物が在る(案) else
+          ("戻した" if a.当てる else "乾いた回し（--当てる で戻す）"), file=sys.stderr)
+    return 0
+
+
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     p = 口の引数.引数の読み(description="移しの点検の案を Drive へ当てる（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
@@ -862,7 +863,14 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     p.add_argument("--印", default=None, help="乾いた回しで出た印（当てる時に案が同じかを照らす）")
     p.add_argument("--Driveの版を書く", action="store_true",
                    help="必要な移行を読み直して収まるまで当て、最後に Drive の版を書いて確かめる（--当てる の時だけ書く）")
+    p.add_argument("--戻す", default=None, metavar="YYYY-MM-DD_HHMMSS",
+                   help="崩れた回しの初めの時（記録・控えの名の時）。9_履歴 のその時か後の控えから元の値へ戻す（--当てる の時だけ書く・版は書かない）")
     a = p.parse_args(argv)
+    if a.戻す is not None:
+        if a.Driveの版を書く or a.会社 or a.印 or any(getattr(a, k) for k in 絞りの鍵):
+            print("止めた: --戻す は --Driveの版を書く・--会社・--印・絞りと一緒に渡さない", file=sys.stderr)
+            return 2
+        return _戻す回し(a, 口, 今)
     if a.Driveの版を書く:
         if a.会社 or a.印 or any(getattr(a, k) for k in 絞りの鍵):
             print("止めた: --Driveの版を書く は --会社・--印・絞りと一緒に渡さない", file=sys.stderr)

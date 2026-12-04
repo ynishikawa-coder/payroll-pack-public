@@ -238,7 +238,9 @@ def 前の版か(Drive: str, パック: str, *, 写し: bool = False) -> bool:
     """Drive の版がパックの形の版（vX.Y）より前の正しい形の版か。前の Drive が書いた vX.Y.Z は vX.Y として比べる（小の位は
     パックだけの直し＝Drive の形は同じ）。形でない・同じ・新しいは False。
     作業中のパック（vX.Y+…）は vX.Y を出した後の中身＝同じ vX.Y の Drive より後に並べる（出した版の Drive を作業中の
-    パックが写しで移せる）。写しの Drive だけは、前に作業中のパックが書いた「…+未リリース」も作業中の版として比べる。"""
+    パックが写しで移せる）。写しの Drive だけは、前に作業中のパックが書いた「…+未リリース」も作業中の版として比べ、
+    同じ数の出した版より前に並べる（形が変わる作業中のパックは中を 1 上げて vX.Y+未リリース を書く＝vX.Y を出す前の形。
+    出した vX.Y のパックがその写しを移せる）。同じ数で両方が作業中・両方が出した版は前でない。"""
     d = str(Drive).strip()
     d作業中 = bool(写し and d.endswith("+未リリース"))
     if d作業中:
@@ -246,7 +248,10 @@ def 前の版か(Drive: str, パック: str, *, 写し: bool = False) -> bool:
     m, n = _印の形.match(d), _印の形.match(str(パック).split("+")[0])
     if not (m and n):
         return False
-    return (tuple(map(int, m.groups())), d作業中) < (tuple(map(int, n.groups())), 型の口.作業中の版か(パック))
+    d数, p数 = tuple(map(int, m.groups())), tuple(map(int, n.groups()))
+    if d数 != p数:
+        return d数 < p数
+    return d作業中 != 型の口.作業中の版か(パック)   # 同じ数は片方だけが作業中の時に前（出した版⇄その前後の作業中）
 
 
 def 控えの名(元の名: str, 今: datetime) -> str:
