@@ -779,6 +779,34 @@ def 伏せる(x):
     return x
 
 
+_止まりの訳の鍵 = ("赤", "止めた人", "未解決", "止まり", "合わない", "飛ばした")
+
+
+def _止まりの訳の字(x) -> str:
+    """止まりの 1 つ（字か辞書）を 1 行の訳へ。辞書は 誰（NO・問いの鍵・行）と 訳（訳・理由）だけを使う（氏名は使わない）。"""
+    if not isinstance(x, dict):
+        return str(x)
+    誰 = "・".join(f"{k} {x[k]}" for k in ("NO", "問いの鍵", "行") if x.get(k) not in (None, ""))
+    訳 = x.get("訳") or x.get("理由") or x.get("何を") or "訳が書かれていない"
+    if isinstance(訳, (list, tuple)):
+        訳 = "；".join(map(str, 訳))
+    return f"{誰}: {訳}" if 誰 else str(訳)
+
+
+def 止まりの訳(out: dict, *, code=None, 工程: str = "") -> list[str]:
+    """止まった時に管理表・返りへ出す本当の訳（id は伏せる）。赤 → 止めた人 → 未解決 → 止まり → 合わない → 飛ばした の順に、
+    最初に在る物を全部並べる。どれも無い時も「処理を中断した」とだけ言わず、工程と終わりの値を出す（訳を返さなかった口を直す手がかり）。"""
+    out = out if isinstance(out, dict) else {}
+    for k in _止まりの訳の鍵:
+        v = out.get(k)
+        if not v:
+            continue
+        並び = v if isinstance(v, (list, tuple)) else [v]
+        訳 = [_止まりの訳の字(x) for x in 並び]
+        return 伏せる(訳 if k == "赤" else [f"{k}: {s}" for s in 訳])
+    return [f"{工程 or '工程'}が訳を返さずに止まった（終わりの値 {code}）"]
+
+
 def _止まりを返す(o) -> dict:
     """月次の返りの 止まり・出し直しの候補・形の崩れ を出す の JSON へ（止めない物も人に見せる）。
     止まりが在れば 止まりの数 も返す: 待ち（聞いている問い・聞き直した問いの待ちの行＝止まりの "待ち"）を 事務所待ち に数え、
@@ -1231,7 +1259,7 @@ def _結果と管理表を返す(口, 置き場: dict, 支給月: str, 回: str,
     from 月次 import 月の表 as 月
     try:
         管理 = 月.状態を更新する(口, 置き場, 支給月, 回, 事実=事実, 変更=変更,
-                          失敗={"工程": 工程, "理由": list(out.get("赤") or ["処理を中断した"])}
+                          失敗={"工程": 工程, "理由": 止まりの訳(out, code=code, 工程=工程)}
                           if code and not ((事実 or 変更) and out.get("結果保存") == "完了") else None)
         out.update({"月の表": 管理, "管理表更新": "完了"})
     except (Exception, KeyboardInterrupt) as e:  # 保存した結果を作り直さず、中断後も共通同期だけを再開

@@ -344,10 +344,10 @@ def _写しへ当てる(写し: dict, s: str, x: dict, 間引く: bool = False) 
 
 
 def _同期する月(口, 置き場: dict, 入力, 支給月, 回) -> list[tuple[str, str]]:
-    """明示した月と、会社の既存月を返す。更新の効く範囲は共通の根拠評価が判断する。
+    """明示した支給月と、手順・行に出る月（この会社の行だけ）を返す。
 
-    既存月を再評価しても給与は計算しない。未来適用や同じ値の再取込みは入力の
-    指紋が変わらず、過去の完了を外さない。管理表を持つ前の立上げには月が無い。
+    管理表の 1_月の表 にある会社の全部の月は足さない（1 月ごとに同期が約 70 秒かかり、
+    書いていない月まで回していた）。書いた月だけを再評価する。月の出ない手順には月が無い。
     """
     from 月次 import 月の表 as 月
     from 芯.字 import 同じ会社か
@@ -364,13 +364,161 @@ def _同期する月(口, 置き場: dict, 入力, 支給月, 回) -> list[tuple
         for r in x.get("値") if isinstance(x.get("値"), list) else []:
             if isinstance(r, dict) and r.get("支給年月") and 同じ会社か(r.get("顧客ID") or 置き場.get("顧客ID"), 置き場.get("顧客ID")):
                 月たち.add((月.支給年月(r["支給年月"]), 月.回(r.get("回") or 回 or "月")))
-    if 置き場.get(型の口.Driveの名("管理表")) and 置き場.get("顧客ID"):
-        from 出口 import 出す as 出
-        格子 = 出._管理表を読む(口, 置き場, 表.月の表)
-        for r in 表.行の辞書(表.月の表, 格子):
-            if 同じ会社か(r.get("顧客ID"), 置き場["顧客ID"]) and r.get("支給年月"):
-                月たち.add((月.支給年月(r["支給年月"]), 月.回(r["回"])))
     return sorted((m, k) for m, k in 月たち if 月.本番対象か(置き場, m))
+
+
+_ルールの要る列 = ("段", "対象", "項目", "値", "適用開始", "出所")   # ルールのタブの見出し（顧客ID の列のほか）＝答えの書き戻し._ルールの行へ と同じ
+
+
+def _書く口の外(口, 引く: "_引く", 置き場: dict, 写し: dict, 格子: dict) -> list[str]:
+    """全部の手順を当てた後の写しを、書く前に照らす → 止める訳の並び（空なら書いてよい）。
+    - 会社の取り違え: 置き場の 顧客ID（--会社）が在れば、マスタ（別の本の 変更の記録 も）・質問と回答（1_問い・3_振り分け）の
+      この命令で足す・書き換える行の 顧客ID が --会社 と同じ会社かを照らす（違う・空の行は書かない＝行の番号と訳）。
+    - ルールのタブ（締めのルール・計算のルール）: この命令で足す・書き換える行を、答えの書き戻しの `_ルールの行へ` と同じ照らしに通す
+      （見出し・項目.json の項目・段・対象・社員・タブの仕事と項目の仕事・値の形・適用開始・出所＝1_問い の問いの鍵・
+      3_振り分け の行との結び・値を変えた時の 変更の記録）。手で組んだ「行を足す」も、パックが返した手順と同じ照らしを通る
+      ＝ルールのタブへ入る行は 1 本の道（問いの答え）からの形だけ。"""
+    import re
+    from 初期設定 import 質問と回答 as 問
+    from 芯.字 import 同じ会社か
+    顧列 = 型の口.顧客IDの列()
+    会社 = str(置き場.get("顧客ID") or "").strip()
+    マ = 型の口.Driveの名("マスタ")
+    別の本 = {t["本"] for t in 型の口.シートの型("マスタ")["タブ"] if t.get("本")}
+    外: list[str] = []
+
+    def 内のタブ(名, タブ):
+        if 名 != マ and 名 not in 別の本:
+            return None
+        try:
+            型の, _ = 問._マスタのタブ({}, タブ)
+        except Exception:  # noqa: BLE001  型に無いタブ＝照らす物が無い
+            return None
+        return 型の.get("タブ") if 型の else None
+
+    def 辞書(頭, r):
+        r = list(r or [])
+        return {k: str(v).strip() for k, v in zip(頭, r + [""] * (len(頭) - len(r))) if k}
+
+    ルールの行 = []   # (どこ, 内のタブ, 前の行 dict|None, 後の行 dict, 見出し)
+    記録の行 = []     # 変更の記録 へこの命令で足す・書き換える行
+    for w in 写し.values():
+        名, タブ = w["名"], w["タブ"]
+        前, 後 = 問._格子の字(w["前"]), 問._格子の字(w["後"])
+        if 名 == 問.ファイル():
+            役 = 問._タブの役(タブ)
+            if 役 not in ("問い", "振り分け"):
+                continue
+            h = 問._見出しの行(前 if any(any(c.strip() for c in r) for r in 前) else 後, 問._列[役])
+        elif (内 := 内のタブ(名, タブ)) is not None:
+            h = 0
+        else:
+            continue
+        if not 後 or len(後) <= h:
+            continue
+        頭 = [c.strip() for c in 後[h]]
+        for n, p, r in 問._変わった行(前, 後, h):
+            if not any(c.strip() for c in r):
+                continue   # 在る行を空にする は 書いた後の表の外の訳 が止める
+            d = 辞書(頭, r)
+            どこ = f"{名}「{タブ}」の {n} 行目"
+            if 会社 and 顧列 in 頭 and not 同じ会社か(d.get(顧列), 会社):
+                外.append(f"{どこ}: 顧客ID「{d.get(顧列, '')}」が --会社「{会社}」と違う（ほかの会社・事務所の行を書かない）")
+                continue
+            if 名 == 問.ファイル():
+                continue
+            if 内 in 問.ルールのタブたち:
+                ルールの行.append((どこ, 内, None if p is None else 辞書(頭, p), d, 頭))
+            elif 内 == "変更の記録":
+                記録の行.append(d)
+    if not ルールの行:
+        return 外
+
+    # ルールのタブの行の照らし（答えの書き戻し._ルールの行へ と同じ・照らしの正本はその道の関数）
+    qid = 置き場.get(問.ファイル())
+
+    def 問いの表(役):
+        t = 問.Driveのタブ(役)
+        for (k, tb), w in 写し.items():
+            if w["名"] == 問.ファイル() and tb == t:
+                return w["後"]
+        if not qid:
+            raise _止める(f"{問.ファイル()} が会社の置き場に無い（ルールのタブの行の 出所＝問いの鍵 を照らせない＝書かない）")
+        return 口.表を読む(qid, drive口.範囲(t))
+
+    def 社員の表():
+        for w in 写し.values():
+            if w["名"] == マ and 内のタブ(マ, w["タブ"]) == "社員":
+                return w["後"]
+        fid = 置き場.get(マ)
+        for tb in (格子.get(fid) or {}) if fid else ():
+            if 内のタブ(マ, tb) == "社員":
+                return 口.表を読む(fid, drive口.範囲(tb))
+        return None
+
+    try:
+        読んだ = 問.読む({問.Driveのタブ("問い"): 問いの表("問い"), 問.Driveのタブ("振り分け"): 問いの表("振り分け")})
+    except ValueError as e:
+        return 外 + [f"{問.ファイル()} が読めない（ルールのタブの行を照らせない＝書かない）: {e}"]
+    社員 = None
+    for どこ, 内, p, d, 頭 in ルールの行:
+        def 止(t, どこ=どこ):
+            外.append(f"{どこ}: {t}（ルールのタブの行は問いの答えの書き戻し＝答えの書き戻し の道と同じ形だけ）")
+        無い = [c for c in (顧列, *_ルールの要る列) if c not in 頭]
+        if 無い:
+            止(f"見出しに {'・'.join(無い)} が無い")
+            continue
+        項, 対象, 段, v, 鍵 = d["項目"], d["対象"], d["段"], d["値"], d["出所"]
+        try:
+            it = 型の口.項目(項)
+        except KeyError:
+            止(f"項目「{項}」が項目.json の項目の名でない")
+            continue
+        要る段 = "会社" if 対象 in ("", "会社") else "人"
+        if 段 != 要る段 or 段 not in it.get("段", ()):
+            止(f"段「{段}」は 対象「{対象}」・項目 {項}（段 {'・'.join(it.get('段', ())) or '無し'}）と合わない")
+            continue
+        if 段 == "会社" and 対象:
+            止("段 会社 の行の 対象 は空")
+            continue
+        仕事 = 問.反映先の仕事.get(内, "")
+        if str(it.get("仕事") or "").strip() != 仕事:
+            止(f"項目 {項} の仕事「{it.get('仕事') or '空'}」は タブ {内} の仕事「{仕事}」と違う")
+            continue
+        if t := 問.設定の形の訳(項, v):
+            止(f"値「{v}」: {t}")
+            continue
+        if not re.fullmatch(r"\d{4}\.\d{2}支給", d["適用開始"]):
+            止(f"適用開始「{d['適用開始']}」が YYYY.MM支給 の形でない")
+            continue
+        if 段 == "人":
+            if 社員 is None:
+                社員 = 社員の表() or []
+            sh = [c.strip() for c in (社員[0] if 社員 else [])]
+            人の列 = 型の口.Driveの列の読み替え(型の口.名("マスタ")).get("NO", "NO")
+            if 顧列 not in sh or 人の列 not in sh or not any(
+                    同じ会社か(辞書(sh, x).get(顧列), d[顧列]) and 辞書(sh, x).get(人の列) == 対象 for x in 社員[1:]):
+                止(f"社員 に この顧客ID の社員ID {対象} の行が無い")
+                continue
+        if not 鍵:
+            止("出所（問いの鍵）が空")
+            continue
+        if not any(str(q.鍵).strip() == 鍵 and 同じ会社か(q.顧客ID, d[顧列]) for q in 読んだ.問いたち):
+            止(f"出所「{鍵}」が 1_問い の この顧客ID の問いの鍵に無い")
+            continue
+        結び = [f for f in 読んだ.振り分けたち
+              if str(f.鍵).strip() == 鍵 and 同じ会社か(f.顧客ID, d[顧列])
+              and 型の口.振り分けのルールのタブ(f.反映先) == 内
+              and (str(f.何を).strip() or "/".join(str(f.反映先).split("/")[2:]).strip()) == 項
+              and (("" if str(f.対象).strip() in ("", "会社") else str(f.対象).strip()) == 対象)]
+        if not 結び:
+            止(f"3_振り分け に 問いの鍵 {鍵}・反映先 {内}・何を {項}・対象 {対象 or '会社'} の行が無い（振り分けと結ばない行を書かない）")
+            continue
+        if p is not None and p.get("値", "") != v and not any(
+                同じ会社か(r.get(顧列), d[顧列]) and r.get("項目") == 項 and r.get("新しい値") == v
+                and r.get("問いの番号") == 鍵 for r in 記録の行):
+            止(f"値を「{p.get('値', '')}」から「{v}」へ変えるのに 変更の記録 の行（項目 {項}・新しい値・問いの番号 {鍵}）を足していない")
+    return 外
 
 
 def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = None, 段=None, 回=None) -> tuple[int, dict]:
@@ -758,6 +906,9 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 段=None, 回=None) -
             訳 = 質問と回答.書いた後の表の外の訳(w["名"], w["タブ"], w["前"], w["後"], 証たち, 知らせ, 知らせの問い)
             if 訳:
                 raise _止める(f"{w['名']}「{w['タブ']}」へ形の外の値を書く（当てない・1 つも書かない）: " + "／".join(訳))
+        訳 = _書く口の外(口, 引く, 置き場, 写し, 格子)   # 会社の取り違え・ルールのタブの行の 1 本の道（書く前・1 つも書かない）
+        if 訳:
+            raise _止める("書く口の外を書く（当てない・1 つも書かない）: " + "／".join(訳))
         if md手順:
             code, mo = md口.照らす(口, 置き場, {"手順": md手順})
             if code:
