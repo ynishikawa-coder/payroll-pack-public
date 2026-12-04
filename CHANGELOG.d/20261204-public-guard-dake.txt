@@ -1,0 +1,1 @@
+- 公開版へ出す運び（scripts/public_mirror.py）が、公開版の PR で全試験（ci.yml・12 分ほど）を待っていたのを、公開版の main の守り（ruleset）が必須にする検査（今は public-guard）だけを待つようにした。必須の名は公開版の API から読み、読めない時・public-guard が無い時は待たずに止める（終わりの値 2・PR を閉じる）。公開版へ .github/workflows/ci.yml と tests/test_試験の分け.py を運ばない（全試験はこの repo で回した同じ木）。運び全体の締め切りを 60 分→20 分、job の上限を 90 分→40 分に縮めた
