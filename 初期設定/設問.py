@@ -1225,7 +1225,11 @@ def _何の字(s: dict, 何: str) -> str:
     if 箱(s) == その月:
         return "払う物・引く物・人の変わり"
     行の名 = re.search(r"「([^」]+)」", 何)
-    return 行の名.group(1) if 行の名 else _言い換え(何)[:20]
+    if 行の名:
+        return 行の名.group(1)
+    # 字の数で切らない（途中で切ると語と括弧が割れる）。括弧の添え書きの前の頭（それだけで文になる所）を札にし、頭が無ければ全部を出す
+    言 = _言い換え(何)
+    return 言.split("（")[0].strip() or 言
 
 
 def _誰の札(人: list[str], 名たち: dict | None) -> str:
