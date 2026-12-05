@@ -202,7 +202,7 @@ def test_250人3成果物を実同期して反復や一人の変更後もセル�
 
 
 @pytest.mark.parametrize("時点", ["本文保存前", "本文保存応答", "本文読戻し", "参照保存前", "参照保存応答"])
-def test_250人の保存途中が失敗しても共通同期だけで一度ずつ保存される(場, monkeypatch, 時点):
+def test_250人の保存途中が失敗したら行は前のままで共通同期だけで一度ずつ保存される(場, monkeypatch, 時点):
     d, p, inp = 場
     facts = _大人数(d, p, inp)
     # 旧pointerが在る状態から、新たな実行記録を保存して業務後の管理表更新だけ落とす。
@@ -231,28 +231,36 @@ def test_250人の保存途中が失敗しても共通同期だけで一度ず�
 
     def 表書き(sid, area, values, **kw):
         nonlocal failed
-        if not failed and area.endswith(f"!{json_col}2") and 時点 in ("参照保存前", "参照保存応答"):
+        if not failed and area.endswith(f"!{json_col}2") and 時点 == "参照保存前":
             failed = True
-            if 時点 == "参照保存応答":
-                write(sid, area, values, **kw)
             raise RuntimeError("作り物の保存失敗")
         return write(sid, area, values, **kw)
+
+    def 束書き(sid, 書く, **kw):
+        # 参照保存応答: 束は全部当たり、応答だけが落ちる。
+        nonlocal failed
+        束 = d.__class__.表へまとめて書く
+        if not failed and 時点 == "参照保存応答" and any(r.endswith(f"!{json_col}2") for r, _ in 書く):
+            failed = True
+            束(d, sid, 書く, **kw)
+            raise RuntimeError("作り物の保存失敗")
+        return 束(d, sid, 書く, **kw)
 
     snapshots = _snapshotたち(d)
     with monkeypatch.context() as patch:
         patch.setattr(d, "ファイルを置く", 作成)
         patch.setattr(d, "ファイルを読む", 読戻し)
         patch.setattr(d, "表へ書く", 表書き)
+        patch.setattr(d, "表へまとめて書く", 束書き)
         with pytest.raises(RuntimeError, match="保存失敗"):
             月.状態を更新する(d, p, "209901", "月")
     assert failed
     partial = _row(d, p)
-    if 時点.startswith("本文"):
-        assert partial == before
-    elif 時点 == "参照保存前":
-        assert partial["給与計算"] == "完了" and partial["進捗の根拠"] == before["進捗の根拠"]
-    else:
+    # 管理表の 1 行は 1 つの束で書く（全部当たるか何も当たらない）。束が当たって応答だけ落ちた時は行が全部新しい。
+    if 時点 == "参照保存応答":
         assert partial["給与計算"] == "完了" and partial["進捗の根拠"] != before["進捗の根拠"]
+    else:
+        assert partial == before
     assert 月.状態を更新する(d, p, "209901", "月")["管理表更新完了"]
     assert _row(d, p)["給与計算"] == _row(d, p)["成果物作成"] == "完了"
     assert _evidence(d, p)["工程"]["給与計算"]["完了"] == 250

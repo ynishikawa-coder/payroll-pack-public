@@ -33,11 +33,19 @@ def test_計画の後に変更セルが変わったら上書きしない():
     assert d.物 == before
 
 
-def test_書いた値が保存されなければ読戻しで拒む(monkeypatch):
+def test_書いた値が保存されなければ読戻しの赤を返す(monkeypatch):
+    """読み返しは drive口 の 表へまとめて書く が束で 1 回する。ここは前の値（読んだ今の姿）を渡し、その赤を握り潰さない。"""
     d, p = 元.置き場を作る()
-    monkeypatch.setattr(d, "表へ書く", lambda *a, **k: None)
-    with pytest.raises(drive口.版が違う, match="読戻し"):
+    渡した = []
+
+    def 保存されない(sid, 書く, *, 前の値=None):
+        渡した.append((書く, 前の値))
+        raise drive口.版が違う("作り物: 読み返しが違う")
+
+    monkeypatch.setattr(d, "表へまとめて書く", 保存されない)
+    with pytest.raises(drive口.版が違う, match="読み返し"):
         元.出す.管理表へ当てる(d, p["管理表"], [_書く("給与計算", "", "完了")])
+    assert 渡した == [([(drive口.範囲(元.月のタブ, _セル("給与計算")), [["完了"]])], [[[""]]])]
     assert 元.月の表を読む(d, p)["給与計算"] == ""
 
 

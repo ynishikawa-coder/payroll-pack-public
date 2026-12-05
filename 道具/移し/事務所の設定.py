@@ -29,6 +29,7 @@ sys.path.insert(0, str(根))
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
+from 芯.字 import 列の字 as 列字  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯 import 字 as 芯の字  # noqa: E402
@@ -47,15 +48,37 @@ from 道具.移し import _記録の口 as 記  # noqa: E402
 class 止める(RuntimeError):
     """前の本・管理表が無い・印が違う。訳に id と値を入れない。"""
 
+def _終わりまで(書く: list) -> list:
+    """[(範囲, 値)] の頭のセルだけの範囲に終わりを付ける（'タ'!A5 → 'タ'!A5:F7）。まとめ書きの前の値の照らしと読み返しは
+    渡した範囲だけを読む＝頭のセルだけでは 1 つのセルしか照らさない（Sheets の batchGet と同じ）。"""
+    out = []
+    for r, v in 書く:
+        頭, _, セル = r.rpartition("!")
+        if ":" not in セル:
+            行, 列 = drive口.要る格子(セル, v)
+            r = f"{頭}!{セル}:{列字(列)}{行}"
+        out.append((r, v))
+    return out
+
+
 
 def _字(v) -> str:
     return "" if v is None else str(v).strip()
 
 
-def _読む(口, シートid: str, タブ: str, タブたち: list[str]) -> list[list[str]] | None:
+def _生で読む(口, シートid: str, タブ: str, タブたち: list[str]) -> list[list[str]] | None:
+    """読んだままの字（空白を落とさない）。まとめ書きの前の値はこの字で照らす（照らしは空白を落とさずに比べる）。"""
     if タブ not in タブたち:
         return None
-    return [[_字(c) for c in r] for r in 口.表を読む(シートid, drive口.範囲(タブ))]
+    return [["" if c is None else str(c) for c in r] for r in 口.表を読む(シートid, drive口.範囲(タブ))]
+
+
+def _削る(格子: list[list[str]] | None) -> list[list[str]] | None:
+    return None if 格子 is None else [[_字(c) for c in r] for r in 格子]
+
+
+def _読む(口, シートid: str, タブ: str, タブたち: list[str]) -> list[list[str]] | None:
+    return _削る(_生で読む(口, シートid, タブ, タブたち))
 
 
 def _寄せる(役: str, 前: list[list[str]], 今: list[list[str]] | None) -> dict:
@@ -101,7 +124,8 @@ def _寄せる(役: str, 前: list[list[str]], 今: list[list[str]] | None) -> d
         else:
             足す行.append([値.get(c, "") for c in 頭])
             足した[k] = 値
-    return {"頭": 頭, "足す列": 足す列, "タブが無い": 今 is None, "頭が無い": not 今, "セル": セル, "足す行": 足す行, "違い": 違い, "鍵の無い行": 飛ばした}
+    return {"頭": 頭, "足す列": 足す列, "タブが無い": 今 is None, "頭が無い": not 今, "セル": セル, "足す行": 足す行, "違い": 違い, "鍵の無い行": 飛ばした,
+            "次の行": max(len(今 or []), 1) + 1}   # 足す行を書く所＝読んだ行の次（見出しだけ・空のタブは 2 行目）
 
 
 def 案を組む(口, 根id: str) -> dict:
@@ -117,7 +141,8 @@ def 案を組む(口, 根id: str) -> dict:
         if not 前の格子:
             continue
         名 = 型の口.タブの名(管理表, 役)
-        案[名] = {"役": 役, **_寄せる(役, 前の格子, _読む(口, 管id, 名, 管のタブたち))}
+        生 = _生で読む(口, 管id, 名, 管のタブたち)
+        案[名] = {"役": 役, **_寄せる(役, 前の格子, _削る(生)), "生": 生 or []}
     return {"前id": 前["id"], "管id": 管id, "タブ": 案}
 
 
@@ -156,6 +181,13 @@ def 照らす(場) -> None:
                    f"管理表「{名}」の {len(t['違い'])} か所（列: {'・'.join(sorted({x['列'] for x in t['違い']}))}）・どちらが正か決めて管理表を直す")
 
 
+def _生のセル(t: dict, i: int, j: int) -> str:
+    """案を組む が読んだままの管理表の (i 行, j 列) の字（1 始まり・無ければ空）。前の値は空白を落とす前の字で渡す。"""
+    生 = t.get("生") or []
+    行 = 生[i - 1] if i - 1 < len(生) else []
+    return 行[j - 1] if j - 1 < len(行) else ""
+
+
 def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
     """管理表を控え → 控えの名つきの記録を 9_履歴 に 当て中 で置く → 写す → 記録を 済んだ／止まった に書き換える。
     控えか記録が置けなければ何も書かない（記録の置き方は _記録の口）。"""
@@ -166,19 +198,30 @@ def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
     記録 = {"道具": "道具/移し/" + Path(__file__).name, "いつ": 今.isoformat(), "控え": 控え, "写した": 数}
     名, fid = 記.始める(口, 根id, 記録の頭, 記録, 今)
     try:
+        無いタブ = [名前 for 名前, t in 案["タブ"].items() if t["タブが無い"]]
+        if 無いタブ:
+            口.タブを足す(管id, 無いタブ)
+        格子 = 口.格子を読む(管id)
+        書く, 前の値 = [], []   # 管理表の全部のタブを 1 回で書く（書く前の値の照らしと読み返しは束ごとに 1 回）
         for 名前, t in 案["タブ"].items():
-            if t["タブが無い"]:
-                口.タブを足す(管id, [名前])
-            行の数, 列の数 = 口.格子を読む(管id).get(名前, drive口.新しいタブの格子)
-            if len(t["頭"]) > 列の数:
-                口.格子を広げる(管id, 名前, 行の数, len(t["頭"]))
+            行の数, 列の数 = 格子.get(名前, drive口.新しいタブの格子)
+            要る行 = t["次の行"] + len(t["足す行"]) - 1 if t["足す行"] else 1
+            if len(t["頭"]) > 列の数 or 要る行 > 行の数:
+                口.格子を広げる(管id, 名前, max(要る行, 行の数), max(len(t["頭"]), 列の数))
             if t["足す列"] or t["頭が無い"]:   # タブが在っても空なら見出しから書く
-                口.表へ書く(管id, drive口.範囲(名前, "A1"), [t["頭"]])
-            for i, j, v in t["セル"]:
-                口.表へ書く(管id, drive口.範囲(名前, f"{芯の字.列の字(j)}{i}"), [[v]])
+                在る = 0 if t["頭が無い"] else len(t["頭"]) - len(t["足す列"])
+                生の頭 = [_生のセル(t, 1, n) for n in range(1, 在る + 1)]   # 在る見出しは読んだままの字で書き直さない
+                書く.append((drive口.範囲(名前, "A1"), [生の頭 + list(t["頭"][在る:])]))
+                前の値.append([生の頭] if 在る else [])
+            for i, j, v in t["セル"]:   # 埋めるのは空のセルだけ（案を組む）
+                書く.append((drive口.範囲(名前, f"{芯の字.列の字(j)}{i}"), [[v]]))
+                前の値.append([[_生のセル(t, i, j)]])
             if t["足す行"]:
-                口.表へ足す(管id, drive口.範囲(名前, "A1"), t["足す行"])
+                書く.append((drive口.範囲(名前, f"A{t['次の行']}"), t["足す行"]))
+                前の値.append([])
             数[名前] = {"足した列": len(t["足す列"]), "埋めたセル": len(t["セル"]), "足した行": len(t["足す行"])}
+        if 書く:
+            口.表へまとめて書く(管id, _終わりまで(書く), 前の値=前の値)
     except Exception as e:  # noqa: BLE001 — 写した所までを記録に書き換えてから止める（訳は型の名だけ）
         記.終える(口, fid, {**記録, "止まった": type(e).__name__}, 記.止まった)
         raise

@@ -154,15 +154,15 @@ def test_締め直す実入口は指定した一人だけの勤怠と計算を�
     before = _月の根拠(d, 根id, ids["管理表"])["工程"]
     assert before["給与計算"]["完了"] > 1
     if error:
-        append = d.表へ足す
+        batch = d.表へまとめて書く
 
-        def 保存後に応答を落とす(sid, area, rows):
-            result = append(sid, area, rows)
-            if sid == ids[2027] and 置.締めのタブの名() in area:
+        def 保存後に応答を落とす(sid, 書く, **k):
+            result = batch(sid, 書く, **k)
+            if sid == ids[2027] and any(置.締めのタブの名() in r for r, _ in 書く):
                 raise error("作り物の応答欠落")
             return result
 
-        monkeypatch.setattr(d, "表へ足す", 保存後に応答を落とす)
+        monkeypatch.setattr(d, "表へまとめて書く", 保存後に応答を落とす)
     code, out = _打つ(出す.main, [*args, "--締め直す", "0002", "--理由", "作り物の勤怠訂正"])
     assert code == (2 if error else 0) and out["締め直した"] == ["0002"], out
     assert out["結果保存"] == "完了" and out["管理表更新"] == "完了"
@@ -256,15 +256,15 @@ def test_締め保存後の応答欠落は新しく保存された人だけを�
     d, 根id, ids, _ = _空の行の事務所(monkeypatch)
     p = 住所.会社の置き場(d, 根id, 手.会社)
     original_hashes = 月口.入力の根拠(d, p, 月, "月")["勤怠の版"]
-    append = d.表へ足す
+    batch = d.表へまとめて書く
 
-    def 保存後に応答を落とす(sid, area, rows):
-        if sid == ids[2027] and 置.締めのタブの名() in area:
-            append(sid, area, rows if 保存数 is None else rows[:保存数])
+    def 保存後に応答を落とす(sid, 書く, **k):
+        if sid == ids[2027] and any(置.締めのタブの名() in r for r, _ in 書く):
+            batch(sid, [(r, v if 保存数 is None else v[:保存数]) for r, v in 書く], **k)
             raise error("作り物の応答欠落")
-        return append(sid, area, rows)
+        return batch(sid, 書く, **k)
 
-    monkeypatch.setattr(d, "表へ足す", 保存後に応答を落とす)
+    monkeypatch.setattr(d, "表へまとめて書く", 保存後に応答を落とす)
     code, out = _打つ(出す.main, ["--会社", 手.会社, "--支給年月", 月, "--回", "給与", "--根", 根id,
                                  "--締める", "2027-02-20"])
     assert code == 2 and out["締めた"] and out["もう締めていた"] == [], out

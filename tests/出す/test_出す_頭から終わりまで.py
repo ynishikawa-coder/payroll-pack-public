@@ -304,18 +304,18 @@ def test_書く道_書く途中で落ちたら_作った物と移した物のid�
     import drive口
     d, 根id, ids = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=_会社の値())
     monkeypatch.setattr(drive口, "開く", lambda **_: d)
-    元の書く, 回数 = d.表へ書く, []
-    def 二本目で落ちる(sid, 範囲, 値):
+    元の書く, 回数 = d.表へまとめて書く, []
+    def 二本目で落ちる(sid, 書く, **k):
         if d.物.get(sid, {}).get("親") == 出す物:
             回数.append(sid)
             if len(回数) == 2:
                 raise OSError("作り物の Drive が落ちた")
-        return 元の書く(sid, 範囲, 値)
+        return 元の書く(sid, 書く, **k)
     出す物 = ids[f"2027.02支給（1月分）/{置.元.名と版.出す置き場}"]
     管理 = d.名で引く(根id, 置.型の口.Driveの名("管理表"))["id"]
     import copy
     前の管理表 = copy.deepcopy(d.物[管理]["タブ"])
-    d.表へ書く = 二本目で落ちる
+    d.表へまとめて書く = 二本目で落ちる
     code, out = _回す(monkeypatch, d, 根id, "給与")
     assert code == 2 and out["出した"] is False, out
     assert out["赤"] == ["書く途中で止まった: OSError: 作り物の Drive が落ちた"]
