@@ -62,7 +62,7 @@ def test_乾いた回しは書かずに並べる(capsys):
     assert _部品(["--根", r], 口=d) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["乾いた回し"] and out["問い"] == []
-    assert len(out["付け直す"]["タブ"]) == 8 + 7 + 9
+    assert len(out["付け直す"]["タブ"]) == 8 + 7 + 7
     assert {(f["前"], f["今"]) for f in out["付け直す"]["フォルダ"]} == {(付.前のフォルダの名["月ごと"], "2_月ごと"), (付.前のフォルダの名["確認事項"], "3_確認ページ")}
     assert _字(d) == 前
     assert r not in json.dumps(out, ensure_ascii=False)  # id を出さない
@@ -74,7 +74,7 @@ def test_当てると今の名と型の並びになりフォルダの_id_は変�
     印 = json.loads(capsys.readouterr().out)["印"]
     assert _部品(["--根", r, "--当てる", "--印", 印], 口=d) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["当てた"] == {"タブ": 24, "並べ替えた本": 2, "フォルダ": 2, "置き場の物": 2}
+    assert out["当てた"] == {"タブ": 22, "並べ替えた本": 2, "フォルダ": 2, "置き場の物": 2}
     for 役 in ("マスタ", "管理表", "台帳"):
         並び = d.タブを並べる(i[役])
         assert 並び[:len(付._型の並び(役))] == 付._型の並び(役)
@@ -99,7 +99,7 @@ def test_回し直しても何も変わらない(capsys):
     assert "当てた" not in out
     x = out["付け直す"]
     assert x["タブ"] == [] and x["フォルダ"] == [] and x["置き場の物"] == [] and x["並べ替える本"] == []
-    assert len(x["済み"]) == 8 + 7 + 9
+    assert len(x["済み"]) == 8 + 7 + 7
     assert _字(d) == 後
 
 

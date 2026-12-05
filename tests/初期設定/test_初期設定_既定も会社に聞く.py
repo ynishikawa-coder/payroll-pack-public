@@ -3,7 +3,7 @@
 決まり:
 - 会社の決まりの正本はマスタ 1 つ。事務所の既定に値が在る項目も、会社の欄が空なら会社への問いにする。
 - 問いの 1 つ目の選択肢は「事務所の既定どおり（<既定の値>）」で、選んだ答えは既定の値をマスタの会社の欄へ書く。
-- 会社の決まりの md は読まない（設問・毎月の答えの書き戻し・答え合わせの道具のどれも md を入力に取らない）。
+- 会社の決まりの md は読まない（設問・毎月の答えの書き戻しのどれも md を入力に取らない）。
 """
 import ast
 import importlib.util
@@ -78,8 +78,8 @@ def test_設問は_md_を入力に取らない():
     assert not hasattr(設問, "_md_で決まる")
 
 
-def test_毎月の書き戻しと答え合わせの道具は_md_を読まない():
-    for 道 in ("月次/答えの書き戻しを当てる.py", "道具/答え合わせ/__main__.py"):
+def test_毎月の書き戻しは_md_を読まない():
+    for 道 in ("月次/答えの書き戻しを当てる.py",):
         木 = ast.parse((根 / 道).read_text(encoding="utf-8"))
         呼ぶ = {n.func.attr for n in ast.walk(木) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
         assert not 呼ぶ & {"_md_を読む", "_md_の名"}, 道

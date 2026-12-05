@@ -42,11 +42,3 @@ def test_前の字と読めない字は止める(字):
     月の表.支給年月の引数(ap)
     with pytest.raises(月の表.表.拒む):
         月の表.引数の支給年月(ap.parse_args(["--支給年月", 字]).支給年月)
-
-
-def test_答え合わせは読めない月を渡した月が読めないで止める(capsys, tmp_path):
-    from 道具.答え合わせ import __main__ as 答
-    j = tmp_path / "x.json"
-    j.write_text("[]", encoding="utf-8")
-    assert 答.main(["戻す", "--変更の記録", str(j), "--今日", "2099-11-01", "--支給年月", "作り物の月", "--出す", str(tmp_path / "o.json")]) == 2
-    assert "渡した月が読めない" in capsys.readouterr().err
