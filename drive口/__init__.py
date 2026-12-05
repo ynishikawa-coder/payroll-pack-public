@@ -39,6 +39,8 @@ class Drive口(Protocol):
     def 版を読む(self, file_id: str) -> str: ...  # 今の版（file かシートが変わるたびに増える・Drive の version）
     def 字を読む(self, file_id: str) -> str: ...  # 中身を字で（BOM を落とし改行を LF にそろえる＝字にする）
     def 行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None: ...  # 既定の口（開く・作り物）では 消せない で止まる。消しを開く で開けた口だけが消す（1 起点。今の行が読んだ行と違えば 版が違う で消さない）
+    def 表へまとめて書く(self, シートid: str, 書く: list[tuple[str, list[list]]], *, 前の値: list[list[list]] | None = None) -> None: ...  # [(範囲, 値)] を 1 回の頼み（RAW）で書いて読み直す（前の値＝範囲ごとの読んだ値・今と違えば 版が違う で書かない・読み直しが違えば 読み直しが違う・頼みの上限で塊に割り、塊ごとに全部当たるか何も当たらない・途中で止まれば 途中まで書いた）
+    def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None: ...  # [(行番号, 読んだ行)] を 1 回の頼みで後ろの行から消す。既定の口では 消せない で止まる（行を消す の開けで開けた口だけが消す・1 行でも読んだ行と違えば 版が違う で何も消さない）
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]: ...  # タブ → (行の数, 列の数)＝タブの格子（その外のセルへは書けない）
     def 格子を広げる(self, シートid: str, タブ: str, 行の数: int, 列の数: int) -> None: ...  # 格子を少なくともこの大きさへ（狭めない・同じ頼みを 2 度届けても同じ）
     def 式を書く(self, シートid: str, タブ: str, 式: str, *, 読んだ版: str | None = None) -> None: ...  # 式だけのタブを空けて A1 に式を 1 つだけ置く（A1 の外の値・式も消す＝ARRAYFORMULA が広がれる・値を書く道は持たない）
@@ -58,7 +60,8 @@ class Drive口(Protocol):
           "リンク", "版を読む", "字を読む", "印を読む", "格子を読む", "版の履歴を読む", "セルを読む")
 書く面 = ("表へ書く", "表へ足す", "タブを足す", "名を変える", "ファイルを複製する", "ファイルを置く", "ファイルを書き換える",
           "シートを作る", "作ったシートにタブを持たせる", "移す", "印を書く", "フォルダを作る", "行を消す", "格子を広げる",
-          "式を書く", "タブを守る", "セルを書く", "タブの名を変える", "タブの並びを変える", "タブを消す")
+          "式を書く", "タブを守る", "セルを書く", "タブの名を変える", "タブの並びを変える", "タブを消す",
+          "表へまとめて書く", "行をまとめて消す")
 
 
 def 約束の名(約束: type | None = None) -> set[str]:
@@ -218,6 +221,62 @@ def 範囲(タブ: str, セル: str = "A1:ZZ") -> str:
     return "'" + タブ.replace("'", "''") + "'!" + セル
 
 
+頼みの上限 = 2_000_000   # Sheets の 1 つの頼みの大きさの上限（byte・Google の決まりの 2MB）。まとめて書く頼みはこれで塊に割る
+
+
+class 読み直しが違う(RuntimeError):
+    """書いた後に読み直した値が書いた値と違う（訳に id・値を入れない）。"""
+
+
+class 途中まで書いた(RuntimeError):
+    """塊に割ったまとめ書きが途中で止まった。済んだ数の塊は書けた（書く[済んだ書く数:] から打ち直す）。"""
+
+    def __init__(self, 済んだ数: int, 塊の数: int, 済んだ書く数: int) -> None:
+        self.済んだ数, self.塊の数, self.済んだ書く数 = 済んだ数, 塊の数, 済んだ書く数
+        super().__init__(f"まとめ書きが {塊の数} 塊のうち {済んだ数} 塊まで済んで止まった"
+                         f"＝書く[{済んだ書く数}:] から打ち直す")
+
+
+def 塊に割る(書く: list[tuple[str, list[list]]], 上限: int | None = None) -> list[tuple[int, int]]:
+    """[(範囲, 値)] → 頼みの塊の [(始め, 終わり)]（書く[始め:終わり] が 1 つの頼み）。大きさは JSON の byte で見積もる。
+    1 つだけで上限を超える物は ValueError（割っても送れない＝送らずに止める）。"""
+    import json
+    上限 = 頼みの上限 if 上限 is None else 上限
+    頭 = len(json.dumps({"valueInputOption": "RAW", "data": []}).encode())
+    塊, 始め, 大きさ = [], 0, 頭
+    for i, (r, v) in enumerate(書く):
+        n = len(json.dumps({"range": r, "values": v}, ensure_ascii=False, default=str).encode()) + 1
+        if 頭 + n > 上限:
+            raise ValueError(f"書く物の {i} 番目が 1 つで頼みの上限（{上限} byte）を超える")
+        if i > 始め and 大きさ + n > 上限:
+            塊.append((始め, i))
+            始め, 大きさ = i, 頭
+        大きさ += n
+    if 書く:
+        塊.append((始め, len(書く)))
+    return 塊
+
+
+def 書いた所が同じか(今: list[list], 書いた: list[list]) -> bool:
+    """読み直した値（今）が書いた値と同じか。書いた値の行と列の範囲だけを 同じ行 の揃え方で比べる（範囲の外は見ない）。"""
+    今 = [list(r or []) for r in (今 or [])]
+    for i, 行 in enumerate(書いた or []):
+        if not 同じ行(list(行), (今[i] if i < len(今) else [])[:len(行)]):
+            return False
+    return True
+
+
+def 行たちを照らす(行たち) -> list[tuple[int, list]]:
+    """まとめ消しの [(行番号, 読んだ行)] を照らす: 行番号は 1 以上の int（bool でない）・同じ行を 2 度挙げない。"""
+    行たち = [(n, list(r or [])) for n, r in 行たち]
+    番号 = [n for n, _ in 行たち]
+    if any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in 番号):
+        raise ValueError("行番号は 1 以上の整数（1 起点）")
+    if len(set(番号)) != len(番号):
+        raise ValueError("同じ行を 2 度消さない")
+    return 行たち
+
+
 def まとめて読む(口, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
     """同じシートの範囲たちを読む。口が 表をまとめて読む を持てば 1 回の頼み（Sheets の 1 分の枠を範囲の数だけ使わない）・
     持たない口（古い作り物）は 1 つずつ 表を読む。読む道はここ 1 か所（使う側で回さない）。"""
@@ -352,7 +411,7 @@ def 開く(*, 鍵の変数名: str = 鍵の変数名の既定, 鍵のファイ�
 書いた記録の見出し = ("いつ", "命令", "パックの版", "commit", "窓", "操作", "file", "範囲")
 窓の変数名たち = ("PAYROLL_窓", "CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_SESSION_ID")   # 先に在る物を窓の名にする
 _作る操作 = ("ファイルを複製する", "ファイルを置く", "シートを作る", "フォルダを作る")   # 返りが新しい file の id
-_記録に書かない引数 = ("self", "値", "中身", "読んだ版", "読んだ行", "読んだ中身", "mime")
+_記録に書かない引数 = ("self", "値", "中身", "読んだ版", "読んだ行", "読んだ中身", "mime", "書く", "前の値", "行たち")
 
 
 class 書いた記録を残せない(RuntimeError):
@@ -422,6 +481,10 @@ def _記録の所(操作: str, args: tuple, kw: dict, 返り) -> tuple[str, str]
     except (TypeError, AttributeError):
         引数 = {str(i): a for i, a in enumerate(args)} | dict(kw)
     並び = [(k, v) for k, v in 引数.items() if k not in _記録に書かない引数]
+    if isinstance(引数.get("書く"), (list, tuple)):   # まとめ書き: 値は書かず範囲の字だけ
+        並び.append(("範囲たち", [x[0] for x in 引数["書く"] if isinstance(x, (list, tuple)) and x]))
+    if isinstance(引数.get("行たち"), (list, tuple)):   # まとめ消し: 読んだ行は書かず行番号だけ
+        並び.append(("行番号たち", [x[0] for x in 引数["行たち"] if isinstance(x, (list, tuple)) and x]))
     ids = [str(v) for k, v in 並び if k.endswith("id")]
     file = 返り if 操作 in _作る操作 and isinstance(返り, str) else (ids[0] if ids else "")
     # 範囲は名と範囲の字だけ（Drive の id を入れない＝口の一覧.md の決まり）。file の欄だけが id（点検が版の履歴と突き合わせる）
@@ -431,9 +494,7 @@ def _記録の所(操作: str, args: tuple, kw: dict, 返り) -> tuple[str, str]
 
 class 記録する口:
     """包んだ口の書く面（と隠れた消し _行を消す・_タブを消す）の全部を、書けた後に記録の 1 行にする口。読む面はそのまま渡す。
-    行は待ちに積み、置き場（記録の根を決める）が決まると 9_履歴 へ書き出す（まとめる数ごと・決めた時・終わりに）。"""
-
-    まとめる数 = 50
+    行は待ちに積み、置き場（記録の根を決める）が決まった時と命令の終わりに 9_履歴 へ書き出す（途中で書き出して Sheets の書く枠を使わない）。"""
 
     def __init__(self, 口, 命令: str, *, 時計=None) -> None:
         self._口, self.命令 = 口, 命令
@@ -458,14 +519,12 @@ class 記録する口:
         今 = self._時計()
         file, 範囲 = _記録の所(操作, args, kw, 返り)
         self._待ち.append((今, [今.isoformat(timespec="seconds"), *self._誰の欄(), 操作.lstrip("_"), file, 範囲]))
-        if self._根 is not None and len(self._待ち) >= self.まとめる数:
-            self.書き出す()
 
     def 記録の根(self) -> str | None:
         return self._根
 
     def 根を決める(self, 根id: str) -> None:
-        """置き場を決める。根が変わった時だけ書き出す（前の根の行は前の根へ・決めた根へ待ちを出す）。同じ根なら何もしない＝50 行ずつを守る。"""
+        """置き場を決める。根が変わった時だけ書き出す（前の根の行は前の根へ・決めた根へ待ちを出す）。同じ根なら何もしない（途中で書き出さない）。"""
         if self._根 == 根id:
             return
         if self._根 is not None and self._待ち:
@@ -477,7 +536,8 @@ class 記録する口:
         return len(self._待ち)
 
     def 書き出す(self) -> None:
-        """待ちの行を 9_履歴/書いた記録_<YYYY-MM> へ足す（月ごとに 1 回の頼み）。記録の書き込みは記録しない（包んだ口へ直に）。"""
+        """待ちの行を 9_履歴/書いた記録_<YYYY-MM> へ足し、読み直して足した行が在るか確かめる（月ごとに 足す 1 回と読み直し 1 回）。
+        記録の書き込みは記録しない（包んだ口へ直に）。足せない・読み直しで見えない時は待ちを残して止める（行を失わない）。"""
         if not self._待ち:
             return
         if self._根 is None:
@@ -489,6 +549,9 @@ class 記録する口:
         for 名, 行たち in 月たち.items():
             本 = self._記録の本(名)
             self._口.表へ足す(本, 範囲(書いた記録のタブ), 行たち)
+            今の行 = self._口.表を読む(本, 範囲(書いた記録のタブ))
+            if len(今の行) < len(行たち) or not all(同じ行(a, b) for a, b in zip(今の行[-len(行たち):], 行たち)):
+                raise 読み直しが違う(f"書いた記録を足した後に読み直すと {len(行たち)} 行が見えない（待ちを残す）")
             self._待ち = [x for x in self._待ち if 書いた記録の名(x[0]) != 名]
 
     def _記録の本(self, 名: str) -> str:
@@ -525,7 +588,7 @@ def _包む(操作: str):
     return 書く
 
 
-for _名 in 書く面 + ("_行を消す", "_タブを消す"):
+for _名 in 書く面 + ("_行を消す", "_タブを消す", "_行をまとめて消す"):
     setattr(記録する口, _名, _包む(_名))
 del _名
 
@@ -660,6 +723,11 @@ class _消せる口:
         if "行を消す" not in self._開ける:
             消さない("行を消す")
         self._口._行を消す(シートid, タブ, 行番号, 読んだ行)
+
+    def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
+        if "行を消す" not in self._開ける:   # まとめ消しは 行を消す の開けで開く（表に別の名を足さない）
+            消さない("行を消す")
+        self._口._行をまとめて消す(シートid, タブ, 行たち)
 
     def タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
         if "タブを消す" not in self._開ける:

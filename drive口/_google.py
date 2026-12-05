@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 
@@ -46,7 +47,7 @@ class _分の枠:
         self._眠る = 眠る or time.sleep
         self._打った: list[float] = []
 
-    def 待つ(self) -> None:
+    def 待つ(self, 書く: bool = False) -> None:   # 書く は _読み書きの枠 と同じ呼び方で受けるだけ（1 つの枠は読みも書きも数える）
         if self._共有:
             self._共有で待つ()
             return
@@ -88,6 +89,35 @@ class _分の枠:
                 finally:
                     fcntl.flock(f, fcntl.LOCK_UN)
             self._眠る(max(待ち, 0.01))
+
+
+class _読み書きの枠:
+    """Google の 1 分の枠は読み（GET）と書き（POST・PUT・PATCH・DELETE）で別に数える＝読みと書きをそれぞれ 数 まで打つ。
+    読みか書きかは _書く頼みか の 1 か所で決め、_実行 が 待つ(書く=…) で渡す。共有の記録は読み・書きで別の file。"""
+
+    def __init__(self, 数: int = _一分の枠, *, 時計=None, 眠る=None, 共有の記録: str | None = None) -> None:
+        self.読む = _分の枠(数, 時計=時計, 眠る=眠る, 共有の記録=(共有の記録 + ".読む") if 共有の記録 else None)
+        self.書く = _分の枠(数, 時計=時計, 眠る=眠る, 共有の記録=(共有の記録 + ".書く") if 共有の記録 else None)
+
+    def 待つ(self, 書く: bool = False) -> None:
+        (self.書く if 書く else self.読む).待つ()
+
+
+def _書く頼みか(req) -> bool:
+    """読みか書きかを決める 1 か所。HTTP の method が GET でなければ書き（values.update・batchUpdate・append・files.create 等）。
+    method を持たない頼み（試験の作り物）は読みと数える。"""
+    m = getattr(req, "method", None)
+    return isinstance(m, str) and m.upper() != "GET"
+
+
+def _頼みのシートid(req) -> str | None:
+    """頼みの uri から Sheets のシートの id を引く（読みの控えを捨てる先）。読めなければ None＝控えを全部捨てる。"""
+    import re
+    u = getattr(req, "uri", None)
+    if not isinstance(u, str):
+        return None
+    m = re.search(r"/spreadsheets/([^/:?]+)", u)
+    return m.group(1) if m else None
 
 
 def 共有の記録の道(鍵: dict) -> str:
@@ -134,7 +164,7 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
     i = 0
     while True:
         if 枠 is not None:
-            枠.待つ()
+            枠.待つ(書く=_書く頼みか(req))
         if 数える is not None:
             数える()
         try:
@@ -327,26 +357,59 @@ def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人
         資格 = 資格.with_subject(代理)
     return Googleの口(build("drive", "v3", credentials=資格, cache_discovery=False),
                      build("sheets", "v4", credentials=資格, cache_discovery=False),
-                     枠=_分の枠(共有の記録=共有の記録の道(鍵)))
+                     枠=_読み書きの枠(共有の記録=共有の記録の道(鍵)),
+                     Driveの枠=_読み書きの枠(共有の記録=共有の記録の道(鍵) + ".drive"))
 
 
 class Googleの口:
-    def __init__(self, drive, sheets, *, 枠: _分の枠 | None = None) -> None:
+    def __init__(self, drive, sheets, *, 枠=None, Driveの枠=None) -> None:
         self._d = drive
         self._s = sheets
-        self._枠 = 枠 or _分の枠()
+        self._枠 = 枠 or _読み書きの枠()   # Sheets の枠（読み・書きで別に 50）
+        self._Driveの枠 = Driveの枠 or _読み書きの枠()   # Drive v3 の枠（Sheets と別に数える・読み・書きで別に 50）
         self.打った数 = 0   # Google へ打った頼みの実の数（打ち直し・続きの頁も数える＝_実行 が打つたびに足す）
+        self._読んだ: dict[tuple[str, str, bool], list[list[str]]] = {}   # 読みの控え（(シートid, 範囲, 式で) → 格子）
+        self._控えの深さ = 0   # 0＝控えは閉じている（既定・読むたびに今の値を打つ）。_控えて読む の中だけ開く
+
+    @contextlib.contextmanager
+    def _控えて読む(self):
+        """この中だけ、同じ範囲の 2 度目の読みを控えから返す（出ると控えを全部捨てる）。
+        既定は閉じる: 書く前の照らし・読み直しは、別の窓や人が先に書いた事を見つけるための読みなので、
+        控えが外へ漏れると古い値を見て書き潰す。控えは 1 つの手順の中だけで使い、その手順は控えの中で照らしを読まない。"""
+        self._控えの深さ += 1
+        try:
+            yield self
+        finally:
+            self._控えの深さ -= 1
+            if self._控えの深さ == 0:
+                self._読んだ.clear()
 
     def _数える(self) -> None:
         self.打った数 += 1
 
     def _打つ(self, req, **kw):
-        """Drive の頼み（1 分の枠は Sheets と別＝枠を数えない）。打った数は数える。"""
-        return _実行(req, 数える=self._数える, **kw)
+        """Drive の頼み（Sheets と別の枠で数えて打つ）。打った数は数える。"""
+        return _実行(req, 枠=self._Driveの枠, 数える=self._数える, **kw)
 
     def _表(self, req, **kw):
-        """Sheets の頼みは 1 分の枠を数えて打つ（Drive の頼みは枠が別＝数えない）。"""
-        return _実行(req, 枠=self._枠, 数える=self._数える, **kw)
+        """Sheets の頼みは 1 分の枠を数えて打つ。書く頼み（method が GET でない・書く=True）は打つ前と後にそのシートの読みの控えを捨てる
+        （途中で落ちても古い控えを返さない）。"""
+        書く = _書く頼みか(req) or bool(kw.get("書く"))
+        if 書く:
+            self._控えを捨てる(_頼みのシートid(req))
+        try:
+            return _実行(req, 枠=self._枠, 数える=self._数える, **kw)
+        finally:
+            if 書く:
+                self._控えを捨てる(_頼みのシートid(req))
+
+    def _控えを捨てる(self, シートid: str | None) -> None:
+        """シートid の読みの控えを捨てる（None＝どのシートか分からない＝全部捨てる）。"""
+        if シートid is None:
+            self._読んだ.clear()
+            return
+        for k in [k for k in self._読んだ if k[0] == シートid]:
+            del self._読んだ[k]
 
     def 子を並べる(self, フォルダid: str) -> list[dict]:
         out, token = [], None
@@ -371,29 +434,82 @@ class Googleの口:
         return {"id": fs[0]["id"], "name": fs[0]["name"], "mimeType": fs[0]["mimeType"]} if fs else None
 
     def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False, _書く: bool = False) -> list[list[str]]:
+        """既定は毎回今の値を読む。_控えて読む の中だけ、同じ範囲を 2 度打たない（控えの写しを返す）。_書く=True（書く前の照らし・読み直し）は控えの中でも控えを通さない。"""
+        鍵 = (シートid, 範囲, bool(式で))
+        控える = not _書く and self._控えの深さ > 0
+        if 控える and 鍵 in self._読んだ:
+            return [list(r) for r in self._読んだ[鍵]]
         形 = {**読む形, "valueRenderOption": "FORMULA"} if 式で else 読む形
         r = self._表(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **形), 書く=_書く)
-        return [[セルの字(v) for v in row] for row in r.get("values", [])]
+        out = [[セルの字(v) for v in row] for row in r.get("values", [])]
+        if 控える:
+            self._読んだ[鍵] = [list(x) for x in out]
+        return out
 
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None:
         self._版を照らす(シートid, 読んだ版)
+        self._控えを捨てる(シートid)
         self._表(self._s.spreadsheets().values().update(
             spreadsheetId=シートid, range=範囲, valueInputOption="RAW", body={"values": 値}), 書く=True)
 
     def 表へ足す(self, シートid: str, 範囲: str, 値: list[list]) -> None:
+        self._控えを捨てる(シートid)
         self._表(self._s.spreadsheets().values().append(
             spreadsheetId=シートid, range=範囲, valueInputOption="RAW", insertDataOption="INSERT_ROWS",
             body={"values": 値}), 二つできる=True, 書く=True)
 
-    def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
-        """同じシートの範囲たちを 1 回の頼み（values.batchGet）で読む＝範囲の数だけ 1 分の枠を使わない。並びは範囲たちのまま。"""
-        if not 範囲たち:
-            return []
-        r = self._表(self._s.spreadsheets().values().batchGet(spreadsheetId=シートid, ranges=list(範囲たち), **読む形))
+    def _まとめて打って読む(self, シートid: str, 範囲たち: list[str], *, 書く: bool = False) -> list[list[list[str]]]:
+        r = self._表(self._s.spreadsheets().values().batchGet(spreadsheetId=シートid, ranges=list(範囲たち), **読む形), 書く=書く)
         vs = r.get("valueRanges", [])
         if len(vs) != len(範囲たち):
             raise RuntimeError(f"まとめて読んだ範囲の数が違う（頼んだ {len(範囲たち)}・返った {len(vs)}）")
         return [[[セルの字(v) for v in row] for row in x.get("values", [])] for x in vs]
+
+    def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
+        """同じシートの範囲たちを 1 回の頼み（values.batchGet）で読む＝範囲の数だけ 1 分の枠を使わない。並びは範囲たちのまま。
+        _控えて読む の中では、控えに在る範囲は打たず、読み残しだけを 1 回で読む（読み残しが無ければ打たない）。"""
+        if not 範囲たち:
+            return []
+        if self._控えの深さ == 0:   # 控えは既定で閉じる＝毎回今の値を 1 回で読む
+            return self._まとめて打って読む(シートid, list(範囲たち))
+        残り = list(dict.fromkeys(r for r in 範囲たち if (シートid, r, False) not in self._読んだ))
+        if 残り:
+            for r, g in zip(残り, self._まとめて打って読む(シートid, 残り)):
+                self._読んだ[(シートid, r, False)] = g
+        return [[list(x) for x in self._読んだ[(シートid, r, False)]] for r in 範囲たち]
+
+    def 表へまとめて書く(self, シートid: str, 書く: list[tuple[str, list[list]]], *,
+                   前の値: list[list[list]] | None = None) -> None:
+        """範囲と値の対たちを values.batchUpdate（RAW）で書く。塊（drive口.塊に割る＝1 つの頼みの 2MB の内）ごとに:
+        前の値があれば batchGet 1 回で今の値と照らし、違えば 版が違う で書かない → batchUpdate 1 回 → batchGet 1 回で読み直し、
+        書いた値と違えば 読み直しが違う で止める。2 つ目からの塊で止まれば 途中まで書いた（済んだ塊の数を持つ）で止める。"""
+        from drive口 import 塊に割る, 書いた所が同じか, 途中まで書いた, 読み直しが違う
+        書く = [(r, v) for r, v in 書く]
+        if 前の値 is not None and len(前の値) != len(書く):
+            raise ValueError(f"前の値の数が書く数と違う（書く {len(書く)}・前の値 {len(前の値)}）")
+        if not 書く:
+            return
+        塊たち = 塊に割る(書く)
+        for k, (始め, 終わり) in enumerate(塊たち):
+            塊 = 書く[始め:終わり]
+            try:
+                範囲たち = [r for r, _ in 塊]
+                if 前の値 is not None:
+                    今 = self._まとめて打って読む(シートid, 範囲たち, 書く=True)
+                    for (r, _), 前, 今の値 in zip(塊, 前の値[始め:終わり], 今):
+                        if not 同じ中身(今の値, 前):
+                            raise 版が違う("読んだ後に書かれた範囲が在る＝この塊を書かない。読み直して組み直す（訳に名・値を入れない）")
+                self._控えを捨てる(シートid)
+                self._表(self._s.spreadsheets().values().batchUpdate(spreadsheetId=シートid, body={
+                    "valueInputOption": "RAW", "data": [{"range": r, "values": v} for r, v in 塊]}), 書く=True)
+                読み直し = self._まとめて打って読む(シートid, 範囲たち, 書く=True)
+                for (r, v), 今の値 in zip(塊, 読み直し):
+                    if not 書いた所が同じか(今の値, v):
+                        raise 読み直しが違う("書いた後に読み直した値が書いた値と違う（訳に名・値を入れない）")
+            except Exception as e:
+                if k == 0:
+                    raise
+                raise 途中まで書いた(k, len(塊たち), 始め) from e
 
     def タブを並べる(self, シートid: str) -> list[str]:
         r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties.title"))
@@ -654,7 +770,7 @@ class Googleの口:
     def _行を消す(self, シートid: str, タブ: str, 行番号: int, 読んだ行: list) -> None:
         """タブの 行番号（1 起点）の行を消す。消す前に今の行を読み、読んだ行と違えば（ほかが書いた・行がずれた）
         版が違う で消さない。2 回届けば 2 行消える＝二つできる頼み（5xx は打ち直さない）。"""
-        if not isinstance(行番号, int) or 行番号 < 1:
+        if not isinstance(行番号, int) or isinstance(行番号, bool) or 行番号 < 1:
             raise ValueError(f"行番号は 1 起点の数（{行番号!r}）")
         今 = self.表を読む(シートid, 範囲(タブ, f"{行番号}:{行番号}"), _書く=True)
         if not 同じ行(今[0] if 今 else [], 読んだ行):
@@ -666,6 +782,29 @@ class Googleの口:
         self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
             "range": {"sheetId": ids[0], "dimension": "ROWS", "startIndex": 行番号 - 1, "endIndex": 行番号}}}]}),
             二つできる=True, 書く=True)
+
+    def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で「行を消す」が開けた口だけ。"""
+        消さない("行を消す")
+
+    def _行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
+        """タブの行たち（1 起点の行番号と読んだ行の対）を、batchGet 1 回で今の行と照らし（1 つでも違えば 版が違う で何も消さない）、
+        deleteDimension を後ろの行から並べた batchUpdate 1 回で消す（前の行を消して後ろがずれない）。二つできる頼み。"""
+        from drive口 import 行たちを照らす
+        行たち = 行たちを照らす(行たち)
+        if not 行たち:
+            return
+        今 = self._まとめて打って読む(シートid, [範囲(タブ, f"{n}:{n}") for n, _ in 行たち], 書く=True)
+        for (n, 読んだ), g in zip(行たち, 今):
+            if not 同じ行(g[0] if g else [], 読んだ):
+                raise 版が違う(f"「{タブ}」の {n} 行目が読んだ時と違う＝どの行も消さない。読み直して組み直す")
+        ids = [i for i, t in self._タブのid(シートid) if t == タブ]
+        if len(ids) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        self._控えを捨てる(シートid)
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
+            "range": {"sheetId": ids[0], "dimension": "ROWS", "startIndex": n - 1, "endIndex": n}}}
+            for n, _ in sorted(行たち, key=lambda x: -x[0])]}), 二つできる=True, 書く=True)
 
     def 格子を読む(self, シートid: str) -> dict[str, tuple[int, int]]:
         """タブ → (行の数, 列の数)。格子の外のセルへの 表へ書く は Google が 400（exceeds grid limits）で拒む。"""
