@@ -21,7 +21,7 @@
 
 出す字に Drive の id・鍵を入れない（本・タブ・フォルダの名と 顧客ID だけ）。
 
-使い方: python 道具/移し/名の付け直し.py [--根 <事務所の根の id>] [--当てる] [--印 <乾いた回しの印>]
+使い方: python 道具/移しを当てる.py --部品 名の付け直し [--根 <事務所の根の id>] [--当てる] [--印 <乾いた回しの印>]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。代わりの人（委任）で開く時は --代理の人の変数名 <宛名を持つ環境の変数の名>。
   終わりの値: 64＝使い方の誤り・0＝済んだ（付け直す物が無い時も）・2＝読めない・3＝問いが在る／照らして違う。
 """
@@ -280,7 +280,8 @@ def 当てる(口, 根id: str, 計画: dict) -> dict:
             "フォルダ": len(今の案["フォルダ"]), "置き場の物": len(今の案["物の字"])}
 
 
-def main(argv=None, *, 口=None) -> int:
+def 回す(argv, *, 開く) -> int:
+    """道具/移しを当てる.py --部品 名の付け直し の中身（開く＝移しを当てる の名で、前のタブ を渡して開いた移しの口を返す）。"""
     p = 口の引数.引数の読み(description="事務所の Drive のタブとフォルダを前の名から今の型の名へ付け直す（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
@@ -289,8 +290,7 @@ def main(argv=None, *, 口=None) -> int:
     a = p.parse_args(argv)
     try:
         根id = 置き場の口.根を受け取る(a.根)
-        間 = drive口.移しを開く(口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名),
-                             "道具/移し/名の付け直し.py", 前のタブ=前の既定のタブを引く)
+        間 = 開く(a.代理の人の変数名, 前のタブ=前の既定のタブを引く)
         置き場の口.事務所の物(間, 根id)   # 版を照らす（前の版の Drive は移しの命令だけ通す・違えば 版が違う で止める）
         計画 = 計画を組む(間, 根id)
     except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
@@ -318,6 +318,3 @@ def main(argv=None, *, 口=None) -> int:
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

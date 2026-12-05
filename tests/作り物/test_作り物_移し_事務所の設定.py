@@ -16,6 +16,13 @@ _spec = importlib.util.spec_from_file_location("移し_試験", 根 / "道具" /
 移 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(移)
 
+_当s = importlib.util.spec_from_file_location(f"移しを当てる_{_名}の部品", 根 / "道具" / "移しを当てる.py")
+_当 = importlib.util.module_from_spec(_当s)
+_当s.loader.exec_module(_当)
+def _部品(argv, *, 口, 今=None):
+    """部品は 道具/移しを当てる.py --部品 <名> でだけ回る（形を書く命令は 1 つ）。"""
+    return _当.main(["--部品", _名, *argv], 口=口, 今=今)
+
 今 = datetime(2026, 11, 30, 12, 0, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
 タ = lambda t: 型の口.タブの名("管理表", t)  # noqa: E731
 二社目 = 顧客.自社[:-1] + ("9" if 顧客.自社[-1] != "9" else "8")   # 作り物の 2 社目
@@ -48,7 +55,7 @@ def _版の行を除く(格子):
 
 
 def _回す(d, r, *args, capsys):
-    rc = 移.main(["--根", r, *args], 口=d, 今=今)
+    rc = _部品(["--根", r, *args], 口=d, 今=今)
     out = capsys.readouterr().out
     return rc, (json.loads(out) if out.strip() else None)
 

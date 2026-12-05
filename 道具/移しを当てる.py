@@ -42,6 +42,13 @@ Google へ打つ間は drive口 の実の口が決める（Sheets の 1 分の�
   --戻す: 移しの部品が崩れ、回し直しでも戻らない時、崩れた回しの初めの時（記録・控えの名の時）を渡すと、9_履歴 のその時か後の
   控えを元の名ごとに一番早い 1 冊で選び、元のシートの値をその控えへ戻す（道具/移し/_控えから戻す.py）。既定は並べるだけ。
   --当てる で戻す前の値も 9_履歴 へ控え、記録 移しを戻した記録_<時>.json を置く。Drive の版は書かない。
+      python 道具/移しを当てる.py --部品 {事務所の設定,対応表,月の表,質問と回答,名の付け直し} [その部品の引数]
+      python 道具/移しを当てる.py --部品 事務所を起こす [--根 <事務所の根の id>] [--当てる]
+  --部品: 移しの部品（道具/移し/ の 1 つ）を、この命令の名で開いた移しの口で回す（Drive の形を書くのはこの命令だけ＝部品に単独の
+  入口を置かない）。引数は部品ごと（既定は乾いた回し・--当てる と乾いた回しの --印 で書く）。移しの点検 が「… で移す」と出した
+  部品をここで回す。名の付け直し は前の名のタブを引く口を渡して開き、移しの点検より前に回す。
+  --部品 事務所を起こす: 空の事務所の根に事務所の物を型から起こす（起こす前は管理表も版の行も無い＝版を照らさずに開く）。
+  根に何か 1 つでも在れば何も書かずに止める。起こした後に --Driveの版を書く --当てる で版の行を書く。
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。代わりの人（委任）で開く時は --代理の人の変数名 <宛名を持つ環境の変数の名>。
   --本・--タブ・--セル・--行 を渡すと、点検の案のうちその全部に合う案だけを当てる（案は組み直さず選ぶだけ。乾いた回しで出す字の
   本・タブ・セル・行 の値で渡す。行は 書く物のセルの行も合う）。値が当てる案（書く・足す・消す）に無ければ、何が無いかを言って止める。
@@ -985,7 +992,39 @@ def _戻す回し(a, 口, 今: datetime | None) -> int:
     return 0
 
 
+部品たち = ("事務所の設定", "対応表", "月の表", "質問と回答", "名の付け直し", "事務所を起こす")   # 道具/移し/<名>.py の 回す
+
+
+def _部品を回す(名: str, argv: list[str], 口, 今: datetime | None) -> int:
+    """--部品 <名>: 部品の 回す へ、この命令の名で開く口を渡す（部品は自分で Drive を開かない＝形を書く命令はこの 1 つ）。"""
+    if 名 not in 部品たち:
+        print(f"止めた: --部品 は {'・'.join(部品たち)} のどれか", file=sys.stderr)
+        return 64
+    spec = importlib.util.spec_from_file_location(f"移しの部品_当てる_{名}", 根 / "道具" / "移し" / f"{名}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+
+    def 素の口(代理の人の変数名):
+        return 口 if 口 is not None else drive口.開く(代理の人の変数名=代理の人の変数名)
+
+    if 名 == "事務所を起こす":   # 空の根＝版の行が無い（drive口.版を照らさない命令 の 1 行）
+        return m.回す(argv, 開く=素の口)
+
+    def 開く(代理の人の変数名, *, 前のタブ=None):
+        return drive口.移しを開く(素の口(代理の人の変数名), "道具/移しを当てる.py", 前のタブ=前のタブ)
+
+    if 名 == "名の付け直し":
+        return m.回す(argv, 開く=開く)
+    return m.回す(argv, 開く=開く, 今=今)
+
+
 def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--部品"]:
+        if len(argv) < 2:
+            print("止めた: --部品 <名> の名が無い", file=sys.stderr)
+            return 64
+        return _部品を回す(argv[1], argv[2:], 口, 今)
     p = 口の引数.引数の読み(description="移しの点検の案を Drive へ当てる（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
@@ -1000,7 +1039,12 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
                    help="--Driveの版を書く --当てる で、照らしの差をオーナーが見て今の値を正とした時の差の印（今の差の印と同じ時だけ版を書く）")
     p.add_argument("--戻す", default=None, metavar="YYYY-MM-DD_HHMMSS",
                    help="崩れた回しの初めの時（記録・控えの名の時）。9_履歴 のその時か後の控えから元の値へ戻す（--当てる の時だけ書く・版は書かない）")
+    p.add_argument("--部品", default=None, choices=部品たち,
+                   help="移しの部品を回す（引数の頭に置き、後ろにその部品の引数を並べる）")
     a = p.parse_args(argv)
+    if a.部品 is not None:
+        print("止めた: --部品 <名> は引数の頭に置く（後ろはその部品の引数）", file=sys.stderr)
+        return 64
     if a.差を受け入れる is not None and not (a.Driveの版を書く and a.当てる):
         print("止めた: --差を受け入れる は --Driveの版を書く --当てる と一緒にだけ渡す", file=sys.stderr)
         return 2

@@ -1,4 +1,4 @@
-"""回帰の見張り: 空の事務所の根に事務所の物を型から起こす 1 命令（初期設定/事務所を起こす.py）。値は全部作り物（id は作り物の口が振る字だけ）。
+"""回帰の見張り: 空の事務所の根に事務所の物を型から起こす 1 命令（道具/移しを当てる.py --部品 事務所を起こす）。値は全部作り物（id は作り物の口が振る字だけ）。
 
 - 起こす物は 型.json の 木.事務所の物 の役ちょうど（名・種類）。シートのタブ・見出し・0_一覧 の式と守り・md の中身が型どおり
 - 既定は乾いた回し（書かない）・空でない根は何も書かずに 2 で止める・出す字に id を出さない
@@ -26,8 +26,13 @@ def _読む(名: str, 道: Path):
     return m
 
 
-起 = _読む("事務所を起こす", 根 / "初期設定" / "事務所を起こす.py")
+起 = _読む("事務所を起こす", 根 / "道具" / "移し" / "事務所を起こす.py")
 当 = _読む("移しを当てる_起こす", 根 / "道具" / "移しを当てる.py")
+
+
+def _起こす(argv, *, 口):
+    """起こすは 道具/移しを当てる.py --部品 事務所を起こす でだけ回る（形を書く命令は 1 つ）。"""
+    return 当.main(["--部品", "事務所を起こす", *argv], 口=口)
 今 = datetime(2099, 3, 10, 9, 30, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
 所 = 型の口.Driveの版の所()
 
@@ -43,7 +48,7 @@ def _写し(d):
 
 def _起こした():
     d, r = _空()
-    assert 起.main(["--根", r, "--当てる"], 口=d) == 0
+    assert _起こす(["--根", r, "--当てる"], 口=d) == 0
     return d, r
 
 
@@ -70,7 +75,7 @@ def test_起こす物は木の事務所の物ちょうど():
 def test_乾いた回しは書かず_idを出さない(capsys):
     d, r = _空()
     前 = _写し(d)
-    assert 起.main(["--根", r], 口=d) == 0
+    assert _起こす(["--根", r], 口=d) == 0
     assert _写し(d) == 前
     出 = capsys.readouterr()
     assert json.loads(出.out)["乾いた回し"] is True
@@ -81,14 +86,14 @@ def test_空でない根は何も書かずに止める(capsys):
     d, r = _空()
     d.フォルダを作る(r, "何か")
     前 = _写し(d)
-    assert 起.main(["--根", r, "--当てる"], 口=d) == 2
+    assert _起こす(["--根", r, "--当てる"], 口=d) == 2
     assert _写し(d) == 前
     assert "空でない" in capsys.readouterr().err
 
 
 def test_根が無ければ止める(monkeypatch):
     monkeypatch.delenv("PAYROLL_OFFICE_ROOT_ID", raising=False)
-    assert 起.main([], 口=作り物のDrive()) == 2
+    assert _起こす([], 口=作り物のDrive()) == 2
 
 
 def test_起こした物は型どおり(capsys):
@@ -134,5 +139,5 @@ def test_書く途中で止まれば3(monkeypatch, capsys):
     def 落ちる(*a, **k):
         raise RuntimeError("作り物の失敗")
     monkeypatch.setattr(d, "ファイルを置く", 落ちる)
-    assert 起.main(["--根", r, "--当てる"], 口=d) == 3
+    assert _起こす(["--根", r, "--当てる"], 口=d) == 3
     assert "根を空にしてから" in capsys.readouterr().err

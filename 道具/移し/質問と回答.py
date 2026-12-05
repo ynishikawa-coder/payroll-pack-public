@@ -37,7 +37,7 @@
 外部JSONの前の指紋は元の3タブ全体を束縛する。補完しない受領原文や条件が変わっても、書く前に止める。
 原文・値・状態・済・候補は変えない。途中で止まれば同じJSONで乾いた回しから再開し、同値は書かない。
 
-使い方: python 道具/移し/質問と回答.py [--根 <事務所の根の id>] [--採用欄の補完 <外部JSON>] [--人が決めた扱い <JSON>] [--当てる] [--印 <乾いた回しの印>]
+使い方: python 道具/移しを当てる.py --部品 質問と回答 [--根 <事務所の根の id>] [--採用欄の補完 <外部JSON>] [--人が決めた扱い <JSON>] [--当てる] [--印 <乾いた回しの印>]
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。代わりの人（委任）で開く時は --代理の人の変数名 <宛名を持つ環境の変数の名>。
   終わりの値: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）・0＝済んだ（直す物が無い時も）・2＝読めない・渡し方が違う・3＝印が違う／足りない列／当てる途中で止まった。
 """
@@ -133,7 +133,7 @@ def 照らす(場) -> None:
         return
     x = _見つける(場.口, 場.物[本], _確認ページの格子(場.口, 場.物))
     事務所 = 場.点.事務所
-    道 = "python 道具/移し/質問と回答.py で乾いた回し → --当てる --印"
+    道 = "python 道具/移しを当てる --部品 質問と回答 で乾いた回し → --当てる --印"
     for タブ, 列たち in x["要る列が無い"].items():
         場.結果.誤り(事務所, "質問と回答の要る列が無い", f"{タブ}: {'・'.join(列たち)}")
     for タブ in x["旧タブが残る"]:
@@ -803,7 +803,8 @@ def _訳(e: Exception) -> str:
     return drive口.訳(e, (止める, 置き場の口.引けない))
 
 
-def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
+def 回す(argv, *, 開く, 今: datetime | None = None) -> int:
+    """道具/移しを当てる.py --部品 質問と回答 の中身（開く＝移しを当てる の名で開いた移しの口を返す）。"""
     p = 口の引数.引数の読み(description="前の版の 質問と回答 を今の型へ直す（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
@@ -815,8 +816,7 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     a = p.parse_args(argv)
     try:
         根id = 置き場の口.根を受け取る(a.根)
-        間 = drive口.移しを開く(口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名),
-                             "道具/移し/質問と回答.py")
+        間 = 開く(a.代理の人の変数名)
         補完 = json.loads(a.採用欄の補完.read_text(encoding="utf-8")) if a.採用欄の補完 is not None else None
         人 = json.loads(a.人が決めた扱い.read_text(encoding="utf-8")) if a.人が決めた扱い is not None else None
         案 = 案を組む(間, 根id, 採用欄の補完=補完, 人の決め=人)
@@ -838,6 +838,3 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

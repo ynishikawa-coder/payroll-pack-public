@@ -1,4 +1,4 @@
-"""回帰の見張り: 前の名のタブとフォルダを今の型の名へ付け直す 1 命令（道具/移し/名の付け直し.py）。
+"""回帰の見張り: 前の名のタブとフォルダを今の型の名へ付け直す 部品（道具/移しを当てる.py --部品 名の付け直し）。
 値は全部作り物（顧客ID は X001…・id は作り物の口が振る字）。本番へは書かない。"""
 import importlib.util
 import json
@@ -11,6 +11,13 @@ from 初期設定 import 型の口
 _s = importlib.util.spec_from_file_location("名の付け直し", 根 / "道具" / "移し" / "名の付け直し.py")
 付 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(付)
+
+_当s = importlib.util.spec_from_file_location("移しを当てる_名の付け直しの部品", 根 / "道具" / "移しを当てる.py")
+_当 = importlib.util.module_from_spec(_当s)
+_当s.loader.exec_module(_当)
+def _部品(argv, *, 口, 今=None):
+    """部品は 道具/移しを当てる.py --部品 名の付け直し でだけ回る（形を書く命令は 1 つ）。"""
+    return _当.main(["--部品", "名の付け直し", *argv], 口=口, 今=今)
 
 
 def _字(d):
@@ -52,7 +59,7 @@ def _前の事務所():
 def test_乾いた回しは書かずに並べる(capsys):
     d, r, _ = _前の事務所()
     前 = _字(d)
-    assert 付.main(["--根", r], 口=d) == 0
+    assert _部品(["--根", r], 口=d) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["乾いた回し"] and out["問い"] == []
     assert len(out["付け直す"]["タブ"]) == 8 + 7 + 9
@@ -63,16 +70,16 @@ def test_乾いた回しは書かずに並べる(capsys):
 
 def test_当てると今の名と型の並びになりフォルダの_id_は変わらない(capsys):
     d, r, i = _前の事務所()
-    assert 付.main(["--根", r], 口=d) == 0
+    assert _部品(["--根", r], 口=d) == 0
     印 = json.loads(capsys.readouterr().out)["印"]
-    assert 付.main(["--根", r, "--当てる", "--印", 印], 口=d) == 0
+    assert _部品(["--根", r, "--当てる", "--印", 印], 口=d) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["当てた"] == {"タブ": 24, "並べ替えた本": 2, "フォルダ": 2, "置き場の物": 2}
     for 役 in ("マスタ", "管理表", "台帳"):
         並び = d.タブを並べる(i[役])
         assert 並び[:len(付._型の並び(役))] == 付._型の並び(役)
         assert not any(前 in 並び for 前, _ in 付.タブの対(役))
-    assert "7_段" in d.タブを並べる(i["管理表"])  # 型に無いタブは残す（消すのは 古いタブを消す）
+    assert "7_段" in d.タブを並べる(i["管理表"])  # 型に無いタブは残す（付け直しは消さない）
     assert d.物[i["マスタ"]]["タブ"]["1_会社の事実"] == [["見出し", 付.前のタブの名["マスタ"]["会社"]]]  # 中身は動かない
     assert d.物[i["月"]]["name"] == "2_月ごと" and d.物[i["確"]]["name"] == "3_確認ページ"
     assert [x["name"] for x in d.子を並べる(i["確"])] == ["確認事項_A_2099.10_v1.html"]  # 送り済みの名は変えない
@@ -84,10 +91,10 @@ def test_当てると今の名と型の並びになりフォルダの_id_は変�
 
 def test_回し直しても何も変わらない(capsys):
     d, r, _ = _前の事務所()
-    assert 付.main(["--根", r, "--当てる"], 口=d) == 0
+    assert _部品(["--根", r, "--当てる"], 口=d) == 0
     capsys.readouterr()
     後 = _字(d)
-    assert 付.main(["--根", r, "--当てる"], 口=d) == 0
+    assert _部品(["--根", r, "--当てる"], 口=d) == 0
     out = json.loads(capsys.readouterr().out)
     assert "当てた" not in out
     x = out["付け直す"]
@@ -102,7 +109,7 @@ def test_前の名と今の名の両方が在れば問いで止めて何も書�
     d.物[i["台帳"]]["タブ"][今の確定] = [["別"]]
     d.フォルダを作る(i["会社"], "2_月ごと")
     前 = _字(d)
-    assert 付.main(["--根", r, "--当てる"], 口=d) == 3
+    assert _部品(["--根", r, "--当てる"], 口=d) == 3
     out = json.loads(capsys.readouterr().out)
     assert len(out["問い"]) == 2
     assert any(付.前のタブの名["台帳"]["確定した勤怠"] in q and 今の確定 in q for q in out["問い"])
@@ -113,7 +120,7 @@ def test_前の名と今の名の両方が在れば問いで止めて何も書�
 def test_印が違えば書かない(capsys):
     d, r, _ = _前の事務所()
     前 = _字(d)
-    assert 付.main(["--根", r, "--当てる", "--印", "0" * 16], 口=d) == 3
+    assert _部品(["--根", r, "--当てる", "--印", "0" * 16], 口=d) == 3
     assert _字(d) == 前
 
 
@@ -150,9 +157,9 @@ def test_9_履歴の控えのタブも今の名へ付け直し中身は残す(ca
     d.物[控]["タブ"] = {前: [["控え", 前]] for 前, _ in 付.タブの対("マスタ")}
     他 = d.シートを作る(履, "寄せ表_2099-01-02")
     d.物[他]["タブ"] = {"x": [["x"]]}
-    assert 付.main(["--根", r], 口=d) == 0
+    assert _部品(["--根", r], 口=d) == 0
     印 = json.loads(capsys.readouterr().out)["印"]
-    assert 付.main(["--根", r, "--当てる", "--印", 印], 口=d) == 0
+    assert _部品(["--根", r, "--当てる", "--印", 印], 口=d) == 0
     タブ = d.物[控]["タブ"]
     assert set(タブ) == {今 for _, 今 in 付.タブの対("マスタ")}
     assert {今: タブ[今] for _, 今 in 付.タブの対("マスタ")} == {今: [["控え", 前]] for 前, 今 in 付.タブの対("マスタ")}
@@ -162,10 +169,10 @@ def test_9_履歴の控えのタブも今の名へ付け直し中身は残す(ca
 
 def test_置き場の物の名は1度のまとめた書きで直し_確かめと読み返しも1度ずつ(capsys):
     d, r, _ = _前の事務所()
-    assert 付.main(["--根", r], 口=d) == 0
+    assert _部品(["--根", r], 口=d) == 0
     印 = json.loads(capsys.readouterr().out)["印"]
     d.呼びを数え直す()
-    assert 付.main(["--根", r, "--当てる", "--印", 印], 口=d) == 0
+    assert _部品(["--根", r, "--当てる", "--印", 印], 口=d) == 0
     数 = d.呼びの数()
     assert 数.get("表へまとめて書く") == 1 and 数.get("表へまとめて書く の塊") == 1 and not 数.get("表へ書く") and not 数.get("表へ足す")   # 置き場の物 2 つでも 1 度
     assert not 数.get("表へ書く") and not 数.get("表へ足す")
