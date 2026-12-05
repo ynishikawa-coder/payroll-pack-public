@@ -4,7 +4,8 @@ from __future__ import annotations
 import copy
 import itertools
 
-from drive口 import Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない
+from drive口 import (Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
+                    塊に割る, 書いた所が同じか, 行たちを照らす, 読み直しが違う, 途中まで書いた, 約束の名)
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -36,7 +37,47 @@ def _種(c) -> str:
     return "式" if str(c).startswith("=") else "字"
 
 
+_数える口 = frozenset(約束の名() | {"_行を消す", "_タブを消す", "_行をまとめて消す"})   # 呼びの数を数える口＝Drive口 の面と隠れた消し
+
+
 class 作り物のDrive:
+    """呼びの数: 外から呼ばれた Drive口 の口の数（口の中で別の口を呼んでも数えない＝実の口の頼みの数に近い）。
+    まとめ書きは塊ごとにも「表へまとめて書く の塊」で数える。試験が 呼びの数() で前→後を見る（増えたら赤）。"""
+
+    def __getattribute__(self, 名):
+        v = object.__getattribute__(self, 名)
+        if 名 not in _数える口 or not callable(v):
+            return v
+        包みたち = object.__getattribute__(self, "__dict__").setdefault("_包みたち", {})
+        元 = getattr(v, "__func__", v)
+        在る = 包みたち.get(名)
+        if 在る is not None and 在る[0] is 元:   # 同じ口は同じ包みを返す（getattr を 2 度引いて比べても等しい）
+            return 在る[1]
+        def 数えて呼ぶ(*a, **k):
+            d = self.__dict__
+            if d.get("_深さ", 0) == 0:
+                呼び = d.setdefault("_呼び", {})
+                呼び[名] = 呼び.get(名, 0) + 1
+            d["_深さ"] = d.get("_深さ", 0) + 1
+            try:
+                return v(*a, **k)
+            finally:
+                d["_深さ"] -= 1
+        包みたち[名] = (元, 数えて呼ぶ)
+        return 数えて呼ぶ
+
+    def 呼びの数(self) -> dict[str, int]:
+        """口ごとの呼びの数（写し）。"""
+        return dict(self.__dict__.get("_呼び", {}))
+
+    def 呼びを数え直す(self) -> None:
+        """呼びの数を 0 から数え直す（試験が組み立ての呼びを外して、見たい所だけを数える）。"""
+        self.__dict__["_呼び"] = {}
+
+    def _塊を数える(self) -> None:
+        呼び = self.__dict__.setdefault("_呼び", {})
+        呼び["表へまとめて書く の塊"] = 呼び.get("表へまとめて書く の塊", 0) + 1
+
     def __init__(self) -> None:
         self._番号 = itertools.count(1)
         self.物: dict[str, dict] = {}  # id → {"id","name","mimeType","親","版","中身" or "タブ"}
@@ -215,6 +256,65 @@ class 作り物のDrive:
             表.append([""] * 列 + ["" if c is None else str(c) for c in r])
         if self.物[シートid].get("格子", {}).get(タブ):
             self.物[シートid]["格子"][タブ] = (max(行の数, len(表)), 列の数)
+
+    def _範囲だけ読む(self, シートid: str, 範囲: str) -> list[list[str]]:
+        """実の Sheets と同じく、範囲の終わり（'B1' は 1 つのセル・'B1:C3' は 3 行 2 列・'A1:Z' は Z 列まで）で切って読む
+        （表を読む は始まりから末まで返す＝まとめ書きの前の値の照らしだけがこれを使う）。"""
+        import re
+        セル = 範囲.rpartition("!")[2]
+        頭, _, 尾 = セル.partition(":")
+        尾 = 尾 if _ else 頭
+
+        def 数(x, 字か):
+            m = re.fullmatch(r"([A-Za-z]*)(\d*)", x)
+            if not m:
+                return None
+            if 字か:
+                n = 0
+                for c in m.group(1).upper():
+                    n = n * 26 + (ord(c) - 64)
+                return n or None
+            return int(m.group(2)) if m.group(2) else None
+        行の終わり, 列の終わり = 数(尾, False), 数(尾, True)
+        _, 行の始め, 列の始め = self._範囲を割る(範囲)
+        out = self.表を読む(シートid, 範囲)
+        if 行の終わり is not None:
+            out = out[:max(行の終わり - 行の始め, 0)]
+        if 列の終わり is not None:
+            out = [r[:max(列の終わり - 列の始め, 0)] for r in out]
+        while out and not any(out[-1]):
+            out.pop()
+        return [list(r) for r in out]
+
+    def 表へまとめて書く(self, シートid: str, 書く: list[tuple[str, list[list]]], *,
+                   前の値: list[list[list]] | None = None) -> None:
+        """実の口と同じ: 頼みの上限で塊に割り、塊ごとに 前の値を照らす → 書く → 読み直す。塊の中は全部当たるか何も当たらない。"""
+        書く = [(r, [list(x) for x in v]) for r, v in 書く]
+        if 前の値 is not None and len(前の値) != len(書く):
+            raise ValueError(f"前の値の数（{len(前の値)}）が書く数（{len(書く)}）と違う")
+        塊たち = 塊に割る(書く)
+        for k, (始め, 終わり) in enumerate(塊たち):
+            try:
+                self._塊を数える()
+                if 前の値 is not None:
+                    for (r, _), 前 in zip(書く[始め:終わり], 前の値[始め:終わり]):
+                        if not 同じ中身(self._範囲だけ読む(シートid, r), 前):
+                            raise 版が違う("読んだ後に書かれている範囲がある＝この塊を書かない。読み直して組み直す")
+                控え, 履歴の数 = copy.deepcopy(self.物[シートid]), len(self.版の履歴.get(シートid, []))
+                try:
+                    for r, v in 書く[始め:終わり]:
+                        self.表へ書く(シートid, r, v)
+                except Exception:
+                    self.物[シートid] = 控え   # 塊の中は全部当たるか何も当たらない
+                    del self.版の履歴[シートid][履歴の数:]
+                    raise
+                for r, v in 書く[始め:終わり]:
+                    if not 書いた所が同じか(self.表を読む(シートid, r), v):
+                        raise 読み直しが違う("書いた後に読み直すと書いた値と違う")
+            except Exception as e:
+                if k == 0:
+                    raise
+                raise 途中まで書いた(k, len(塊たち), 始め) from e
 
     def タブを並べる(self, シートid: str) -> list[str]:
         return list(self._シート(シートid))
@@ -453,4 +553,22 @@ class 作り物のDrive:
             raise 版が違う(f"「{タブ}」の {行番号} 行目が読んだ時と違う＝消さない。読み直して組み直す")
         if 行番号 <= len(表):
             del 表[行番号 - 1]
+        self._変えた(シートid)
+
+    def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
+        """既定の口は消さない（消せない で止まる）。開けるのは 行を消す の開け。"""
+        消さない("行を消す")
+
+    def _行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
+        """実の口と同じ: 全部の行を照らしてから（1 行でも違えば 版が違う で何も消さない）、後ろの行から 1 回で消す。"""
+        行たち = 行たちを照らす(行たち)
+        if not 行たち:
+            return
+        表 = self._在るタブ(シートid, タブ)
+        for n, 読んだ in 行たち:
+            if not 同じ行(表[n - 1] if n <= len(表) else [], 読んだ):
+                raise 版が違う(f"「{タブ}」の {n} 行目が読んだ時と違う＝どの行も消さない。読み直して組み直す")
+        for n, _ in sorted(行たち, reverse=True):
+            if n <= len(表):
+                del 表[n - 1]
         self._変えた(シートid)
