@@ -99,27 +99,27 @@ def test_採用欄の同じ外部計画は一部のセルを書いた中断か�
     d, r, path, plan, grids = _採用欄の案(tmp_path)
     expected = qa.採用欄を補う手順(grids, plan)["格子"]
     args = ["--採用欄の補完", str(path)]
-    original = d.表へ書く
-    target = 移.範囲(qa.Driveのタブ("振り分け"), "K2:L2")
+    original = d.表へまとめて書く
+    target = 移.範囲(qa.Driveのタブ("振り分け"), "K2")
 
-    def 一つ書いて止まる(i, 範囲, 値, **kwargs):
-        if 範囲 == target:
-            original(i, 移.範囲(qa.Driveのタブ("振り分け"), "K2"), [[値[0][0]]], **kwargs)
-            raise RuntimeError("作り物の一部適用後の中断")
-        original(i, 範囲, 値, **kwargs)
+    def 一つ書いて止まる(i, 書く, **kwargs):
+        # 束が大きくて分けて送る途中の中断（K2 から始まる行の最初の 1 セルまで入った所で止まる）を作る
+        for 範囲, 値 in 書く:
+            d.表へ書く(i, 範囲, [[値[0][0]]] if 範囲.split(":")[0] == target else 値)
+        raise RuntimeError("作り物の一部適用後の中断")
 
     before = _写し(d)
     assert _回す(d, r, *args) == 0 and _写し(d) == before
     out = _出た(capsys)
     assert out["採用欄を補うセルの数"] == 3
-    monkeypatch.setattr(d, "表へ書く", 一つ書いて止まる)
+    monkeypatch.setattr(d, "表へまとめて書く", 一つ書いて止まる)
     assert _回す(d, r, *args, "--当てる", "--印", out["印"]) == 3
     capsys.readouterr()
     histories = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(移.記録の頭)]
     assert [x["状態"] for x in histories] == ["止まった"]
     partial = d.物[_本(d)]["タブ"][qa.Driveのタブ("振り分け")][1]
     assert partial[10] == "答えの原本/作り物.txt" and partial[11] == ""
-    monkeypatch.setattr(d, "表へ書く", original)
+    monkeypatch.setattr(d, "表へまとめて書く", original)
     assert _回す(d, r, *args) == 0
     out = _出た(capsys)
     assert out["採用欄を補うセルの数"] == 1 and out["採用欄の同値の数"] == 2
@@ -154,16 +154,15 @@ def test_採用欄の補完入口は不正な全体計画なら控えも書か�
 def test_採用欄の補完は未対象の原文も読戻しで一字違えば完了にしない(tmp_path, capsys, monkeypatch):
     d, r, path, _, _ = _採用欄の案(tmp_path)
     args = ["--採用欄の補完", str(path)]
-    original = d.表へ書く
+    original = d.表へまとめて書く
 
-    def 原文の末尾が変わる(i, 範囲, 値, **kwargs):
-        original(i, 範囲, 値, **kwargs)
-        if 範囲 == 移.範囲(qa.Driveのタブ("振り分け"), "K2:L2"):
-            d.物[i]["タブ"][qa.Driveのタブ("答え")][1][qa.見出し("答え").index("回答")] += " "
+    def 原文の末尾が変わる(i, 書く, **kwargs):   # 書いた直後に、書かないセル（答えの原文）が一字変わる
+        original(i, 書く, **kwargs)
+        d.物[i]["タブ"][qa.Driveのタブ("答え")][1][qa.見出し("答え").index("回答")] += " "
 
     assert _回す(d, r, *args) == 0
     stamp = _出た(capsys)["印"]
-    monkeypatch.setattr(d, "表へ書く", 原文の末尾が変わる)
+    monkeypatch.setattr(d, "表へまとめて書く", 原文の末尾が変わる)
     assert _回す(d, r, *args, "--当てる", "--印", stamp) == 3
     capsys.readouterr()
     histories = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(移.記録の頭)]
@@ -270,21 +269,21 @@ def test_参照の書込み後に止まっても2つの欄は揃い再開で重�
     行 = [""] * len(g[0])
     行[j], 行[w] = "マスタ/支給控除の項目/割増の基礎", "作り物の手当"
     g.append(行)
-    元 = d.表へ書く
-    対象 = f"'{qa.Driveのタブ('振り分け')}'!A{len(g)}"
+    元 = d.表へまとめて書く
+    対象 = f"'{qa.Driveのタブ('振り分け')}'!"
 
-    def 書いて止まる(i, 範囲, 値, **kwargs):
-        元(i, 範囲, 値, **kwargs)
-        if 範囲 == 対象:
+    def 書いて止まる(i, 書く, **kwargs):   # 束は書けたが応答の前に切れた
+        元(i, 書く, **kwargs)
+        if any(範囲.startswith(対象) and 範囲.endswith(str(len(g))) for 範囲, _ in 書く):
             raise RuntimeError("作り物の応答前の中断")
 
-    monkeypatch.setattr(d, "表へ書く", 書いて止まる)
+    monkeypatch.setattr(d, "表へまとめて書く", 書いて止まる)
     assert _回す(d, r) == 0
     印 = _出た(capsys)["印"]
     assert _回す(d, r, "--当てる", "--印", 印) == 3
     capsys.readouterr()
     assert (g[-1][j], g[-1][w]) == ("マスタ/支給控除の項目/作り物の手当/割増の基礎", "割増の基礎")
-    monkeypatch.setattr(d, "表へ書く", 元)
+    monkeypatch.setattr(d, "表へまとめて書く", 元)
     assert _回す(d, r) == 0
     out = _出た(capsys)
     assert out["前の形の項目の行の振り分けの数"] == 0
@@ -293,14 +292,13 @@ def test_参照の書込み後に止まっても2つの欄は揃い再開で重�
 
 def test_別の有効な反映先へ化けた書込みは読戻しで未完了にする(capsys, monkeypatch):
     d, r = _組む()
-    元 = d.表へ書く
+    元 = d.表へまとめて書く
 
-    def 違う値を書く(i, 範囲, 値, **kwargs):
-        if 値 == [[qa.事務所待ち]]:
-            値 = [[qa.反映しない]]
-        元(i, 範囲, 値, **kwargs)
+    def 違う値を書く(i, 書く, **kwargs):   # 束の中の お客さん待ち→事務所待ち のセルが別の有効な値へ化けて入る
+        書く = [(範囲, [[qa.反映しない if v == qa.事務所待ち else v for v in r] for r in 値]) for 範囲, 値 in 書く]
+        元(i, 書く, **kwargs)
 
-    monkeypatch.setattr(d, "表へ書く", 違う値を書く)
+    monkeypatch.setattr(d, "表へまとめて書く", 違う値を書く)
     assert _回す(d, r) == 0
     印 = _出た(capsys)["印"]
     assert _回す(d, r, "--当てる", "--印", 印) == 3
@@ -532,7 +530,7 @@ def test_項目の行のタブを指す前の形の振り分けを今の形へ�
 def _最初の表の書きで落とす(d, 頭):
     """最初の表の書きの時に 9_履歴 の記録（頭で引く）を写して落とす作り物 → 写しの dict（"記録": [記録の中身]）。"""
     見た = {}
-    for m in ("表へ書く", "表へ足す", "タブを足す", "行を消す", "式を書く", "格子を広げる"):
+    for m in ("表へ書く", "表へまとめて書く", "表へ足す", "タブを足す", "行を消す", "式を書く", "格子を広げる"):
         def 落ちる(*a, **k):
             見た.setdefault("記録", [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(頭)])
             raise RuntimeError("作り物の落ち")
@@ -836,3 +834,14 @@ def test_回答日の列を起こす所に字が在れば書かない(capsys):
     assert _回す(d, r) == 0
     out = _出た(capsys)
     assert out["回答日の列"].startswith("起こせない") and _写し(d) == 前
+
+
+def test_当てるは質問と回答へ1度のまとめた書きで直し_読み返しはタブ全部を1度で読む(capsys):
+    d, r = _組む()
+    assert _回す(d, r) == 0
+    印 = _出た(capsys)["印"]
+    d.呼びを数え直す()
+    assert _回す(d, r, "--当てる", "--印", 印) == 0
+    数 = d.呼びの数()
+    # 問い・振り分けの何行を直しても書きは 1 度・塊も 1 つ（前の値の確かめと読み返しは塊ごとに口の中で 1 度）
+    assert 数.get("表へまとめて書く") == 1 and 数.get("表へまとめて書く の塊") == 1 and not 数.get("表へ書く") and not 数.get("表へ足す")

@@ -35,6 +35,7 @@ if str(根の場所) not in sys.path:
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
+from 芯.字 import 列の字 as 列字  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 管理表 import 管理表 as 表  # noqa: E402
@@ -51,6 +52,19 @@ from 芯 import 支給月の字  # noqa: E402
 
 class 止める(RuntimeError):
     """印が違う・管理表が無い。訳に id を入れない。"""
+
+def _終わりまで(書く: list) -> list:
+    """[(範囲, 値)] の頭のセルだけの範囲に終わりを付ける（'タ'!A5 → 'タ'!A5:F7）。まとめ書きの前の値の照らしと読み返しは
+    渡した範囲だけを読む＝頭のセルだけでは 1 つのセルしか照らさない（Sheets の batchGet と同じ）。"""
+    out = []
+    for r, v in 書く:
+        頭, _, セル = r.rpartition("!")
+        if ":" not in セル:
+            行, 列 = drive口.要る格子(セル, v)
+            r = f"{頭}!{セル}:{列字(列)}{行}"
+        out.append((r, v))
+    return out
+
 
 
 def _年月(v) -> str | None:
@@ -315,16 +329,23 @@ def 移す(口, 根id: str, 規則: dict | None, *, 当てる: bool = False, 印
         return out
     out["控え"] = 置き場の口.事務所の物を控える(口, 根id, 名, 今)
     h = 表.見出し(表.月の表)
+    読んだ = 今の月の表 or []
+    書く, 前の値 = [], []   # 月の表 のタブへ 1 回で書く（書く前の値の照らしと読み返しは束ごとに 1 回）
     if 今の見出し is None:   # タブが無い・見出しの無い空のタブ＝型の見出しを書いてから足す
         if 月のタブ not in タブたち:
             口.タブを足す(sid, [月のタブ])
-        行の数, 列の数 = 口.格子を読む(sid).get(月のタブ, drive口.新しいタブの格子)
-        if len(h) > 列の数:
-            口.格子を広げる(sid, 月のタブ, 行の数, len(h))
-        口.表へ書く(sid, drive口.範囲(月のタブ, "A1"), [h])
+        書く.append((drive口.範囲(月のタブ, "A1"), [h]))
+        前の値.append(読んだ[:1])
     else:
         h = 今の見出し   # 在るタブへは今の見出しの並びで足す（型の並びで足すと事務所が並べ替えた列へずれて入る）
-    口.表へ足す(sid, drive口.範囲(月のタブ), [[r.get(k, "") for k in h] for r in 案["足す"]])
+    n = max(len(読んだ), 1) + 1   # 足す行は読んだ最後の行の次（見出しだけ・空のタブは 2 行目）
+    足す = [[r.get(k, "") for k in h] for r in 案["足す"]]
+    書く.append((drive口.範囲(月のタブ, f"A{n}"), 足す))
+    前の値.append([])
+    行の数, 列の数 = 口.格子を読む(sid).get(月のタブ, drive口.新しいタブの格子)
+    if len(h) > 列の数 or n + len(足す) - 1 > 行の数:
+        口.格子を広げる(sid, 月のタブ, max(行の数, n + len(足す) - 1), max(列の数, len(h)))
+    口.表へまとめて書く(sid, _終わりまで(書く), 前の値=前の値)
     記録 = {"いつ": 今.isoformat(), "命令": "道具/移し/月の表.py", "印": 今の印, "控え": out["控え"], "規則": 規則の名,
           "足した数": len(案["足す"]), "顧客ID": sorted({r["顧客ID"] for r in 案["足す"]}), "当てない": 案["当てない"]}
     履歴 = 型の口.名("履歴")

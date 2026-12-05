@@ -87,15 +87,15 @@ def test_二個目まで保存して記録だけ止まったら最初の記録�
 def test_成果物の値保存後の応答欠落は取得済みのIDと予定内容で保存物を回収する(monkeypatch, error):
     d, p = 元.置き場を作る()
     元.移せる(d)
-    write = d.表へ書く
+    write = d.表へまとめて書く
 
-    def 保存して応答だけ落とす(fid, area, rows):
-        result = write(fid, area, rows)
+    def 保存して応答だけ落とす(fid, 書く, **k):
+        result = write(fid, 書く, **k)
         if d.物[fid]["親"] == p["2_出す物"]:
             raise error("作り物の成果物の応答欠落")
         return result
 
-    monkeypatch.setattr(d, "表へ書く", 保存して応答だけ落とす)
+    monkeypatch.setattr(d, "表へまとめて書く", 保存して応答だけ落とす)
     code, out = 元.出す.出す(d, p, "2099-01", "給与", 回す=元.回す口())
     assert code == 2 and out["結果保存"] == "一部完了" and out["成果物照合"] == "完了", out
     assert out["残った物"][0]["中身"] == "書けた" and len(out["保存した根拠"]["出した物"]) == 1
