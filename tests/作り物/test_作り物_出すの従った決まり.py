@@ -1,12 +1,12 @@
-"""見張り: 出す の返り（JSON）に、その回が従った決まり（パックの版と、読んだ 作業のルール.md の中身の指紋）が載る。
+"""見張り: 出す の返り（JSON）に、その回が従った決まり（パックの版）が載る。決まりの md は読まない・要らない。
 値は作り物だけ。
 
 根: 出口/出す.py は出した物の名・版・リンクだけを返し、どの決まりで計算した結果かを残さなかった（前の決まり「作業の記録に
 従った決まりを残す」の行き先が無い）。決まりの md は後から書き換わる＝出した後には、どの版の決まりで出したかを辿れない。
 決め: パックは返りに 従った決まり を載せる（中身は載せず指紋だけ・会社の語を出さない）。作業の記録へ置くのは殻（〔口: 記録を置く〕）。
-注入: 置き場から 1 命令で回す → 従った決まり がパックの版と 作業のルール.md の指紋を持つ。md の 1 字を変えると指紋が変わる。
+決めの直し: 決まりの md（作業のルール.md）は LLM がそのまま読む物＝コードは読まず、指紋も載せない。md が無くても月は回る。
+注入: 置き場から 1 命令で回す（1_決まり に md を置かない）→ 出した＝True で、従った決まり はパックの版だけ。
 """
-import hashlib
 import importlib.util
 import json
 import sys
@@ -24,10 +24,6 @@ _s.loader.exec_module(頭)
 from 出口 import 版の口  # noqa: E402  出す が読む口と同じ 1 つの正本（git の版の印・読めない時だけ CHANGELOG）
 
 
-def _指紋(字: str) -> str:
-    return "sha256:" + hashlib.sha256(字.encode("utf-8")).hexdigest()[:16]
-
-
 def _回す(monkeypatch, capsys, 会社の値):
     import drive口
     from 月次 import 段の関所 as 関
@@ -40,16 +36,8 @@ def _回す(monkeypatch, capsys, 会社の値):
     return out
 
 
-def test_返りに従った決まりがパックの版と作業のルールの指紋で載る(monkeypatch, capsys):
+def test_mdが無くても回り_返りに従った決まりがパックの版だけで載る(monkeypatch, capsys):
     値 = 頭._会社の値()
+    assert "作業のルール" not in 値   # 作り物の置き場に md を置かない（空の md を作って回したのではない）
     out = _回す(monkeypatch, capsys, 値)
-    assert out["従った決まり"] == {"パックの版": 版の口.パックの版(),
-                               "作業のルール": _指紋(値["作業のルール"])}, out
-
-
-def test_mdを1字変えると指紋が変わる(monkeypatch, capsys):
-    a = _回す(monkeypatch, capsys, 頭._会社の値())["従った決まり"]
-    値 = 頭._会社の値()
-    値["作業のルール"] += "\n"
-    b = _回す(monkeypatch, capsys, 値)["従った決まり"]
-    assert a["パックの版"] == b["パックの版"] and a["作業のルール"] != b["作業のルール"]
+    assert out["従った決まり"] == {"パックの版": 版の口.パックの版()}, out

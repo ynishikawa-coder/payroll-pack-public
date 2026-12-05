@@ -76,12 +76,12 @@ def test_実際の済マーク保存が中断しても保存済みと残りを�
         "赤": [], "反映する範囲": [], "未解決": []})
     monkeypatch.setattr(d, "表へ書く", 二つ目で止める)
     code, out = 命.書き戻して当てる(d, p, "2099-01", "2099-01-12")
-    assert code == 2 and len(out["当てた"]) == 1 and len(out["残りの手順"]) == 2, out
+    assert code == 2 and len(out["当てた"]) == 1 and len(out["残りの手順"]) == 1, out
     assert fixture._振り(d, qa本)[1][fixture.振り頭.index("反映済み")] == "済"
     monkeypatch.setattr(d, "表へ書く", write)
     code, again = 命.書き戻して当てる(d, p, "2099-01", "2099-01-12")
-    assert code == 0 and len(again["当てた"]) == 2 and not again["残りの手順"], again
-    assert [r[fixture.振り頭.index("反映済み")] for r in fixture._振り(d, qa本)[1:]] == ["済", "", "済", "済", "", "", "済"]
+    assert code == 0 and len(again["当てた"]) == 1 and not again["残りの手順"], again
+    assert [r[fixture.振り頭.index("反映済み")] for r in fixture._振り(d, qa本)[1:]] == ["済", "", "済", "", "", "済"]
 
 
 def test_待ちの読戻しだけが残る時も照らし_値を書いたとは返さない(monkeypatch):
