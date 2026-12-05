@@ -207,7 +207,7 @@ def test_確定勤怠の承認は同じ人日支給月と原本と問いだけ�
     tab, original, common = _準備(tmp_path)
     result = 月次.答えを確定した勤怠へ(月, 社, tab, original, _回答(), **common)
     raw = 月次.読んだままの勤怠を作る(月, 社, tab, original, **{k: v for k, v in common.items() if k != "顧客ID"})
-    proof = 月次._直した訳の照らしの元("", _回答(done=True), 社, 支給月=月)
+    proof = 月次._直した訳の照らしの元(_回答(done=True), 社, 支給月=月)
     p = proof["問いの確認範囲"][0]
     if change == "person":
         p["確認範囲"][0]["対象"] = "0002"
@@ -355,7 +355,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     book = qa.表(policy.問いたち + daily.問いたち, policy.答えたち + daily.答えたち, policy.振り分けたち + daily.振り分けたち)
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社,
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed.get("赤"), closed
     daily_stops = [x for x in closed["止まり"] if x.get("発生した場面")]
@@ -376,7 +376,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     confirmed = {k: [*v, *result[k][1:]] for k, v in confirmed.items()}
     closed = 月次.月を締める(月, 社, tab, **confirmed,
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社,
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
     assert not closed["止まり"], closed
     written = next((x for x in closed["書く行"] if x["NO"] == 人), None)
@@ -404,7 +404,7 @@ def _回答済み月を作る(tmp_path, book):
 def _月を締める(tab, raw, confirmed, common, book):
     return 月次.月を締める(月, 社, tab, **{k: 月次.台帳の形.表にする(k, rows) for k, rows in confirmed.items()},
         読んだままの勤怠=raw["読んだままの勤怠"], 読んだままの勤怠の区間=raw["読んだままの勤怠の区間"],
-        質問と回答=book, 顧客ID=社, 作業のルール="# 作り物\n",
+        質問と回答=book, 顧客ID=社,
         締めた日="2027-02-28", パックの版=版の口.パックの版(), 置き場=common["置き場"])
 
 
@@ -436,6 +436,28 @@ def test_反映後に別の事実を変えても出勤の回答を万能な根�
     assert 人 in {x["NO"] for x in closed["止めた人"]}, closed
     assert 人 not in {x["NO"] for x in closed["書く行"]}, closed
     assert any(x["NO"] == 人 and "日の出勤の扱い" in str(x["訳"]) for x in closed["止めた人"]), closed
+
+
+@pytest.mark.parametrize("piece", ["始業を直した", "問い：Q-作-出勤", "読み直し:2027-02-20"])
+def test_頭の無い片や頭に似た片を出勤の回答の外の根拠に数えない(tmp_path, piece):
+    book = _回答(done=True)
+    tab, raw, confirmed, common = _回答済み月を作る(tmp_path, book)
+    a = next(x for x in confirmed["確定した勤怠"] if (x["NO"], x["日付"]) == (人, 日))
+    a["所定の始業"] = "12:11"
+    a["直した訳"] += f"、{piece}"
+    if piece.startswith("問い："):  # 頭に似た片は台帳の形で止まる（書く行へ出ない）
+        with pytest.raises(月次.台帳の形.台帳の形の誤り, match="頭が"):
+            _月を締める(tab, raw, confirmed, common, book)
+        return
+    closed = _月を締める(tab, raw, confirmed, common, book)
+    assert 人 in {x["NO"] for x in closed["止めた人"]}, closed
+    assert 人 not in {x["NO"] for x in closed["書く行"]}, closed
+    assert any(x["NO"] == 人 and "日の出勤の扱い" in str(x["訳"]) for x in closed["止めた人"]), closed
+
+
+def test_頭に似た片は直した訳の形の誤り():
+    assert 月次.勤怠の照らし.直した訳の形の誤り("問い：Q1、原本 :a!b!A1")
+    assert not 月次.勤怠の照らし.直した訳の形の誤り("問い:Q1、読み直し:2026-01-01、決まり:端数、⟦答え⟧")
 
 
 def test_同じ日の別の採用済み休憩回答がある修正は出勤回答と併用して締められる(tmp_path):

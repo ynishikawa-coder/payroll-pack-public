@@ -23,7 +23,7 @@ _spec = importlib.util.spec_from_file_location("頭から終わりまで_作り�
 作 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(作)
 
-from 月次_試験の例 import 作業のルールの字, 例の問い, 例の振り分け, 例の表  # noqa: E402
+from 月次_試験の例 import 例の問い, 例の振り分け, 例の表  # noqa: E402
 import 作り物の顧客ID as 顧客  # noqa: E402
 
 手, 出す = 置.手, 置.出す
@@ -84,7 +84,6 @@ def _会社の値(締めの状態: dict | None = None, 質問と回答=None):
     return {"マスタ": タブ,
             "台帳": {**台帳, "読んだままの勤怠": 読["読んだままの勤怠"], "読んだままの勤怠の区間": 読["読んだままの勤怠の区間"],
                      "締まった勤怠": _締まった勤怠(C, 締めの状態)},
-            "作業のルール": 作業のルールの字(),
             "質問と回答": 例の表() if 質問と回答 is None else 質問と回答}
 
 

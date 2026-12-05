@@ -911,4 +911,4 @@ def test_許しの一覧の誤りを見つけられる(tmp_path):
     assert 命令を借りる所(tmp_path) == []
     # 今の repo: 3 つの入口は形・在る・Drive を開く が通り、drive口/・tests/・表の命令の外で消しの名を書く所が無い
     assert 消しの在りか() == []
-    assert 許しの誤り([f"Bash(python3 {p}:*)" for p in ("出口/出す.py", "月次/段の関所.py", "月次/決まりのmdを書き換える.py")]) == []
+    assert 許しの誤り([f"Bash(python3 {p}:*)" for p in ("出口/出す.py", "月次/段の関所.py")]) == []
