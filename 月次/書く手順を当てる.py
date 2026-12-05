@@ -68,6 +68,7 @@ exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -88,7 +89,6 @@ from 管理表 import 管理表 as 表  # noqa: E402  月の表 のタブの名�
 
 def _作った印(fid: str) -> str:
     """この命令が作ったシートの印（id から引いた 16 字＝id を出さずに、引き直した物が作った物かを照らす）。"""
-    import hashlib
     return hashlib.sha256(fid.encode("utf-8")).hexdigest()[:16]
 
 
@@ -145,13 +145,15 @@ def _頼みの訳(x: dict) -> str | None:
 
 _置き場の表 = ("管理表", "置き場")   # 置き場の行を消す の行が在る所（drive口/置き場.py の 登録を読む と同じ表）
 _字のまま = (None, "", "RAW")
-# file を移す が移す前に file へ書く印の鍵（値＝移す元の 親の id/名）。移した後で名を変える前に落ちた後の打ち直しは、後のフォルダに
-# 前の名で在る file のこの印が この手順の移す元 と同じ時だけ名を変える（同じ名の別の file を取り違えない）
-移す元の印 = "給与のパック_移す元"
+# file を移す が移す前に file へ書く印の鍵（値＝移す元の 親の id/名 の指紋）。移した後で名を変える前に落ちた後の打ち直しは、後のフォルダに
+# 前の名で在る file のこの印が この手順の移す元 と同じ時だけ名を変える（同じ名の別の file を取り違えない）。
+# 鍵の字は drive口.印の鍵の字 だけ（日本語の鍵は Google が 403 で拒む）。値は 親の id/名 そのままだと日本語の長い名で
+# 鍵と値の上限（drive口.印の上限）を越えるので、sha256 の頭 32 字（同じ移す元かを比べるだけ＝中身は読まない）にする。
+移す元の印 = "payroll_move_src"
 
 
 def _移す元(親id: str, 名: str) -> str:
-    return f"{親id}/{名}"
+    return hashlib.sha256(f"{親id}/{名}".encode("utf-8")).hexdigest()[:32]
 
 
 class _止める(Exception):

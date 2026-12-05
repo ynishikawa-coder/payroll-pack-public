@@ -5,7 +5,7 @@ import copy
 import itertools
 
 from drive口 import (Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
-                    塊に割る, 書いた所が同じか, 行たちを照らす, 読み直しが違う, 途中まで書いた, 約束の名)
+                    塊に割る, 書いた所が同じか, 印が拒まれる, 印の外れ, 行たちを照らす, 読み直しが違う, 途中まで書いた, 約束の名)
 
 フォルダのmime = "application/vnd.google-apps.folder"
 シートのmime = "application/vnd.google-apps.spreadsheet"
@@ -508,6 +508,9 @@ class 作り物のDrive:
             raise 見つからない("file が無い")
         if not isinstance(鍵, str) or not 鍵.strip() or not isinstance(値, str):
             raise ValueError("印の鍵・値は字（鍵は空でない）")
+        外れ = 印の外れ(鍵, 値)
+        if 外れ:   # 実の Drive と同じ所で拒む（素通しにすると日本語の鍵でも試験が緑になり、本番で初めて 403 で落ちる）
+            raise 印が拒まれる(外れ)
         self.物[file_id].setdefault("印", {})[鍵] = 値
         self._変えた(file_id)
 

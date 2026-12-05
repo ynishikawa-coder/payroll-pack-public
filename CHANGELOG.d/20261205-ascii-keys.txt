@@ -1,0 +1,3 @@
+- Drive の印（appProperties）の鍵を ASCII にした（書く窓の札＝payroll_write_lock・移す元＝payroll_move_src）。日本語の鍵は Google が 403 で拒み、本番の Drive へ書けなかった。古い日本語の鍵は読まず消さない。
+- 移す元の印の値を 親の id/名 の指紋（sha256 の頭 32 字）にした（日本語の長い名で鍵と値の上限 124 bytes を越えない）。
+- 作り物の Drive が印の鍵の字と上限を実の Drive と同じく照らし、外れると拒む。

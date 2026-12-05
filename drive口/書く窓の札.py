@@ -28,10 +28,9 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-札の印 = "書く窓の札"   # 事務所の根のフォルダの印（appProperties）の鍵
+札の印 = "payroll_write_lock"   # 事務所の根のフォルダの印（appProperties）の鍵（字は drive口.印の鍵の字 だけ＝日本語は Google が 403 で拒む）
 長さの既定 = 600.0   # 秒。取ってから・延ばしてから、この秒の間は他の窓が取れない
 落ち着く秒の既定 = 2.0   # 書いてから読み直すまで待つ秒（同時に書いた窓どうしの後先を決める）
-_印の上限 = 124   # Drive の appProperties は鍵と値の UTF-8 の和が 124 bytes まで
 _日本 = timezone(timedelta(hours=9))
 _隠れた消し = ("_行を消す", "_タブを消す", "_行をまとめて消す")   # 書く面の外で Drive を変える実の口の消し（消しを開く が呼ぶ）
 
@@ -90,8 +89,9 @@ class 書く窓の札:
                  落ち着く秒: float = 落ち着く秒の既定, 時計=None, 眠る=None, 試す数: int = 3) -> None:
         self._口, self._根 = 口, 根id
         self.窓 = 窓 or 窓の名()
-        if len(札の印.encode("utf-8")) + len(_値にする(self.窓, 0).encode("utf-8")) > _印の上限:
-            raise ValueError("窓の名が長すぎて札の印に収まらない（Drive の印は鍵と値で 124 bytes まで）")
+        from drive口 import 印の上限, 印の外れ
+        if 印の外れ(札の印, _値にする(self.窓, 0)):
+            raise ValueError(f"窓の名が長すぎて札の印に収まらない（Drive の印は鍵と値で {印の上限} bytes まで）")
         self.長さ, self.落ち着く秒, self.試す数 = 長さ, 落ち着く秒, 試す数
         self._時計 = 時計 or time.time
         self._眠る = 眠る or time.sleep
