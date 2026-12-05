@@ -224,6 +224,27 @@ def 範囲(タブ: str, セル: str = "A1:ZZ") -> str:
 頼みの上限 = 2_000_000   # Sheets の 1 つの頼みの大きさの上限（byte・Google の決まりの 2MB）。まとめて書く頼みはこれで塊に割る
 
 
+# file の印（Drive の appProperties）の決まりの正本（ここ 1 か所。作り物の口が照らし、印を書く使う側が大きさを測る）。
+# Google の答え: 「Property and app property keys may contain only the letters a-z and A-Z, the numbers 0-9, and the
+# characters .!@$%^&*()-_/」＝鍵に日本語を入れると PATCH files が 403 で落ちる（v0.74.0 で本番の Drive へ札が書けなかった）。
+# 大きさは鍵と値の UTF-8 の和が 124 bytes まで（越えれば拒まれる）。
+印の鍵の字 = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!@$%^&*()-_/")
+印の上限 = 124
+
+
+class 印が拒まれる(PermissionError):
+    """印の鍵が Google の字の決まりを外れた・鍵と値が上限を越えた（実の Drive は 403 で拒む。作り物も同じ所で拒む）。"""
+
+
+def 印の外れ(鍵: str, 値: str) -> str | None:
+    """印の鍵と値が Drive の決まりを外れていれば訳（鍵の字の外れ・大きさ）を、守っていれば None を返す。"""
+    if not 鍵 or not set(鍵) <= 印の鍵の字:
+        return "印の鍵は a-z A-Z 0-9 と .!@$%^&*()-_/ だけ（Google は 403 で拒む）"
+    if len(鍵.encode("utf-8")) + len(値.encode("utf-8")) > 印の上限:
+        return f"印の鍵と値は UTF-8 の和で {印の上限} bytes まで"
+    return None
+
+
 class 読み直しが違う(RuntimeError):
     """書いた後に読み直した値が書いた値と違う（訳に id・値を入れない）。"""
 
