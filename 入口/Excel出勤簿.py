@@ -46,4 +46,12 @@ def 読む(表: dict, 文脈) -> 口.結果:
     誰の = {k: 口.名の出た人(k, 順) for k in メモ}   # 名の出たメモはその人だけ・名の出ないメモは表の全員
     表たち = [{"勤怠の表記": n, "原本の名前": 表["原本の名前"], "見出し": 見出し, "行": 人[n],
              "メモ": [k for k in メモ if n in 誰の[k]]} for n in 順]
+    if 表.get("読み2") is not None:   # 2 つ目の読みも同じ 氏名 の欄で人ごとに分ける（落とすと手書きの人が 二つの読みが無い で止まる）
+        人2 = {}
+        for 行 in 表["読み2"]:
+            name = str(行[i] if i < len(行) else "").strip()
+            if name:
+                人2.setdefault(name, []).append([v for j, v in enumerate(行) if j != i])
+        for t in 表たち:
+            t["読み2"] = 人2.get(t["勤怠の表記"], [])
     return _日の表.人ごとに読む(表たち, 文脈, 種別, rw, 原本の時間の語=原本の時間の語)

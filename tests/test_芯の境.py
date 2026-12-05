@@ -91,7 +91,7 @@ def test_外へのimportを見つける(tmp_path):
     (d / "悪い.py").write_text(
         "import 入口.勤怠\n"
         "from 出口 import 明細\n"
-        "from ...道具 import 答え合わせ\n"
+        "from ...道具 import 寄せ\n"
         "import importlib\n"
         "m = importlib.import_module('確認ページ.確認ページ')\n"
         "n = __import__('管理表')\n"
