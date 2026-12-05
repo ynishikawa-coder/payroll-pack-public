@@ -42,9 +42,15 @@ def test_命令が見つかる():
     assert len(_命令たち()) >= 20
 
 
+_部品 = {Path("道具/移し") / f"{名}.py": 名 for 名 in
+       ("事務所の設定", "対応表", "月の表", "質問と回答", "名の付け直し", "事務所を起こす")}
+
+
 @pytest.mark.parametrize("命令", _命令たち(), ids=str)
 def test_知らない旗は64で返る(命令):
-    if 命令.name == "__main__.py":
+    if 命令 in _部品:   # 移しの部品は単独で回らず 移しを当てる --部品 <名> でだけ回る（形を書く命令は 1 つ）
+        cmd = [sys.executable, str(根 / "道具" / "移しを当てる.py"), "--部品", _部品[命令], "--知らない旗"]
+    elif 命令.name == "__main__.py":
         cmd = [sys.executable, "-m", ".".join(命令.parent.parts), "--知らない旗"]
     else:
         cmd = [sys.executable, str(根 / 命令), "--知らない旗"]

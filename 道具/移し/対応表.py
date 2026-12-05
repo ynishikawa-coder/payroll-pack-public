@@ -25,7 +25,7 @@
 
 出す字に Drive の id・鍵・人の名を入れない（社員ID・番号・欄の字・行の番号・数だけ）。
 
-使い方: python 道具/移し/対応表.py --支給年月 <YYYYMM> [--会社 <顧客ID>] [--根 <事務所の根の id>]
+使い方: python 道具/移しを当てる.py --部品 対応表 --支給年月 <YYYYMM> [--会社 <顧客ID>] [--根 <事務所の根の id>]
                                  [--当てる --印 <乾いた回しの印>] [--代理の人の変数名 <変数名>]
   --支給年月 は「この月の計算から 対応表 を読む」月（説明と記録に書く）。
   根は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は drive口.開く が環境から読む（値は出さない）。
@@ -434,7 +434,7 @@ def 照らす(場) -> None:
         数[c] = 数.get(c, 0) + 1
     for c, n in 数.items():
         r.誤り(c, "6_つなぎ に移す行が残る",
-               f"{n} 行・道具/移し/対応表.py --支給年月 <YYYYMM> --会社 {c} で {_マスタのタブ('対応表')} へ移す（既定は乾いた回し）")
+               f"{n} 行・道具/移しを当てる --部品 対応表 --支給年月 <YYYYMM> --会社 {c} で {_マスタのタブ('対応表')} へ移す（既定は乾いた回し）")
     for e in 計画["誤り"]:
         r.誤り(事務所, "対応表の移しが読めない", e)
 
@@ -444,7 +444,8 @@ def _訳(e: Exception) -> str:
     return drive口.訳(e, (止める, 置き場の口.引けない))
 
 
-def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
+def 回す(argv, *, 開く, 今: datetime | None = None) -> int:
+    """道具/移しを当てる.py --部品 対応表 の中身（開く＝移しを当てる の名で開いた移しの口を返す）。"""
     p = 口の引数.引数の読み(description=f"マスタの 6_つなぎ を {_マスタのタブ('対応表')} へ移す（既定は乾いた回し）")
     from 月次 import 月の表 as 月の表の口
     月の表の口.支給年月の引数(p, help=f"この月の計算から {_マスタのタブ('対応表')} を読む（6 桁の YYYYMM・例 202611）")
@@ -465,8 +466,7 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     今 = (今 or datetime.now(日本)).astimezone(日本)
     try:
         根id = 置き場の口.根を受け取る(a.根)
-        間 = drive口.移しを開く(口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名),
-                             "道具/移し/対応表.py")
+        間 = 開く(a.代理の人の変数名)
         表 = 読む(点.読む口(間), 根id)
     except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
         print(f"読めない: {_訳(e)}", file=sys.stderr)
@@ -492,6 +492,3 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
           f"・空にした行 {済み['空にした行の数']}・記録 9_履歴/{済み['記録']}")
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

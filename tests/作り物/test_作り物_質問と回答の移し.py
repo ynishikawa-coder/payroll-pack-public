@@ -23,6 +23,13 @@ def _読む(名, path):
 
 
 移 = _読む("質問と回答の移し", 根 / "道具" / "移し" / "質問と回答.py")
+
+_当s = importlib.util.spec_from_file_location("移しを当てる_質問と回答の部品", 根 / "道具" / "移しを当てる.py")
+_当 = importlib.util.module_from_spec(_当s)
+_当s.loader.exec_module(_当)
+def _部品(argv, *, 口, 今=None):
+    """部品は 道具/移しを当てる.py --部品 質問と回答 でだけ回る（形を書く命令は 1 つ）。"""
+    return _当.main(["--部品", "質問と回答", *argv], 口=口, 今=今)
 組 = _読む("移しの点検の試験_借り_質問と回答", Path(__file__).resolve().parents[1] / "移し" / "test_作り物_移しの点検.py")
 組.書けない作り物 = 作り物のDrive
 今 = datetime(2099, 3, 10, 9, 30, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
@@ -66,7 +73,7 @@ def _写し(d):
 
 
 def _回す(d, r, *a):
-    return 移.main(["--根", r, *a], 口=d, 今=今)
+    return _部品(["--根", r, *a], 口=d, 今=今)
 
 
 def _出た(capsys):

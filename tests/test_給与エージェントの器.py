@@ -183,13 +183,16 @@ def 文書の命令(base: Path) -> list[tuple[str, str, str | None, list[str]]]:
                 continue
             頭 = 残り.split()
             口 = 頭[0] if 頭 and not 頭[0].startswith(("-", "<", "[", "|")) else None
+            if 頭[:1] == ["--部品"] and len(頭) > 1:   # 移しの部品（移しを当てる --部品 <名>）は部品の口の引数で照らす
+                口 = f"--部品 {頭[1]}"
+                名たち = [n for n in 名たち if n != "--部品"]
             out.append((f.relative_to(base).as_posix(), path, 口, 名たち))
     return out
 
 
 def _命令の引数(path: str, 口: str | None) -> tuple[set[str], set[str]]:
     """命令の --help から (今の名, 別名)。各行の最初の --名 が今の名・同じ行の後の --名 が別名。"""
-    args = [sys.executable, str(根 / path), *([口] if 口 else []), "--help"]
+    args = [sys.executable, str(根 / path), *(口.split() if 口 else []), "--help"]
     r = subprocess.run(args, capture_output=True, text=True, timeout=120, cwd=根)
     assert r.returncode == 0, f"{path} {口 or ''} --help が回らない: {r.stderr[-300:]}"
     今, 別 = set(), set()

@@ -175,7 +175,7 @@ def 照らす(場) -> None:
         数 = len(t["足す列"]) + len(t["セル"]) + len(t["足す行"])
         if 数:
             r.誤り(事務所, "事務所の設定 から写す物が残る",
-                   f"管理表「{名}」へ {数} 件・道具/移し/事務所の設定.py で写す（既定は乾いた回し）")
+                   f"管理表「{名}」へ {数} 件・道具/移しを当てる --部品 事務所の設定 で写す（既定は乾いた回し）")
         if t["違い"]:
             r.誤り(事務所, "事務所の設定 と管理表の値が違う",
                    f"管理表「{名}」の {len(t['違い'])} か所（列: {'・'.join(sorted({x['列'] for x in t['違い']}))}）・どちらが正か決めて管理表を直す")
@@ -229,7 +229,8 @@ def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
     return {"控え": 控え, "記録": 名, "写した": 数}
 
 
-def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
+def 回す(argv, *, 開く, 今: datetime | None = None) -> int:
+    """道具/移しを当てる.py --部品 事務所の設定 の中身（開く＝移しを当てる の名で開いた移しの口を返す）。"""
     p = 口の引数.引数の読み(description="前の本の既定・会社・置き場を管理表へ写す（既定は乾いた回し）")
     p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
@@ -241,8 +242,7 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
         return 2
     try:
         根id = 置き場の口.根を受け取る(a.根)
-        口 = drive口.移しを開く(口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名),
-                             "道具/移し/事務所の設定.py")
+        口 = 開く(a.代理の人の変数名)
         案 = 案を組む(口, 根id)
     except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
         print(f"止めた: {drive口.訳(e, (止める, 置き場の口.引けない))}", file=sys.stderr)
@@ -262,6 +262,3 @@ def main(argv=None, *, 口=None, 今: datetime | None = None) -> int:
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())
