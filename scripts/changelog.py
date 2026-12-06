@@ -18,7 +18,7 @@ CHANGELOG.d/<YYYYMMDD>-<話題>.txt を 1 つ足し（枝の名と同じ＝2 本
 
 型の版の番号は無い（版の関所）: 型の版はパックの版の印 vX.Y.Z の 1 つだけ（初期設定/型の口.版()）。型.json は `版` を
 持たず、断片も型の版を数えない（並んだ PR が番号を取り合わない）。型を変える PR は断片に `- 互換が切れる: ` の行を書く
-（scripts/型の検査.py が照らす）。前の形の `<型>の型の版 次` の行と 道具/寄せ/直し/未採番/ は赤。
+（scripts/型の検査.py が照らす）。前の形の `<型>の型の版 次` の行は赤。
 
 出す合図: 版は、出してよいと決めた記録（決定DB の行・「誰が出すか」の列に出す人 1 人）が在る時だけ出す。合図を
 持たずに版を出すと、止めた版が出て取り消せない（v0.58.0 は止める知らせの前に出た・原因の台帳）。`版` の口は合図の行の URL を
@@ -48,9 +48,8 @@ NAME_RE = re.compile(r"^\d{8}-[^\s/\\]+\.txt$")
 UNRELEASED_HEAD = "## 未リリース"
 UNRELEASED_TEXT = "記録は 1 PR に 1 つの file で `CHANGELOG.d/` に置く（書き方は `CHANGELOG.d/README.md`。ここには行を足さない）。版を出す時に `python3 scripts/changelog.py 版` が節にする。"
 VERSION_HEAD_RE = re.compile(r"^## \[(v\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})$")
-# 型の版の番号は無い（上の「型の版の番号は無い」）。前の形の行と置き場は赤にする。
+# 型の版の番号は無い（上の「型の版の番号は無い」）。前の形の行は赤にする。
 前の次_RE = re.compile(r"型の版 次")
-前の未採番 = "道具/寄せ/直し/未採番"
 
 
 def fragments(root: Path = ROOT) -> list[Path]:
@@ -95,7 +94,7 @@ def check(root: Path = ROOT) -> list[str]:
 
 
 def 前の番号の形(root: Path = ROOT) -> list[str]:
-    """型の版の番号を数えた前の形が残れば赤（`<型>の型の版 次` の行・未採番の置き場）。"""
+    """型の版の番号を数えた前の形が残れば赤（`<型>の型の版 次` の行）。"""
     errs = []
     for p in fragments(root):
         if not NAME_RE.match(p.name):
@@ -104,8 +103,6 @@ def 前の番号の形(root: Path = ROOT) -> list[str]:
             if 前の次_RE.search(line):
                 errs.append(f"{DIR_NAME}/{p.name}: 型の版は数えない（パックの版の印 1 つ）＝`型の版 次` を書かず、"
                             f"`- 互換が切れる: ` の行で何が変わったかを書く: {line[:40]}")
-    if (root / 前の未採番).exists():
-        errs.append(f"{前の未採番}/ は無い（直しの記録は 道具/寄せ/直し/<断片と同じ名>.json に番号無しで置く）")
     return errs
 
 

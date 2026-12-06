@@ -29,15 +29,18 @@ exit: 64＝使い方の誤り／0＝実行と管理表同期が済んだ（対�
 from __future__ import annotations
 
 import csv
+import hashlib
+import importlib.util
 import io
 import json
 import re
 import os
 import sys
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 根の場所 = Path(__file__).resolve().parents[1]
 if str(根の場所) not in sys.path:
@@ -48,6 +51,8 @@ import drive口  # noqa: E402
 from 出口 import 名と版, 版の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+from 芯.字 import 列の字 as _列字  # noqa: E402
+from drive口 import 置き場 as 置き場の口  # noqa: E402
 
 出す置き = 名と版.出す置き場   # 名は型の正本から引く（直に書かない）
 履歴置き = 名と版.履歴の置き場
@@ -1603,7 +1608,337 @@ def 締め直す(口, 置き場: dict, 支給月: str, NOたち: list[str], 理�
     return _結果と管理表を返す(口, 置き場, 支給月, "月", code, out, 工程="勤怠集計・確定", 変更=変更)
 
 
-def main(argv: list[str] | None = None) -> int:
+# ---------------------------------------------------------------- 写しを作る（出す.py --写しを作る）
+# 事務所の Drive（本番の根の下の木）を、本番の根の外のフォルダへ丸ごと写す。乾いた回し・試しの回しを本番に当てずに写しへ当てるための物。
+# 本番の木へは書かない（読むのは 子を並べる・タブを並べる・表を読む だけ）。書くのは写しの根の下だけ:
+#   1. 本番の根の下を全部たどる。写しの根が本番の根か本番の木の中なら、何も作らずに止める。
+#   2. 写しの根が空でなければ止める（2 度目の写しを混ぜない・回し直す時は新しい空のフォルダを渡す）。
+#   3. フォルダは同じ名で作り、フォルダの外の物は ファイルを複製する で丸ごと写す。ショートカットは写さない（数だけ出す）。
+#   4. 写したシートの全部のタブのセルで、本番の木の id を写しの id へ書き換える（変わるセルだけ）。式だけのタブ
+#      （型の口.式だけのタブか・質問と回答 の 0_一覧）は読まず書かない。本番の根の id そのものも写しの根の id へ書き換える。
+#   5. 写しの管理表「既定」に「写し」の印の行を書く（所は 型の口.Driveの版の所 の 写しの項目・書くのはこの節だけ）。
+#      作業中のパック（版に +未リリース）は、この印の在る Drive でだけ回る（drive口/置き場.py の照らし）。
+# 出す字は数だけ。名・id・鍵は出さない。版の照らし: 木をたどる前に drive口/置き場.py の 写しの元の物 で本番の版を照らす
+# （パックの版と同じか前の版の印なら写す・空・読めない・新しい版は 版が違う で止め、何も作らない）。写しは元の版の印のまま写る。
+# 使い方: python 出口/出す.py --写しを作る --写しの根 <写しのフォルダの id> [--根 <本番の事務所の根の id>]
+#   写すには --根 があっても環境の変数 PAYROLL_OFFICE_ROOT_ID が要る（書く窓の札の置き場）。写しの根の id も秘密と同じに扱う。
+#   終わりの値: 64＝使い方の誤り・0＝写した・2＝止めた。
+ショートカットのmime = "application/vnd.google-apps.shortcut"
+
+
+class 写せない(Exception):
+    """写しを作らずに止める訳（id・名を持たない）。"""
+
+
+def _終わりまで(書く: list) -> list:
+    """[(範囲, 値)] の頭のセルだけの範囲に終わりを付ける（'タ'!A5 → 'タ'!A5:F7）。まとめ書きの前の値の照らしと読み返しは
+    渡した範囲だけを読む＝頭のセルだけでは 1 つのセルしか照らさない（Sheets の batchGet と同じ）。"""
+    out = []
+    for r, v in 書く:
+        頭, _, セル = r.rpartition("!")
+        if ":" not in セル:
+            行, 列 = drive口.要る格子(セル, v)
+            r = f"{頭}!{セル}:{_列字(列)}{行}"
+        out.append((r, v))
+    return out
+
+
+def _たどる(口, 根id: str) -> list[tuple[str, str, dict]]:
+    """本番の根の下の物を親から先の順で [(親id, 種類, 物)] に並べる（読むだけ）。"""
+    out, 待ち = [], [根id]
+    while 待ち:
+        親 = 待ち.pop(0)
+        for x in 口.子を並べる(親):
+            out.append((親, x["mimeType"], x))
+            if x["mimeType"] == フォルダのmime:
+                待ち.append(x["id"])
+    return out
+
+
+def _列の字(n: int) -> str:
+    s = ""
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def 写す(口, 本番の根: str, 写しの根: str) -> dict:
+    """本番の根の下を写しの根の下へ写し、写したシートの本番の id を写しの id へ書き換える。数だけを返す。"""
+    if not 写しの根 or 写しの根 == 本番の根:
+        raise 写せない("写しの根が本番の根と同じ（本番へは写さない）")
+    置き場の口.写しの元の物(口, 本番の根, _前の既定のタブ)   # 本番の版を照らす（合わなければ 版が違う で止める・木をたどる前＝何も作らない）
+    物たち = _たどる(口, 本番の根)
+    if any(x["id"] == 写しの根 for _, _, x in 物たち):
+        raise 写せない("写しの根が本番の根の木の中に在る（本番の木へは写さない）")
+    if 口.子を並べる(写しの根):
+        raise 写せない("写しの根が空でない（2 度目の写しを混ぜない・新しい空のフォルダを渡す）")
+
+    # 書いた記録は写しの根の 9_履歴 へ（本番へは書かない・途中で止まっても書いた所までを残す）
+    try:
+        数 = _写す(口, 本番の根, 写しの根, 物たち)
+    except BaseException:
+        try:
+            drive口.記録の根を決める(口, 写しの根)
+        except Exception as e:  # noqa: BLE001 — 元の止まりを隠さない（記録が置けない訳は数と型の名だけ）
+            print(f"書いた記録を写しへ置けない（{drive口.訳(e)}）", file=sys.stderr)
+        raise
+    drive口.記録の根を決める(口, 写しの根)
+    return 数
+
+
+def _写す(口, 本番の根: str, 写しの根: str, 物たち: list) -> dict:
+    対応 = {本番の根: 写しの根}
+    数 = {"フォルダ": 0, "ファイル": 0, "写さなかったショートカット": 0, "書き換えたシート": 0, "書き換えたセル": 0}
+    シートたち = []
+    for 親, mime, x in 物たち:
+        if mime == ショートカットのmime:
+            数["写さなかったショートカット"] += 1
+            continue
+        if mime == フォルダのmime:
+            対応[x["id"]] = 口.フォルダを作る(対応[親], x["name"])
+            数["フォルダ"] += 1
+            continue
+        対応[x["id"]] = 口.ファイルを複製する(x["id"], 対応[親], x["name"])
+        数["ファイル"] += 1
+        if mime == シートのmime:
+            シートたち.append((対応[x["id"]], x["name"]))
+
+    # 長い id から先に当てる（短い id が長い id の一部の時に取り違えない）
+    型 = re.compile("|".join(re.escape(i) for i in sorted(対応, key=len, reverse=True)))
+    for シート, 本の名 in シートたち:
+        # 式だけのタブ（0_一覧）は表示の値を書き戻さない＝広がる所に値が入ると式が #REF! になる。
+        # 式は元のタブ（書き換えた写しの id）から計算し直す。
+        タブたち = [t for t in 口.タブを並べる(シート) if not 型の口.式だけのタブか(本の名, t)]
+        書く, 前の値 = [], []
+        for タブ, 行たち in zip(タブたち, drive口.まとめて読む(口, シート, [drive口.範囲(t) for t in タブたち])):
+            for r, 行 in enumerate(行たち):
+                for c, 字 in enumerate(行):
+                    新 = 型.sub(lambda m: 対応[m.group(0)], 字) if isinstance(字, str) else 字
+                    if 新 != 字:
+                        書く.append((drive口.範囲(タブ, f"{_列の字(c)}{r + 1}"), [[新]]))
+                        前の値.append([[字]])
+        # シートごとに 1 回で書く（書く前に読んだ値と照らし・書いた後に読み返す＝束ごとに 1 回）
+        if 書く:
+            口.表へまとめて書く(シート, 書く, 前の値=前の値)
+            数["書き換えたセル"] += len(書く)
+            数["書き換えたシート"] += 1
+    写しの印を書く(口, 写しの根)
+    return 数
+
+
+def 写しの印の値() -> str:
+    """写しの印の今の値（空でない字・本番の id や名を持たない）。"""
+    return "写し（道具/写しを作る.py）"   # Drive に既に在る写しの印の字＝変えると在る写しが印を失う（命令は 出口/出す.py --写しを作る へ移った）
+
+
+def _前の既定のタブ(タブたち: list[str]) -> str | None:
+    """前の形の管理表のタブ（新しい「既定」のタブの前の名）。名を知るのは 道具/移し/ だけ＝その部品から引く（ここに名を写さない）。"""
+    名 = "移し_既定のタブ_写し"
+    if 名 not in sys.modules:
+        s = importlib.util.spec_from_file_location(名, 根の場所 / "道具" / "移し" / "既定のタブ.py")
+        m = importlib.util.module_from_spec(s)
+        s.loader.exec_module(m)
+        sys.modules[名] = m
+    return sys.modules[名].前のタブを引く(タブたち)
+
+
+def 写しの印を書く(口, 写しの根: str) -> None:
+    """写しの根の直下の管理表「既定」に「写し」の印の行を書く（同じ行が在れば値だけ・無ければ足す・何度打っても同じ）。
+    所は 型の口.Driveの版の所 の 1 か所。管理表・タブ・見出しが無ければ 写せない（印の無い写しは作業中のパックで回らない）。
+    前の形の Drive（新しいタブが無く前の名のタブが在る）の写しは前の名のタブに書く＝移しを当てる.py --Driveの版を書く が
+    そのタブを丸ごと新しいタブへ移す時に印も一緒に移る。"""
+    所 = 型の口.Driveの版の所()
+    管理表 = [x for x in 口.子を並べる(写しの根) if x["name"] == 型の口.Driveの名(所["シート"])]
+    if len(管理表) != 1:
+        raise 写せない(f"写しの根の直下に「{型の口.Driveの名(所['シート'])}」が {len(管理表)} つ（写しの印を書けない）")
+    シート = 管理表[0]["id"]
+    タブ = 型の口.タブの名(所["シート"], 所["タブ"])
+    タブたち = 口.タブを並べる(シート)
+    if タブ not in タブたち:
+        タブ = _前の既定のタブ(タブたち)
+    if タブ is None:
+        raise 写せない(f"写しの管理表に「{型の口.タブの名(所['シート'], 所['タブ'])}」タブが無い（写しの印を書けない）")
+    格子 = 口.表を読む(シート, drive口.範囲(タブ))
+    頭 = [str(x).strip() for x in (格子[0] if 格子 else [])]
+    if 所["項目の列"] not in 頭 or 所["値の列"] not in 頭:
+        raise 写せない(f"写しの管理表「{タブ}」の見出しに「{所['項目の列']}」「{所['値の列']}」が無い（写しの印を書けない）")
+    i, j = 頭.index(所["項目の列"]), 頭.index(所["値の列"])
+    for n, 行 in enumerate(格子[1:], start=2):
+        if len(行) > i and str(行[i]).strip() == 所["写しの項目"]:
+            if not (len(行) > j and str(行[j]).strip() == 写しの印の値()):
+                口.表へまとめて書く(シート, [(drive口.範囲(タブ, f"{_列の字(j)}{n}"), [[写しの印の値()]])],
+                                    前の値=[[[行[j] if len(行) > j else ""]]])
+            return
+    行 = [""] * len(頭)
+    行[i], 行[j] = 所["写しの項目"], 写しの印の値()
+    n = len(格子) + 1   # 読んだ行の次（まとめて書く は格子を広げない＝要れば先に広げる）
+    行の数, 列の数 = 口.格子を読む(シート).get(タブ, drive口.新しいタブの格子)
+    if n > 行の数 or len(行) > 列の数:
+        口.格子を広げる(シート, タブ, max(n, 行の数), max(len(行), 列の数))
+    口.表へまとめて書く(シート, _終わりまで([(drive口.範囲(タブ, f"A{n}"), [行])]), 前の値=[[]])
+
+
+def 写しを作るの口(argv: list[str]) -> int:
+    """出す.py --写しを作る の口（使い方は上の 写しを作る の節）。"""
+    ap = 口の引数.引数の読み(prog="出口/出す.py --写しを作る", description="事務所の Drive を本番の根の外のフォルダへ丸ごと写す（本番へは書かない）")
+    ap.add_argument("--写しの根", required=True, help="写しを置く空のフォルダの id（本番の根の外）")
+    ap.add_argument("--根", help="本番の事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
+    ap.add_argument("--代理の人の変数名", help="代わりの人（委任）で開く時の、宛名を持つ環境の変数の名")
+    a = ap.parse_args(argv)
+    try:
+        本番の根 = 置き場の口.根を受け取る(a.根)
+        if a.写しの根.strip() == 本番の根:   # 鍵を開く前に止める
+            raise 写せない("写しの根が本番の根と同じ（本番へは写さない）")
+        口 = drive口.開く(鍵の変数名=drive口.鍵の変数名の既定, 鍵のファイル=None, 代理の人の変数名=a.代理の人の変数名)
+        数 = 写す(口, 本番の根, a.写しの根.strip())
+    except 写せない as e:
+        print(f"止めた: {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001 — 訳に id を出さない
+        print(f"止めた: {drive口.訳(e)}", file=sys.stderr)
+        return 2
+    for k, v in 数.items():
+        print(f"{k}: {v}")
+    return 0
+
+
+# ---------------------------------------------------------------- 受け取り口を登録する（出す.py --受け取り口を登録する）
+# 管理表「置き場」へ 1 つの会社の (顧客ID, 受け取り口) の 1 行を足す（事務所の段）。既定は乾いた回し: 管理表の「置き場」「会社」を
+# 読み、足す行の数と問いを出すだけで書かない。--当てる --印 <乾いた回しの印> の時だけ書く（印が今の案と違えば何も書かずに止める）。
+# 足す行を組むのは 管理表.受け取り口を登録する の 1 か所（ここは組み直さない）。問いが 1 つでも在れば書かずに止める。書くのは
+# 月次/書く手順を当てる.py の 当てる。当てる前に 事務所の根/9_履歴/ へ数だけの記録を 当て中 で置き、終わりに 済んだ／止まった へ
+# 書き換える（名の形は Drive の型.md §2 口の記録）。出す字・記録に ID・Drive の id・鍵を入れない（顧客ID・数・訳だけ）。
+# 使い方: python 出口/出す.py --受け取り口を登録する --顧客ID <顧客ID> --ID <受け取り口のフォルダの id> [--根 <id>] [--当てる] [--印 <印>]
+#   終わりの値: 64＝使い方の誤り・0＝済んだ（足す物が無い時も）・2＝読めない・3＝問いが在る／印が違う／照らして違う／当てる途中で止まった。
+受け取り口の記録の頭 = "受け取り口を登録した記録_"   # 名の形の正本は docs/設計/Drive の型.md §2「口の記録」の行
+_日本 = ZoneInfo("Asia/Tokyo")
+
+
+def _管理表():
+    from 管理表 import 管理表
+    return 管理表
+
+
+def _書く手順を当てる():
+    from 月次 import 書く手順を当てる   # 月次 が 出口.出す を読むので、ここで遅れて読む
+    return 書く手順を当てる
+
+
+def _記録の口():
+    from 道具.移し import _記録の口
+    return _記録の口
+
+
+class 受け取り口で止める(RuntimeError):
+    """読めない・問いが在る・照らして違う・当てる途中で止まった。訳に id を入れない。"""
+
+
+def 受け取り口の案を組む(口, 根id: str, 顧客ID: str, ID: str) -> dict:
+    """事務所の根 → {物: 事務所の物, 顧客ID, 手順, 問い}。読むだけ。"""
+    物 = 置き場の口.事務所の物(口, 根id)
+    本 = 型の口.Driveの名(型の口.管理表の役)
+    if 本 not in 物:
+        raise 受け取り口で止める(f"事務所の根に「{本}」が無い")
+    i = 物[本]
+    タブたち = 口.タブを並べる(i)
+    格子 = {タブ: 置き場の口.タブを読む(口, i, 型の口.名(型の口.管理表の役), タブ, タブたち) for タブ in ("置き場", "会社")}
+    r = _管理表().受け取り口を登録する({"置き場": 格子["置き場"], "会社の一覧": 格子["会社"], "顧客ID": 顧客ID, "ID": ID})
+    return {"物": 物, "顧客ID": 顧客ID, "手順": r["手順"], "問い": r["問い"]}
+
+
+def 受け取り口の印(案: dict) -> str:
+    字 = json.dumps(案["手順"], ensure_ascii=False, sort_keys=True, default=str)
+    return hashlib.sha256(字.encode("utf-8")).hexdigest()[:16]
+
+
+def _受け取り口の足す行の数(案: dict) -> int:
+    return sum(len(x.get("値") or []) for x in 案["手順"])
+
+
+def 受け取り口を見せる(案: dict) -> dict:
+    return {"顧客ID": 案["顧客ID"], "足す行の数": _受け取り口の足す行の数(案),
+            "問い": [{"所": q["所"], "訳": q["訳"]} for q in 案["問い"]]}
+
+
+def 受け取り口を当てる(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
+    """数の記録を 9_履歴 に 当て中 で置く → 手順を _書く手順を当てる().当てる で当てる → 記録を 済んだ／止まった に書き換える。"""
+    今 = 今 or datetime.now(_日本)
+    if 案["問い"]:
+        raise 受け取り口で止める("問いが在る＝書かない: " + "／".join(q["訳"] for q in 案["問い"]))
+    if not 案["手順"]:
+        return {"記録": None, "足した行の数": 0}
+    記録 = {"いつ": 今.isoformat(timespec="seconds"), "道具": "出口/出す.py --受け取り口を登録する", "印": 受け取り口の印(案),
+            "顧客ID": 案["顧客ID"], "手順の数": len(案["手順"]), "足した行の数": None, "当てた手順の数": None}
+    名, fid = _記録の口().始める(口, 根id, 受け取り口の記録の頭, 記録, 今)   # 置けなければ何も書かない
+    try:
+        code, out = _書く手順を当てる().当てる(口, 案["物"], {"手順": 案["手順"]})
+    except BaseException as e:
+        _記録の口().終える(口, fid, {**記録, "止まった": f"書く手順を当てる が {type(e).__name__} で落ちた（当てた数は数えていない）"}, _記録の口().止まった)
+        raise
+    当てた = len(out.get("当てた") or [])
+    記録 = {**記録, "足した行の数": _受け取り口の足す行の数(案) if code == 0 else None, "当てた手順の数": 当てた}
+    if code != 0:
+        記録["止まった"] = f"書く手順を当てる が {code} で止まった（赤 {len(out.get('赤') or [])} 件）"
+        _記録の口().終える(口, fid, 記録, _記録の口().止まった)
+        if 当てた == 0:
+            raise 受け取り口で止める("照らして違う＝何も書かずに止めた（乾いた回しから回し直す）: " + "／".join(map(str, out.get("赤") or [])))
+        raise 受け取り口で止める(f"当てる途中で止まった（{記録['止まった']}）。9_履歴/{名} に置いた。乾いた回しから回し直す")
+    _記録の口().終える(口, fid, 記録, _記録の口().済んだ)
+    return {"記録": 名, "足した行の数": 記録["足した行の数"]}
+
+
+def _受け取り口の訳(e: Exception) -> str:
+    return drive口.訳(e, (受け取り口で止める, 置き場の口.引けない, _管理表().拒む))
+
+
+def 受け取り口を登録するの口(argv: list[str], *, 口=None, 今=None) -> int:
+    """出す.py --受け取り口を登録する の口（使い方は上の 受け取り口を登録する の節）。"""
+    p = 口の引数.引数の読み(prog="出口/出す.py --受け取り口を登録する", description="管理表「置き場」へ 1 社の受け取り口の行を足す（既定は乾いた回し）")
+    p.add_argument("--顧客ID", required=True, help="受け取り口を登録する会社の顧客ID")
+    p.add_argument("--ID", required=True, help="受け取り口のフォルダの id（出す字・記録には入れない）")
+    p.add_argument("--根", default=None, help="事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
+    p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
+    p.add_argument("--当てる", action="store_true", help="書く（無ければ並べるだけ）")
+    p.add_argument("--印", default=None, help="乾いた回しで出た印（当てる時に案が同じかを照らす）")
+    a = p.parse_args(argv)
+    try:
+        根id = 置き場の口.根を受け取る(a.根)
+        間 = 口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名)
+        案 = 受け取り口の案を組む(間, 根id, a.顧客ID, a.ID)
+    except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
+        print(f"読めない: {_受け取り口の訳(e)}", file=sys.stderr)
+        return 2
+    今の印 = 受け取り口の印(案)
+    out = {"乾いた回し": not a.当てる, "印": 今の印, **受け取り口を見せる(案)}
+    if 案["問い"]:
+        out["Google へ打った頼みの数"] = getattr(間, "打った数", None)
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        print("止めた: 問いが在る＝書かない（事務所で直してから回し直す）", file=sys.stderr)
+        return 3
+    if a.当てる:
+        if a.印 != 今の印:
+            print("止めた: 印が無いか違う（乾いた回しの印を --印 で渡す・乾いた回しの後に案が変わったなら回し直す）", file=sys.stderr)
+            return 3
+        try:
+            out["当てた"] = 受け取り口を当てる(間, 根id, 案, 今=今)
+        except Exception as e:  # noqa: BLE001
+            print(json.dumps(out, ensure_ascii=False, indent=1))
+            print(f"止めた: {_受け取り口の訳(e)}", file=sys.stderr)
+            return 3
+    out["Google へ打った頼みの数"] = getattr(間, "打った数", None)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+    print(f"{a.顧客ID}: 足す行 {_受け取り口の足す行の数(案)}" if 案["手順"] else f"{a.顧客ID}: 受け取り口は登録済み（足す行は無い）", file=sys.stderr)
+    return 0
+
+
+def main(argv: list[str] | None = None, *, 口=None, 今=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if "--写しを作る" in argv:   # 事務所の段の口（会社・支給月・回を取らない）
+        return 写しを作るの口([x for x in argv if x != "--写しを作る"])
+    if "--受け取り口を登録する" in argv:
+        return 受け取り口を登録するの口([x for x in argv if x != "--受け取り口を登録する"], 口=口, 今=今)
     ap = 口の引数.引数の読み(description="1 会社・1 支給月・1 回を出す")
     ap.add_argument("--会社", required=True)
     from 月次 import 月の表 as 月

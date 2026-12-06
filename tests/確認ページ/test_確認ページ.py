@@ -132,7 +132,7 @@ def 骨(html: str) -> dict:
 
 
 def 見張りの今() -> dict:
-    毎月, 立ち上げ = 作る(), 作る("立ち上げ", 宛先="copy")
+    毎月, 立ち上げ = 作る(), 作る("立ち上げ")
     return {
         "毎月": {"骨": 骨(毎月["html"]), **{k: 毎月[k] for k in ("版", "版の字", "名", "下書きの名", "置き場", "前の版", "問いの数")}},
         "立ち上げ": {k: 骨(立ち上げ["html"])[k] for k in ("題", "前書き", "宛先")},
@@ -148,7 +148,7 @@ def test_骨と名が黙って変わらない():
 
 
 def test_外へ通信しない自己完結のHTML():
-    for r in (作る(), 作る("立ち上げ", 宛先="copy"), 作る(宛先="artifact")):
+    for r in (作る(), 作る("立ち上げ"), 作る(宛先="artifact")):
         h = r["html"]
         # 資料のリンク（li の data-url と同じ <a href>・別のタブで開くのは型の JS・読み込みはしない）だけは外の URL を持ってよい
         assert re.findall(r'<li data-doc="d\d+" data-url="https://[^"]+"><a href="https://[^"]+">', h)
@@ -212,8 +212,9 @@ def test_型を土台から見つけられなければ止まる(tmp_path, monkey
 
 
 def test_宛先と色と宛名():
-    for 宛先 in ("copy", "artifact"):
-        assert f'<body data-dest="{宛先}" style="--brand:#0f6e66">' in 作る(宛先=宛先)["html"]
+    assert '<body data-dest="artifact" style="--brand:#0f6e66">' in 作る()["html"] == 作る(宛先="artifact")["html"]
+    with pytest.raises(ValueError, match="copy"):   # 写す宛先は畳んだ＝渡すと止まる
+        作る(宛先="copy")
     h = 作る(会社の色="#1d4ed8", 宛名="作り物の会社 ご担当者様", 期限="4 月 5 日")["html"]
     assert 'style="--brand:#1d4ed8"' in h and '<p class="to">作り物の会社 ご担当者様</p>' in h and "4 月 5 日 までにお願いします。" in h
     # 差出人・連絡先の欄は型から外した（宛先で変えるのは宛名と会社の色だけ）
@@ -285,7 +286,7 @@ def test_JSのない端末でも答えずに送れない():
 
 
 @pytest.mark.skipif(not qa_htmlの検査.在る, reason=qa_htmlの検査.無い訳)
-@pytest.mark.parametrize("用, 宛先", [("毎月", "artifact"), ("毎月", "copy"), ("立ち上げ", "artifact")])
+@pytest.mark.parametrize("用, 宛先", [("毎月", "artifact"), ("立ち上げ", "artifact")])
 def test_qa_htmlの検査が緑(tmp_path, 用, 宛先):
     f = tmp_path / "確認.html"
     f.write_text(作る(用, 宛先=宛先)["html"], encoding="utf-8")
@@ -398,7 +399,7 @@ def 足した行(r, タブ) -> list[dict]:
 
 
 def test_往復_作る_答えのJSON_貼り戻しで3タブへ4段で入る():
-    h = 作る(宛先="copy")["html"]
+    h = 作る()["html"]
     版 = 骨(h)["版"]
     p = 答えのJSON(h, {"Q209904_01": "末日", "Q209904_02": "休憩の分も入れて計算する",
                       "Q209904_03": "分からない・確かめてから答える", "Q209904_04": "読んだとおり"},
@@ -442,7 +443,7 @@ def test_崩れた振り分けは作る前に赤で_候補の行にも書けな�
 
 def test_候補の行の無い問いは選んでも振り分けを書かず問いを開いたまま():
     # 振り分けの正本は 3_振り分け の候補の行＝問いの JSON の選択肢が振り分けを持っていても、候補の行が無ければ書かない
-    h = 作る(宛先="copy")["html"]
+    h = 作る()["html"]
     r = 口.貼り戻し(格子(候補=[]), 問いの行たち, 答えのJSON(h, {"Q209904_02": "休憩の分も入れて計算する"}, {}, ""), "2099-04-02", 骨(h)["版"])
     assert r["赤"] == [] and 足した行(r, "振り分け") == []
     assert [a["問いの鍵"] for a in 足した行(r, "答え")] == ["Q209904-02"]
@@ -465,7 +466,7 @@ def test_選択肢の振り分けは問いを書くと候補の行になり_読�
     assert [f.対象 for f in 二.選択肢の振り分け["休憩の分も入れて計算する"]] == ["会社", "E01", "E02", "会社"]
     assert [f.対象 for f in 二.選択肢の振り分け["今のまま計算する"]] == ["会社"]
     assert t.振り分けたち == []   # 候補の行は答えから書いた行に混ざらない
-    assert "data-qa-rows" not in _振り分けで作る(宛先="copy")["html"]   # 確認ページは振り分けを持たない（正本は 3_振り分け）
+    assert "data-qa-rows" not in _振り分けで作る()["html"]   # 確認ページは振り分けを持たない（正本は 3_振り分け）
 
 
 @pytest.mark.skipif(not qa_htmlの検査.在る, reason=qa_htmlの検査.無い訳)
@@ -502,7 +503,7 @@ def test_送り直しは新しい答えの行と原本で前の行を消さな�
 
 
 def test_同じ送信を別の日に貼っても答えも振り分けも二重にならない_受付が正本():
-    h = 作る(宛先="copy")["html"]
+    h = 作る()["html"]
     p = 答えのJSON(h, {"Q209904_01": "15 日", "Q209904_02": "今のまま計算する"}, 受付="R990402-AAAA")
     r = 貼る(p, "2099-04-02", h=h)
     assert len(足した行(r, "答え")) == 2 and 足した行(r, "振り分け")
@@ -624,7 +625,7 @@ def test_幾つも選んだ答えはその他として振り分けを書かな�
 
 
 def test_貼り戻しの字は最後のqa_jsonの行とCRLFも読む():
-    h = 作る(宛先="copy")["html"]
+    h = 作る()["html"]
     一 = 答えのJSON(h, {"Q209904_01": "15 日"}, 受付="R990402-AAAA")
     二 = 答えのJSON(h, {"Q209904_01": "末日"}, 受付="R990403-BBBB")
     r = 貼る(貼り戻しの字(h, 一) + "\n\n" + 貼り戻しの字(h, 二), "2099-04-03", h=h)
@@ -671,7 +672,7 @@ def test_回答日の形が違えば赤():
 @pytest.mark.skipif(not qa_htmlの検査.在る, reason=qa_htmlの検査.無い訳)
 def test_受ける答えの形は土台の答えの形の正本と同じ():
     """貼り戻しが受ける形（口.答えの形・試験の 答えのJSON）を土台の check.mjs --answer で照らす。土台の形が変わればここが赤。"""
-    h = 作る(宛先="copy")["html"]
+    h = 作る()["html"]
     p = 答えのJSON(h, {"Q209904_01": "末日"}, {"Q209904_01": "作り物のひとこと"})
     assert p["form"] == 口.答えの形
     r = qa_htmlの検査.答えを照らす(p)

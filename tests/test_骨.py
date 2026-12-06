@@ -296,8 +296,8 @@ def test_版を出すと断片が版の節になり断片は消える(tmp_path):
         記録.release("v0.4.0", "2099-01-05", _合図, d)  # 断片が無ければ版を作らない
 
 
-# 型の版の番号は無い（版の関所）: 型の版はパックの版の印 1 つ。並んだ PR が番号を取り合った前の形（断片の `<型>の型の版 次`・
-# 道具/寄せ/直し/未採番/）が残れば changelog check が赤。版を出す PR は型.json に触らない。
+# 型の版の番号は無い（版の関所）: 型の版はパックの版の印 1 つ。並んだ PR が番号を取り合った前の形（断片の `<型>の型の版 次`）
+# が残れば changelog check が赤。版を出す PR は型.json に触らない。
 def test_版を出しても型には触らない(tmp_path):
     d = _記録の置き場(tmp_path)
     (d / "初期設定").mkdir()
@@ -314,9 +314,6 @@ def test_前の番号の形が残れば赤(tmp_path):
     (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 互換が切れる: 型の列を足した\n", encoding="utf-8")
     assert 記録.check(d) == []
     (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 互換が切れる: 初期設定の型の版 次: 列を足した\n", encoding="utf-8")   # 壊す: 番号を頼む
-    assert len(記録.check(d)) == 1
-    (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 互換が切れる: 型の列を足した\n", encoding="utf-8")
-    (d / "道具" / "寄せ" / "直し" / "未採番").mkdir(parents=True)   # 壊す: 前の置き場
     assert len(記録.check(d)) == 1
 
 

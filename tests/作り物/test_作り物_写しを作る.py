@@ -1,4 +1,4 @@
-"""見張り: 道具/写しを作る.py が本番の木を写しの根の下へ丸ごと写し、本番へは書かず、写しから本番を指したまま残さない（作り物の値だけ）。"""
+"""見張り: 出口/出す.py --写しを作る が本番の木を写しの根の下へ丸ごと写し、本番へは書かず、写しから本番を指したまま残さない（作り物の値だけ）。"""
 import copy
 import importlib.util
 import re
@@ -14,7 +14,7 @@ if str(根) not in sys.path:
 from drive口.作り物 import 作り物のDrive, シートのmime  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 
-_s = importlib.util.spec_from_file_location("作り物_写しを作る", 根 / "道具" / "写しを作る.py")
+_s = importlib.util.spec_from_file_location("作り物_写しを作る", 根 / "出口" / "出す.py")
 道具 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(道具)
 
@@ -125,7 +125,7 @@ def test_本番の版がパックより新しいか空か読めなければ何�
 def test_命令は本番の根と同じ写しの根を鍵を開く前に拒む(monkeypatch, capsys):
     monkeypatch.setenv("PAYROLL_OFFICE_ROOT_ID", "作り物-本番")
     monkeypatch.setattr(道具.drive口, "開く", lambda **k: pytest.fail("鍵を開いた"))
-    assert 道具.main(["--写しの根", "作り物-本番"]) == 2
+    assert 道具.main(["--写しを作る", "--写しの根", "作り物-本番"]) == 2
     err = capsys.readouterr().err
     assert "本番の根と同じ" in err and "作り物-本番" not in err
 
@@ -183,7 +183,7 @@ def test_書いた記録は写しの根の9_履歴へだけ置き_本番へは�
     import drive口
     d, 本番, 外, ids = _本番()
     前 = copy.deepcopy(d.物)
-    口 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    口 = drive口.記録する口(d, "出口/出す.py --写しを作る")
     道具.写す(口, 本番, 外)
     assert {i: d.物[i] for i in 前} == 前 and 口.待ちの数() == 0
     写し = _木(d, 外)
@@ -192,7 +192,7 @@ def test_書いた記録は写しの根の9_履歴へだけ置き_本番へは�
     行たち = d.表を読む(本[0]["id"], drive口.範囲(drive口.書いた記録のタブ))
     assert 行たち[0] == list(drive口.書いた記録の見出し)
     assert {r[5] for r in 行たち[1:]} >= {"フォルダを作る", "ファイルを複製する", "表へまとめて書く"}
-    口2 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    口2 = drive口.記録する口(d, "出口/出す.py --写しを作る")
     with pytest.raises(道具.写せない):
         道具.写す(口2, 本番, ids["月"])
     assert 口2.記録の根() is None
@@ -201,7 +201,7 @@ def test_書いた記録は写しの根の9_履歴へだけ置き_本番へは�
 def test_写す途中で止まった元の止まりを記録の書き出しが隠さない(monkeypatch):
     import drive口
     d, 本番, 外, ids = _本番()
-    口 = drive口.記録する口(d, "道具/写しを作る.py --写しの根")
+    口 = drive口.記録する口(d, "出口/出す.py --写しを作る")
     monkeypatch.setattr(道具, "写しの印を書く", lambda *a: (_ for _ in ()).throw(RuntimeError("作り物の止まり")))
     monkeypatch.setattr(口, "書き出す", lambda: (_ for _ in ()).throw(drive口.書いた記録を残せない("作り物")))
     with pytest.raises(RuntimeError, match="作り物の止まり"):

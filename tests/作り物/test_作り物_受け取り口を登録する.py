@@ -1,4 +1,4 @@
-"""作り物の Drive の上で、道具/受け取り口を登録する.py が管理表「置き場」へ 1 社の受け取り口の行を足すこと
+"""作り物の Drive の上で、出口/出す.py --受け取り口を登録する が管理表「置き場」へ 1 社の受け取り口の行を足すこと
 （乾いた回しは書かない・印が違えば書かない・書く前に 9_履歴 へ記録・2 度目は何もしない・違う ID・一覧に無い顧客ID は問いで止める）。
 値は全部作り物。"""
 import importlib.util
@@ -24,7 +24,7 @@ def _読む(名, path):
     return m
 
 
-受 = _読む("受け取り口を登録する", 根 / "道具" / "受け取り口を登録する.py")
+受 = _読む("出す_受け取り口", 根 / "出口" / "出す.py")
 組 = _読む("移しの点検の試験_借り_受", Path(__file__).resolve().parents[1] / "移し" / "test_作り物_移しの点検.py")
 組.書けない作り物 = 作り物のDrive
 今 = datetime(2099, 3, 10, 9, 30, 0, tzinfo=ZoneInfo("Asia/Tokyo"))
@@ -47,11 +47,11 @@ def _写し(d):
 
 
 def _回す(d, r, *a, 顧客ID=顧客.自社, id=ID):
-    return 受.main(["--根", r, "--顧客ID", 顧客ID, "--ID", id, *a], 口=d, 今=今)
+    return 受.main(["--受け取り口を登録する", "--根", r, "--顧客ID", 顧客ID, "--ID", id, *a], 口=d, 今=今)
 
 
 def _記録たち(d):
-    return [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(受.記録の頭)]
+    return [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(受.受け取り口の記録の頭)]
 
 
 def _印(d, r, capsys, **kw):

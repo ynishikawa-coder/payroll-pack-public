@@ -25,7 +25,7 @@ _spec.loader.exec_module(始める)
 
 
 def test_3A_7_始めるは組ごとにマスタを起こさない():
-    r = 始める.始める(始める入力.入力())
+    r = 始める入力.締めて(始める.始める)(始める入力.入力())
     assert not [x for x in r["置き場"] if x.rsplit("/", 1)[-1] in マスタの名たち], r["置き場"]
     assert not (set(r["シート"]) & マスタの名たち), sorted(r["シート"])
 
