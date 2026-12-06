@@ -896,9 +896,6 @@ def 確認範囲を使う人(s, *, 人たち=None, 解いた=None, 文脈=None, 
             if item not in 辞書:
                 out.append(NO)
                 break
-            if s["段"] not in 辞書[item].get("段", ()):
-                out.append(NO)  # 項目を置けない段は、影響なしとせず正しい対象範囲を確かめる。
-                break
             values = {"人": person, "勤務の型": 型値.get(型, {}), "会社": {}}
             values[s["段"]] = {**values[s["段"]], item: sentinel}
             if 段.段で引く(item, values, 辞書) is sentinel:
