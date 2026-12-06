@@ -108,3 +108,13 @@ def test_列だけ書いて止まった途中から再開すると列を2つに�
     n, out = _回す(d, r, "--Driveの版を書く", "--当てる", capsys=capsys)
     assert n == 0 and json.loads(out)["完了"], out
     assert _問いのタブ(d)[0].count(列) == 1 and 版() == 型の口.形の版()
+
+
+def test_当てる途中は束ごとに進みの行を出し_何社目かと会社だけを書く(capsys):
+    d, r = _前の形の事務所()
+    n = 当.main(["--根", r, "--Driveの版を書く", "--当てる"], 口=d, 今=今)
+    err = capsys.readouterr().err
+    行 = [x for x in err.splitlines() if x.startswith("当てる: 書く ")]
+    assert n == 0 and 行, err
+    assert 行[0].startswith("当てる: 書く 1/") and 行[-1].split()[2].split("（")[0].split("/")[0] == 行[-1].split()[2].split("（")[0].split("/")[1], 行
+    assert all("（" in x and x.endswith("）") for x in 行), 行
