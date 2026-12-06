@@ -170,6 +170,9 @@ _命令の書き方 = re.compile(r"`(?:python3? )?((?:[\w\-]+/)+[\w\-]+\.py)((?:
 _まだ無い引数: set[tuple[str, str]] = set()   # 他の窓の直しが入るまで無い引数（入ったら消す・残れば下の試験が赤）
 
 
+_別の口の旗 = {"--写しを作る", "--受け取り口を登録する"}   # 出口/出す.py の main が頭で振り分ける口
+
+
 def 文書の命令(base: Path) -> list[tuple[str, str, str | None, list[str]]]:
     """plugin の文書の `python3 <path>.py [口] --名 …` → [(文書, path, 口, [--名])]。path は repo の根からの命令の file。"""
     out = []
@@ -186,6 +189,9 @@ def 文書の命令(base: Path) -> list[tuple[str, str, str | None, list[str]]]:
             if 頭[:1] == ["--部品"] and len(頭) > 1:   # 移しの部品（移しを当てる --部品 <名>）は部品の口の引数で照らす
                 口 = f"--部品 {頭[1]}"
                 名たち = [n for n in 名たち if n != "--部品"]
+            elif 頭[:1] and 頭[0] in _別の口の旗:   # 出口/出す.py の別の口（--写しを作る など）は別の口の引数で照らす
+                口 = 頭[0]
+                名たち = [n for n in 名たち if n != 頭[0]]
             out.append((f.relative_to(base).as_posix(), path, 口, 名たち))
     return out
 

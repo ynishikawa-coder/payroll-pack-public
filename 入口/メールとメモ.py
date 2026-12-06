@@ -49,7 +49,7 @@ def 読む(連絡たち: list[dict], 文脈, 項目の辞書: dict | None = None
         if c.get("備考"):
             m.備考.append(str(c["備考"]))
         材料たち.append(m)
-    out = 口.仕上げる(材料たち, 文脈, "メールとメモ", 全日を置く=False)
+    out = 口.仕上げる(材料たち, 文脈, "メールとメモ")
     out.要確認 += 日の無い問い
     if 手当:
         原本 = {c["原本の名前"] for c in 手当}

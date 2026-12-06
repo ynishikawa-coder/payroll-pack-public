@@ -60,8 +60,8 @@ def test_表の命令は在り_Driveを開き_訳を持つ():
 def test_写しを作るは写しの元の物で版を照らす():
     """写しを作る は表に無く、版を照らす入口の 写しの元の物 を呼ぶ（本番の木を読む前に版を照らす）。本番へ書かない事は
     tests/作り物/test_作り物_写しを作る.py が見る。"""
-    assert "道具/写しを作る.py" not in {k.split(" ")[0] for k in drive口.版を照らさない命令}
-    assert re.search(r"(?<![\w])写しの元の物\(", (根 / "道具" / "写しを作る.py").read_text(encoding="utf-8"))
+    assert "出口/出す.py" not in {k.split(" ")[0] for k in drive口.版を照らさない命令}
+    assert re.search(r"(?<![\w])写しの元の物\(", (根 / "出口" / "出す.py").read_text(encoding="utf-8"))
 
 
 def _版の違う事務所(版: str = "v0.0.1"):

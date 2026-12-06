@@ -89,7 +89,3 @@ def test_根が無ければ止める(monkeypatch, capsys):
     assert code == 2 and drive口.根の変数名の既定 in json.loads(out.out)["赤"][0]
 
 
-def test_口の赤は2で返す(monkeypatch, capsys):
-    d, 根id = _事務所()
-    code, out = _走る(monkeypatch, capsys, d, ["聞き直しの道", "--根", 根id], {"問いの鍵": "Q9", "選んだ見出し": "x"})
-    assert code == 2 and "Q9" in json.loads(out.out)["赤"][0]

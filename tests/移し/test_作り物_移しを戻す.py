@@ -212,7 +212,7 @@ def test_崩れた回しの後に別の命令が控えて書いた時は_その�
 def test_崩れた回しの後に移しでない道具の記録が在れば戻せないで2(capsys, monkeypatch):
     d, r = _崩れた事務所(monkeypatch, capsys)
     from 道具.移し import _記録の口 as 記
-    記.始める(d, r, "古い問いの文を直した記録_", {"道具": "道具/古い問いの文を直す.py", "控え": []}, 前.今 + timedelta(minutes=30))
+    記.始める(d, r, "作り物の道具の記録_", {"道具": "道具/作り物の道具.py", "控え": []}, 前.今 + timedelta(minutes=30))
     capsys.readouterr()
     n = 当.main(["--根", r, "--戻す", 時], 口=d, 今=前.今 + timedelta(hours=1))
     assert n == 2 and "移しでない道具の記録" in capsys.readouterr().err
