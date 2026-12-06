@@ -212,7 +212,7 @@ def test_型を土台から見つけられなければ止まる(tmp_path, monkey
 
 
 def test_宛先と色と宛名():
-    for 宛先 in ("send", "copy", "artifact"):
+    for 宛先 in ("copy", "artifact"):
         assert f'<body data-dest="{宛先}" style="--brand:#0f6e66">' in 作る(宛先=宛先)["html"]
     h = 作る(会社の色="#1d4ed8", 宛名="作り物の会社 ご担当者様", 期限="4 月 5 日")["html"]
     assert 'style="--brand:#1d4ed8"' in h and '<p class="to">作り物の会社 ご担当者様</p>' in h and "4 月 5 日 までにお願いします。" in h
@@ -285,7 +285,7 @@ def test_JSのない端末でも答えずに送れない():
 
 
 @pytest.mark.skipif(not qa_htmlの検査.在る, reason=qa_htmlの検査.無い訳)
-@pytest.mark.parametrize("用, 宛先", [("毎月", "send"), ("毎月", "copy"), ("立ち上げ", "artifact")])
+@pytest.mark.parametrize("用, 宛先", [("毎月", "artifact"), ("毎月", "copy"), ("立ち上げ", "artifact")])
 def test_qa_htmlの検査が緑(tmp_path, 用, 宛先):
     f = tmp_path / "確認.html"
     f.write_text(作る(用, 宛先=宛先)["html"], encoding="utf-8")
@@ -471,20 +471,20 @@ def test_選択肢の振り分けは問いを書くと候補の行になり_読�
 @pytest.mark.skipif(not qa_htmlの検査.在る, reason=qa_htmlの検査.無い訳)
 def test_qa_htmlの検査が緑_振り分けを持つ問いつき(tmp_path):
     f = tmp_path / "確認.html"
-    f.write_text(_振り分けで作る(宛先="send")["html"], encoding="utf-8")
+    f.write_text(_振り分けで作る(宛先="artifact")["html"], encoding="utf-8")
     p = qa_htmlの検査.当てる(f, tmp=tmp_path, 問い=問いの行たち)
     assert p.returncode == 0, p.stdout + p.stderr
 
 
-def test_送る形のフォームの値も読む():
+def test_送る形のフォームの値は読まない_答えは貼り戻しの1本():
     h = 作る()["html"]
     答え = {"Q209904_01": _値(h, "Q209904_01", "15 日"), "Q209904_03": "none", "supp_Q209904_03": "",
             "__自由記入__": "", "__版__": 骨(h)["版"], "__受付番号__": ""}
     r = 貼る(答え, h=h)
-    assert r["赤"] == [] and r["全体の補足"] == ""
-    (受付,) = r["受付たち"]
-    assert re.fullmatch(r"R990402-[A-Z2-9]{4}", 受付["受付番号"])   # JS が切られて空なら受ける側が同じ形で出す
-    assert [(a["問いの鍵"], a["回答"]) for a in 足した行(r, "答え")] == [("Q209904-03", "当てはまらない"), ("Q209904-01", "15 日")]
+    assert r["赤"] and r["手順"] == []   # "form" の無い dict は qa-html/2 の答えでない＝何も書かない
+
+    with pytest.raises(ValueError, match="宛先"):
+        作る(宛先="send")
 
 
 def test_送り直しは新しい答えの行と原本で前の行を消さない_2回貼っても同じ():
@@ -631,14 +631,6 @@ def test_貼り戻しの字は最後のqa_jsonの行とCRLFも読む():
     assert [x["受付番号"] for x in r["受付たち"]] == ["R990403-BBBB"]
     r = 貼る(貼り戻しの字(h, 一).replace("\n", "\r\n"), "2099-04-03", h=h)
     assert r["赤"] == [] and 足した行(r, "答え")[0]["回答"] == "15 日"
-
-
-def test_フォームの値に配る口の印があっても読む():
-    h = 作る()["html"]
-    答え = {"Q209904_01": _値(h, "Q209904_01", "15 日"), "token": "作り物のトークン", "sheet": "作り物のシート",
-            "__版__": 骨(h)["版"], "__受付番号__": "R990402-AAAA"}
-    r = 貼る(答え, h=h)
-    assert r["赤"] == [] and [a["問いの鍵"] for a in 足した行(r, "答え")] == ["Q209904-01"]
 
 
 def test_版が違えば古い版の印():
