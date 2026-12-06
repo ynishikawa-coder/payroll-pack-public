@@ -121,7 +121,8 @@ def _親(p):
     return parent
 
 
-def _本文を読む(口, p, ref):
+def _本文を読む(口, p, ref, *, 工程まで=True):
+    """工程まで=False は 道具/移し が旧い工程を持つ本文を移す時だけ（形・鍵・SHA256 は同じに確かめる）。"""
     key = 参照を確かめる(ref)
     f = 口.名で引く(_親(p), ref["ファイル名"])
     if not f or f.get("mimeType") != "application/json":
@@ -136,7 +137,11 @@ def _本文を読む(口, p, ref):
             body.get("形式") != 本文の形式 or type(body.get("版")) is not int or body["版"] != 版 or
             body.get("対象") != key):
         raise 根拠の保存の誤り("進捗の根拠の本文と参照の形式・鍵が合わない")
-    evidence = _証拠を確かめる(body.get("証拠"))
+    evidence = body.get("証拠")
+    if 工程まで:
+        evidence = _証拠を確かめる(evidence)
+    elif not isinstance(evidence, dict) or "形式" in evidence or not isinstance(evidence.get("工程", {}), dict):
+        raise 根拠の保存の誤り("進捗の根拠の本文の形が読めない")
     if "状態更新日時" in evidence:
         raise 根拠の保存の誤り("進捗の根拠の読取り時刻が本文に重なっている")
     return evidence
@@ -161,15 +166,26 @@ def 読む(口, p, 行, *, 支給年月=None, 回=None) -> dict:
     return e
 
 
+def 工程を問わず読む(口, p, ref) -> dict:
+    """道具/移し だけが使う: 参照・履歴の実物・SHA256・鍵は読む と同じに確かめ、工程の名だけは今の型で照らさない
+    （畳んだ工程を持つ保存済みの本文を移すため）。読取り時刻は本文に戻さない。"""
+    return deepcopy(_本文を読む(口, p, ref, 工程まで=False))
+
+
+def 本文を組む(key, 証拠) -> tuple[bytes, str, str]:
+    """保存する本文の bytes・SHA256・ファイル名（保存すると移しが同じ 1 つの組み方を使う）。"""
+    body = {"形式": 本文の形式, "版": 版, "対象": key, "証拠": 証拠}
+    raw = _JSON(body).encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    return raw, digest, _名(key, digest)
+
+
 def 保存する(口, p, 支給年月, 回, 証拠) -> str:
     """完全な根拠を保存・読戻ししてから小さい参照JSONを返す。Sheetはまだ書かない。"""
     key = _鍵(str(p.get("顧客ID") or ""), 支給年月, 回)
     e = deepcopy(_証拠を確かめる(証拠))
     日時 = {"状態更新日時": e.pop("状態更新日時")} if "状態更新日時" in e else {}
-    body = {"形式": 本文の形式, "版": 版, "対象": key, "証拠": e}
-    raw = _JSON(body).encode("utf-8")
-    digest = hashlib.sha256(raw).hexdigest()
-    名 = _名(key, digest)
+    raw, digest, 名 = 本文を組む(key, e)
     parent = _親(p)
     f = 口.名で引く(parent, 名)
     if f is None:

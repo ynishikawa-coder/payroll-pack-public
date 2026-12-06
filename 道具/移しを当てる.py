@@ -113,6 +113,11 @@ def _表(x: dict) -> dict:
     return {k: v for k, v in x.items() if not k.startswith("_")}
 
 
+def _書く値(x: dict) -> str:
+    """書く物のセルへ書く字。部品が当てる時だけの字（`_当て` の 値＝根拠の中身など出さない字）を持てばそれ。"""
+    return x["_当て"].get("値", x["値"])
+
+
 絞りの鍵 = ("本", "タブ", "セル", "行")   # 案の出す字の鍵（乾いた回しで見える値で絞る）
 
 
@@ -193,7 +198,7 @@ def _広げる物を足す(口, 計画: dict) -> None:
             v[1], v[2] = max(v[1], 1), max(v[2], len(t["見出し"]))
         for x in p["書く"]:
             t = x["_当て"]
-            行, 列 = drive口.要る格子(t["セル"], [[x["値"]]])
+            行, 列 = drive口.要る格子(t["セル"], [[_書く値(x)]])
             k = (t["シート"], t["タブ"])
             v = 要る.setdefault(k, [c, 0, 0])
             v[1], v[2] = max(v[1], 行), max(v[2], 列)
@@ -208,7 +213,7 @@ def _広げる物を足す(口, 計画: dict) -> None:
         for x in p["書く"]:
             t = x["_当て"]
             k = (t["シート"], t["タブ"])
-            if k in 末 and x["値"] not in ("", None):
+            if k in 末 and _書く値(x) not in ("", None):
                 末[k] = max(末[k], drive口.セルの番地(t["セル"])[0])
     for c, p in 計画.items():
         for x in p["足す"]:
@@ -286,9 +291,9 @@ def _食い違い(計画: dict) -> list[str]:
             if (t["シート"], t["タブ"], t["行"]) in 消す:
                 out.append(f"{c}: 「{t['タブ']}」の {t['行']} 行目を書いて消す案")
             k = (t["シート"], t["タブ"], t["セル"])
-            if k in セル and セル[k] != x["値"]:
+            if k in セル and セル[k] != _書く値(x):
                 out.append(f"{c}: 「{t['タブ']}」の {t['セル']} へ違う字を 2 つ書く案")
-            セル[k] = x["値"]
+            セル[k] = _書く値(x)
     return out
 
 
@@ -373,8 +378,8 @@ def _束と予定(計画: dict, 読んだ: dict) -> tuple[dict, dict]:
             while len(g) < 行:
                 g.append([])
             g[行 - 1].extend([""] * max(0, 列 - len(g[行 - 1])))
-            g[行 - 1][列 - 1] = x["値"]
-            置く(c, "書いた", t["シート"], t["タブ"], 行, 列, [[x["値"]]])
+            g[行 - 1][列 - 1] = _書く値(x)
+            置く(c, "書いた", t["シート"], t["タブ"], 行, 列, [[_書く値(x)]])
     for c, p in 計画.items():
         for x in p["足す"]:
             t = x["_当て"]
@@ -471,6 +476,35 @@ def _記録の空いた時(口, 根id: str, 今: datetime, 控える名前: list
     return 記.空いた時(口, 根id, 今, 記録の頭, 控える名前)
 
 
+置いたファイルのリンク = "__置いたファイルのリンク__"   # 正本の印は 道具/移し/月の状態.py と同じ字（部品が値に置く）
+
+
+def _先に置く(口, 計画: dict) -> dict:
+    """`_当て` に 先に置く（親・名・中身・mime・sha256）を持つ書く物のファイルを置き（同じ名が在れば置かない＝
+    中身の SHA256 が名なので再開でも 1 つ）、読み戻して SHA256 を照らし、書く字の印をそのリンクへ替えた計画を返す
+    （渡された計画は変えない＝印は乾いた回しと同じ）。"""
+    if not any("先に置く" in x["_当て"] for p in 計画.values() for x in p["書く"]):
+        return 計画
+    out = {c: {**p, "書く": list(p["書く"])} for c, p in 計画.items()}
+    for p in out.values():
+        for i, x in enumerate(p["書く"]):
+            t = x["_当て"]
+            f = t.get("先に置く")
+            if not f:
+                continue
+            raw = f["中身"].encode("utf-8")
+            if hashlib.sha256(raw).hexdigest() != f["sha256"]:
+                raise 止める("置く根拠の中身が案の SHA256 と合わない")
+            have = 口.名で引く(f["親"], f["名"])
+            fid = have["id"] if have else 口.ファイルを置く(f["親"], f["名"], raw, f["mime"])
+            back = 口.ファイルを読む(fid)
+            if not isinstance(back, bytes) or hashlib.sha256(back).hexdigest() != f["sha256"]:
+                raise 止める("置いた根拠のファイルの読戻しが案の SHA256 と合わない")
+            link = json.dumps(口.リンク(fid), ensure_ascii=False)[1:-1]
+            p["書く"][i] = {**x, "_当て": {**t, "値": t["値"].replace(置いたファイルのリンク, link)}}
+    return out
+
+
 def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _続き: dict | None = None) -> dict:
     """照らして同じなら、触る事務所の物を 9_履歴 へ控えてから当てる → 記録。違う・控えが置けなければ何も書かずに 止める。
     途中で落ちたら、そこまでを記録に置いて 止める。
@@ -487,7 +521,6 @@ def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _�
           if any(p.get(k) for k in 当てる種)}
     if not 数:
         return {"記録": None, "数": {}}
-    束, 予定の表 = _束と予定(計画, 読んだ)
     続き = _続き if _続き is not None and _続き.get("名") else None
     try:   # 書く前に控える（控えが 1 冊でも置けなければ当てない）。同じ移行の続きは、まだ控えていない物だけ
         先 = [x for x in _控える先(口, 根id, 計画) if 続き is None or x not in 続き["控えた"]]
@@ -518,6 +551,11 @@ def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _�
                 記.終える(口, fid, 記録, 当て中)
             except Exception as e:  # noqa: BLE001
                 raise 止める(f"当てる前の記録を 9_履歴 に置けない（{_訳(e)}）＝何も当てずに止める") from None
+    try:   # 書く字が置いたファイルのリンクを指す案は、控えと記録の後・セルを書く前にそのファイルを置く
+        計画 = _先に置く(口, 計画)
+    except Exception as e:  # noqa: BLE001 — 訳に id と中身を出さない
+        raise 止める(f"移した根拠のファイルを 9_履歴 に置けない（{_訳(e)}）＝セルを書かずに止める（同じ命令で再開する）") from None
+    束, 予定の表 = _束と予定(計画, 読んだ)
     足す先 = 記録["会社"] if 続き is not None else 数
     訳 = None
     try:
