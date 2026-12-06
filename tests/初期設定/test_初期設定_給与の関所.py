@@ -28,6 +28,7 @@ import 作る_ルール  # noqa: E402
 import AIの読み  # noqa: E402
 from 入口.口 import 文脈  # noqa: E402
 from 出口 import 関所, 版の口  # noqa: E402
+from 芯.計算.形 import 確認済  # noqa: E402  人の状態の語の正本
 from tests.conftest import 作り物の事務所の答え  # noqa: E402
 
 C = "C1"
@@ -269,7 +270,7 @@ def test_仮を出す所を全部拾う():
     段の所 = len(re.findall(r"仮の値\.append\(", (根 / "初期設定" / "段の解決.py").read_text(encoding="utf-8")))
     文 = (根 / "初期設定" / "入口の文脈.py").read_text(encoding="utf-8")
     文の所 = 文[:文.index("def 計算の入力")]  # 有給の入力 の仮は 有給の関所へ が拾う
-    文脈の所 = len(re.findall(r"全員を仮に\(\"", 文の所)) + len(re.findall(r"仮の値\.append\(", 文の所)) - 1  # 全員を仮に の中の 1 つ
+    文脈の所 = len(re.findall(r"全員を止める\(\"", 文の所)) + len(re.findall(r"足りない物\.append\(", 文の所)) - 1  # 全員を止める の中の 1 つ
     assert 段の所 == 15 and 文脈の所 == 5
     assert sum(1 for x in 仮の所 if _値(x)[3] == "段") >= 段の所 and sum(1 for x in 仮の所 if _値(x)[3] == "文脈") >= 文脈の所
 
@@ -357,7 +358,7 @@ def 確定して回す(支給月_, 会社, tabs, 原本, *, 区分の読み替�
             状態 = 答["人の状態"]
             答えの日 = {(str(r["NO"]), r["日付"]) for r in 月次.台帳の形.行たち(答["確定した勤怠"])}
             読 = {**読, "知らせ": [*読["知らせ"], *答["知らせ"]], "要確認": 答["要確認"], "答え": 答}
-        済 = {str(NO) for NO, s in 状態.items() if s == "確定"}
+        済 = {str(NO) for NO, s in 状態.items() if s == 確認済}
         残す = lambda a: str(a.get("NO", "")) in 済 and (str(a.get("NO", "")), a.get("日付")) not in 答えの日
         表 = 月次.台帳の形.勤怠の表たち(確定=True, 勤怠=[a for a in 読["表A"] if 残す(a)],
                                  勤怠の区間=[b for b in 読["表B"] if 残す(b)], 氏名=月次._氏名(tabs, 会社))
