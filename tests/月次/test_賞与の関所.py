@@ -20,7 +20,7 @@ _spec.loader.exec_module(作)
 _例の_spec = importlib.util.spec_from_file_location("月次_試験の例", 根 / "tests" / "月次" / "月次_試験の例.py")
 _試験の例 = importlib.util.module_from_spec(_例の_spec)
 _例の_spec.loader.exec_module(_試験の例)
-作._タブ = _試験の例.答えたタブ(作)   # 作り物の事務所の答えを段ごとに足した C1（§11.8: 既定は無い）
+作._タブ = _試験の例.答えたタブ(作)   # 作り物の事務所の答えを段ごとに足した C1（締めと計算.md §6-2: 既定は無い）
 
 import 作る_計算  # noqa: E402
 import 月次  # noqa: E402
