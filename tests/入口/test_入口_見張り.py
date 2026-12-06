@@ -65,9 +65,11 @@ def test_表A_B_の列は勤怠の形のまま_芯の数え方とツールの名
         assert 芯の語 not in 口.表Aの列 and 芯の語 not in 口.表Bの列
 
 
-def test_全部の日に表Aの行が1つ():
+def test_原本に在る日だけ表Aの行が1つ():
     c = 作.文脈()
     for k in ("PDFタイムカード", "Excel出勤簿", "勤怠システムの月報", "日次の勤怠CSV"):
         r = 結果たち()[k]
         for no in {a["NO"] for a in r.日}:
-            assert [a["日付"] for a in r.日 if a["NO"] == no] == c.日付たち(), (k, no)
+            日たち = [a["日付"] for a in r.日 if a["NO"] == no]
+            assert len(日たち) == len(set(日たち)) and set(日たち) <= set(c.日付たち()), (k, no)
+            assert not any("原本に無い" in a["印"] for a in r.日), k
