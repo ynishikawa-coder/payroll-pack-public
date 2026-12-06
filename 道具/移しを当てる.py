@@ -505,6 +505,12 @@ def _先に置く(口, 計画: dict) -> dict:
     return out
 
 
+def _進み(段: str, i: int, n: int, 物) -> None:
+    """当てる途中の進み（stderr）。シート・タブの束ごとに 1 行＝何社目の束かとその束の会社（顧客ID）だけ（id・中身は出さない）。"""
+    会社 = "・".join(sorted({str(x[0]) for x in 物 if x[0]})) or "事務所"
+    print(f"当てる: {段} {i}/{n}（{会社}）", file=sys.stderr, flush=True)
+
+
 def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _続き: dict | None = None) -> dict:
     """照らして同じなら、触る事務所の物を 9_履歴 へ控えてから当てる → 記録。違う・控えが置けなければ何も書かずに 止める。
     途中で落ちたら、そこまでを記録に置いて 止める。
@@ -570,7 +576,8 @@ def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _�
                 数[c]["広げたタブ"] += 1
                 if 足す先 is not 数:
                     足す先[c]["広げたタブ"] += 1
-        for sid, 物 in 束.items():   # シートごとに 1 回書く（見出し → セル → 足す行・前の値で照らしてから・全部か無し）
+        for i, (sid, 物) in enumerate(束.items(), 1):   # シートごとに 1 回書く（見出し → セル → 足す行・前の値で照らしてから・全部か無し）
+            _進み("書く", i, len(束), 物)
             try:
                 口.表へまとめて書く(sid, [(r, v) for _, _, r, v, _ in 物], 前の値=[前 for *_, 前 in 物])
             except (drive口.版が違う, drive口.読み直しが違う, drive口.途中まで書いた) as e:
@@ -586,7 +593,8 @@ def 当てる(口, 根id: str, 計画: dict, *, 今: datetime | None = None, _�
             for x in p["消す"]:
                 t = x["_当て"]
                 消す.setdefault((t["シート"], t["タブ"]), []).append((c, t))
-        for (sid, タブ), 物 in 消す.items():   # タブごとに 1 回・下の行から（上を先に消すと下の行の番号がずれる）
+        for i, ((sid, タブ), 物) in enumerate(消す.items(), 1):   # タブごとに 1 回・下の行から（上を先に消すと下の行の番号がずれる）
+            _進み("消す", i, len(消す), 物)
             物.sort(key=lambda ct: -ct[1]["行"])
             口.行をまとめて消す(sid, タブ, [(t["行"], list(t["読んだ行"])) for _, t in 物])
             for c, _ in 物:
