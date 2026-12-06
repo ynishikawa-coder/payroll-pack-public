@@ -29,7 +29,6 @@ sys.path.insert(0, str(根))
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
-from 芯.字 import 列の字 as 列字  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯 import 字 as 芯の字  # noqa: E402
@@ -47,19 +46,6 @@ from 道具.移し import _記録の口 as 記  # noqa: E402
 
 class 止める(RuntimeError):
     """前の本・管理表が無い・印が違う。訳に id と値を入れない。"""
-
-def _終わりまで(書く: list) -> list:
-    """[(範囲, 値)] の頭のセルだけの範囲に終わりを付ける（'タ'!A5 → 'タ'!A5:F7）。まとめ書きの前の値の照らしと読み返しは
-    渡した範囲だけを読む＝頭のセルだけでは 1 つのセルしか照らさない（Sheets の batchGet と同じ）。"""
-    out = []
-    for r, v in 書く:
-        頭, _, セル = r.rpartition("!")
-        if ":" not in セル:
-            行, 列 = drive口.要る格子(セル, v)
-            r = f"{頭}!{セル}:{列字(列)}{行}"
-        out.append((r, v))
-    return out
-
 
 
 def _字(v) -> str:
@@ -221,7 +207,7 @@ def 写す(口, 根id: str, 案: dict, *, 今: datetime | None = None) -> dict:
                 前の値.append([])
             数[名前] = {"足した列": len(t["足す列"]), "埋めたセル": len(t["セル"]), "足した行": len(t["足す行"])}
         if 書く:
-            口.表へまとめて書く(管id, _終わりまで(書く), 前の値=前の値)
+            口.表へまとめて書く(管id, 書く, 前の値=前の値)
     except Exception as e:  # noqa: BLE001 — 写した所までを記録に書き換えてから止める（訳は型の名だけ）
         記.終える(口, fid, {**記録, "止まった": type(e).__name__}, 記.止まった)
         raise

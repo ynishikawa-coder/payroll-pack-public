@@ -123,7 +123,7 @@ def test_4_止まった人は出口へ渡らず_ほかの人は渡る_月(tmp_pa
     elif 名 == "必ず埋める欄が空":
         tabs = _源泉の欄を空に(tabs, "0001")
     else:
-        tabs = {**tabs, "変更の記録": 月の試験.作._記録}
+        tabs = {**tabs, "変更の記録": 月の試験.作._標準報酬の古い書き方}
     呼んだ = _出口へを見張る(monkeypatch)
     o = 月の試験._確定から回す(tabs, 置き場, 表, **引数)
     止 = {a["NO"] for a in o["外した人"]} | {x["NO"] for x in o["締まっていない人"]}
@@ -136,7 +136,7 @@ def test_4_止まった人は出口へ渡らず_ほかの人は渡る_月(tmp_pa
 
 def test_4_止まった人は出口へ渡らず_ほかの人は渡る_賞与(tmp_path, monkeypatch):
     呼んだ = _出口へを見張る(monkeypatch)
-    o = 賞与の試験._回す(tmp_path, タブ=賞与の試験.作._タブ(変更の記録=賞与の試験.作._記録))
+    o = 賞与の試験._回す(tmp_path, タブ=賞与の試験.作._タブ(変更の記録=賞与の試験.作._標準報酬の古い書き方))
     止 = {a["NO"] for a in o["外した人"]}
     assert 止 and not 止 & {r.NO for r in o["関所を通った"].行たち}
     assert 呼んだ and all(not 止 & 渡 for 渡 in 呼んだ), 呼んだ

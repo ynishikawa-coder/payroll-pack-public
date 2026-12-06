@@ -39,10 +39,9 @@ def _回答(value="打刻どおり", *, scope=None, done=False, source="https://
     return qa.表([q], [a], [f])
 
 
-def _準備(tmp_path, *, 承知=True):
+def _準備(tmp_path):
     tab = 作._タブ(会社={項目: "始業から"},
-                  型={"日勤": {"時間.休憩の表": "退勤13:00超50分", "時間.打刻の丸めの単位": "1",
-                                "法の線.承知": "時間.休憩の表=Q-作-休憩" if 承知 else ""}},
+                  型={"日勤": {"時間.休憩の表": "退勤13:00超50分", "時間.打刻の丸めの単位": "1"}},
                   人={人: {"支払.賃金の形": "時給"}})
     original = [AIの読み.原本("Excel出勤簿", {
         "原本の名前": "作り物の出勤.xlsx", "見出し": ["氏名", "日付", "出勤", "退勤", "区分"],
@@ -127,16 +126,6 @@ def test_日付が同じでも翌支給月の承認として再利用しない()
     rows = 文脈.日の問いの行たち(book, 社, 社, 支給月="2027-03")
     answers, _, _ = 文脈.日の答えと止まった答え(社, "2027-03", rows, "2027-02-01", "2027-02-28", [人])
     assert not answers
-
-
-def test_打刻どおりの回答から未確定の休憩を推測しない(tmp_path):
-    tab, original, common = _準備(tmp_path, 承知=False)
-    result = 月次.答えを確定した勤怠へ(月, 社, tab, original, _回答(), **common)
-    A, B = 月次.台帳の形.確定した勤怠を読む(result["確定した勤怠"], result["確定した勤怠の区間"])
-    resolved = 月次.段.解く(月, **tab)
-    day = 日を数える({**A[0], "日付": date.fromisoformat(日)}, B, 決まり(resolved["決まり"][(社, 人)]),
-                  法の線.読む(作る_集計.法の線), lambda d: (None, None))
-    assert any("時間.休憩の表" in str(x) for x in day.足りないたち)
 
 
 def _方針(*, scopes=None):
@@ -228,17 +217,18 @@ def test_確定勤怠の承認は同じ人日支給月と原本と問いだけ�
     assert bool(mismatch) is (change != "none"), checked.挙がり
 
 
-@pytest.mark.parametrize("reverse", [False, True])
-def test_同じ日の相反する採用候補を受付順で選ばない(tmp_path, reverse):
+def test_同じ日の相反する採用候補は行順によらず同じ一つを選ぶ(tmp_path):
+    """同じ日の別の受領は受付番号（無ければ原本リンク）で決める＝表の行順で結果が変わらない・止めない。"""
     tab, original, common = _準備(tmp_path)
-    a, b = _回答(), _回答("始業から", source="https://answer.example.invalid/another")
-    book = qa.表(a.問いたち, [*a.答えたち, *b.答えたち], [*a.振り分けたち, *b.振り分けたち])
-    if reverse:
-        book.答えたち.reverse()
-        book.振り分けたち.reverse()
-    result = 月次.答えを確定した勤怠へ(月, 社, tab, original, book, **common)
-    assert not result["確定した勤怠"][1:]
-    assert result["止まった答え"] or result["保留する日"]
+    出たち = []
+    for reverse in (False, True):
+        a, b = _回答(), _回答("始業から", source="https://answer.example.invalid/another")
+        book = qa.表(a.問いたち, [*a.答えたち, *b.答えたち], [*a.振り分けたち, *b.振り分けたち])
+        if reverse:
+            book.答えたち.reverse()
+            book.振り分けたち.reverse()
+        出たち.append(月次.答えを確定した勤怠へ(月, 社, tab, original, book, **common)["確定した勤怠"])
+    assert 出たち[0][1:] and 出たち[0] == 出たち[1]
 
 
 @pytest.mark.parametrize("confirmed", [False, True])

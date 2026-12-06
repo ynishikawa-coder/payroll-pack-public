@@ -239,8 +239,7 @@ def test_前の1枚の表は訳を名指しして止める(tmp_path, monkeypatch
     前の頭 = ["問いの番号", "会社", "対象", "質問", "回答", "反映先", "答えで変わる項目と人", "理由"]
     前の行 = ["Q209901-01", 会社, "会社", "休憩は", "はい", "", "", ""]
     for 中身, 訳 in (({"values": [前の頭, 前の行]}, "get_values の形"),
-                    ({**格子たち(ROWS), "質問": [前の頭, 前の行]}, "前の形のタブ"),
-                    ({"質問": [前の頭, 前の行]}, "前の形のタブ")):
+                    ({"質問": [前の頭, 前の行]}, "問い のタブ（1_問い）が無い")):
         assert _走らせる(tmp_path, 中身) == 2, 訳
         out = capsys.readouterr()
         assert out.out == "" and 訳 in out.err, out.err
@@ -317,17 +316,19 @@ def test_反映しない確定回答も同じ範囲の再質問を止める():
     assert P.照らす([current], P.表の行たち(t), 会社, "2099-01")["answered"] == {}
 
 
-def test_同じ問いの複数原本は受領順で片方へ潰さない():
+def test_同じ問いの複数原本は行順によらず同じ一つを選ぶ():
     a = 記録("Q31", "支給日を確認してください", 支給日, "10 日", 値="10", 仕事="計算", 原本="https://example.invalid/received/first")
     b = {**a, "回答": "20 日", "値": "20", "原本": "https://example.invalid/received/second"}
     格子 = 格子たち([a])
     別 = 格子たち([b])
     for 役 in ("答え", "振り分け"):
         格子[qa.Driveのタブ(役)].extend(別[qa.Driveのタブ(役)][1:])
+    結果 = []
     for 逆 in (False, True):
         g = {k: [v[0], *(reversed(v[1:]) if 逆 else v[1:])] for k, v in 格子.items()}
         行 = P.表の行たち(qa.読む(g))
         assert len([x for x in 行 if x.get("_答えの記録")]) == 2
         res = P.照らす([問う("L1", a["文"], 支給日, 仕事="計算")], 行)
-        assert res["answered"] == {} and "競合" in res["checked"]["L1"]
-        assert set(res["詰め直し"]["L1"]["前の答え"]) == {"10 日", "20 日"}
+        assert set(res["answered"]) == {"L1"} and res["checked"] == {}
+        結果.append(res["answered"])
+    assert 結果[0] == 結果[1]

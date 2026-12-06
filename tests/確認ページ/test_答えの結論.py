@@ -243,17 +243,18 @@ def test_型付き値の空欄の可否は既存の型と書込検査に委ね�
     assert not P.型付きの値が決まり切らない(0)
 
 
-@pytest.mark.parametrize("線, 採用する", [("最低賃金", True), ("作り物の未登録の線", False)])
-def test_構造値は対象項目の読み手で読める時だけ文章の未確定判定を免れる(線, 採用する):
-    値 = json.dumps([{"線": 線, "問い": "Q209901-1"}], ensure_ascii=False)
+@pytest.mark.parametrize("表, 採用する", [({"月": "12:00〜13:00", "火": "6:00超45分"}, True),
+                                        ({"作り物の曜日": "12:00〜13:00", "水": "未定"}, False)])
+def test_構造値は対象項目の読み手で読める時だけ文章の未確定判定を免れる(表, 採用する):
+    値 = json.dumps(表, ensure_ascii=False)
     qa, scope, q, a, f = _型付き値の記録(値)
-    scope = [{**scope[0], "項目": "法の線.承知"}]
-    q = replace(q, 確認範囲=qa.確認範囲の字(scope))
-    f = replace(f, 何を=scope[0]["項目"], 適用する確認範囲=q.確認範囲)
+    scope = [{**scope[0], "項目": "時間.休憩の表"}]
+    q = replace(q, 仕事="締め", 確認範囲=qa.確認範囲の字(scope))
+    f = replace(f, 反映先="締めのルール", 何を=scope[0]["項目"], 適用する確認範囲=q.確認範囲)
     assert (qa.設定の形の訳(scope[0]["項目"], 値) == "") is 採用する
     steps = qa.答えを振り分ける(q, [f], qa.表([q], [a]))
     assert any(s.get("値") == [[qa.答えた]] for s in steps) is 採用する
-    solved = qa.採用を解く(qa.表([q], [a], [replace(f, 反映済み=True)]), C, "計算", scope, "2099-01")
+    solved = qa.採用を解く(qa.表([q], [a], [replace(f, 反映済み=True)]), C, "締め", scope, "2099-01")
     assert bool(solved["採用"]) is 採用する
     assert bool(solved["未解決"]) is not 採用する
 

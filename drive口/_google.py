@@ -28,6 +28,7 @@ def _つながりの赤か(e: BaseException) -> bool:
     return isinstance(e, (ConnectionError, TimeoutError, ssl.SSLEOFError, ssl.SSLZeroReturnError))
 _枠の戻る秒 = 60   # Sheets の 1 分の枠が戻るまでの秒。打ち直しは、最初の赤からこの秒を待った後の 1 回で終える
 _待つ上限 = 32   # 秒。1・2・4・8・16・32 と倍に延ばし、上限で頭打ち（倍の待ちが枠の残りを越える時は、枠の残りを待つ）
+_呼びの秒 = 30   # Google の頼み 1 つが答えるのを待つ秒（越えれば TimeoutError＝つながりの切れと同じに打ち直し、枠の秒に数える）
 _一分の枠 = 50   # Sheets の頼みを同じ鍵で 1 分に打つ数の上限（Google の 60 から 10 を残す。数えるのは同じ機械で同じ鍵を使う口の打ち全部＝並ぶ窓・助手の打ちも共有の記録で数える。別の機械の打ちは数えない）
 
 
@@ -126,7 +127,7 @@ def 共有の記録の道(鍵: dict) -> str:
     return os.path.join(置き場, f"{名}.log")
 
 
-def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分の枠 | None = None, 乱=None, 数える=None):
+def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分の枠 | None = None, 乱=None, 数える=None, 時計=None):
     """Google の頼み 1 つを打つ（打ち直しはここ 1 か所だけ＝読む道も書く道もこの関数を通る）。
     枠（Sheets の 1 分の枠）を渡せば、打つ前に毎回 枠.待つ（打ち直しも 1 回と数える）。
     429・5xx と、つながりが途中で切れた赤（_つながりの赤か）は待って打ち直す。待ちは 1, 2, 4, 8, 16, 32 秒の 0.5〜1.5 倍のゆらぎで延ばし、倍の待ちが 1 分の枠の残り
@@ -143,11 +144,14 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
     （赤）として返す。どちらもふつうの Exception＝書く流れの中の読み（リンク・読み直し）で尽きても、使う側の `except Exception`
     が書く途中の知らせを残せる。404（無い file・シート・タブ）は drive口.見つからない（KeyError の子・訳に id を入れない）で上げる。
     ほかの赤（403 など）と 5xx の尽きた赤はそのまま上げる（黙って空にしない）。
-    数える を渡せば、打つたびに（打ち直し・続きの頁も 1 回と）呼ぶ＝Google へ打った実の数（Googleの口.打った数）の正本はここ。"""
+    数える を渡せば、打つたびに（打ち直し・続きの頁も 1 回と）呼ぶ＝Google へ打った実の数（Googleの口.打った数）の正本はここ。
+    答えを待った秒（時間切れ・切れるまで掛かった秒）も 待った に数える＝答えない Google を枠の秒より長く待ち続けない。
+    時間切れで尽きたら、何が残ったか（この頼みから後を打っていない・同じ命令を打ち直せば続きから）を言う TimeoutError で止める。"""
     import random
     import time
     眠る = 眠る or time.sleep
     乱 = 乱 or random.random
+    時計 = 時計 or time.monotonic
     打ち直す = (429,) if 二つできる else _待って打ち直す状態
     待った = 0.0   # 最初の赤からこの関数が眠った秒（枠の残りを数える）
     i = 0
@@ -156,9 +160,12 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
             枠.待つ(書く=_書く頼みか(req))
         if 数える is not None:
             数える()
+        打ち始め = 時計()
         try:
             return req.execute()
         except Exception as e:  # noqa: BLE001  googleapiclient の HttpError（resp.status を持つ）
+            if _つながりの赤か(e):
+                待った += max(0.0, 時計() - 打ち始め)   # 答えを待った秒も枠の秒に数える
             try:
                 状態 = int(getattr(getattr(e, "resp", None), "status", None))
             except (TypeError, ValueError):
@@ -179,6 +186,9 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
                     何 += ("・同じ鍵で並ぶほかの窓の打ちが止んでから同じ命令を打ち直す" if 残り <= 0 else
                           f"・{言われた秒:g} 秒の後に同じ命令を打ち直す")
                     raise (上限で書けない(何) if 書く else 上限(何)) from None
+                if isinstance(e, TimeoutError):
+                    raise TimeoutError(f"Google が答えない（{i + 1} 回打って {待った:.0f} 秒・1 回 {_呼びの秒} 秒で時間切れ）"
+                                       "・この頼みから後は打っていない＝同じ命令を打ち直せば、済んだ所は飛ばして残りから") from None
                 raise
             # 待ちは 1 つの式: 倍の待ち（下限 0.5 秒・枠の残りを越えれば残り＋ゆらぎ）と Google の言う秒の大きい方。
             # 言われた秒が 0・小さい秒でも倍の待ちより短くならない＝待ちの和は必ず枠の戻る秒へ進み、枠の後の 1 回で止まる
@@ -334,6 +344,8 @@ def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人
         if not 代理:
             raise 開けない(f"代理の人が無い（環境の変数 {代理の人の変数名} が空か無い）")
     try:
+        import google_auth_httplib2
+        import httplib2
         from google.oauth2 import service_account
         from googleapiclient.discovery import build
     except ImportError:
@@ -345,8 +357,11 @@ def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人
     if 代理:
         資格 = 資格.with_subject(代理)
     from drive口.書く窓の札 import 札を持つ口   # 鍵 1 つに書く窓は 1 つ: 最初の書く呼びで事務所の根に札を取る（読むだけの回しは取らない）
-    return 札を持つ口(Googleの口(build("drive", "v3", credentials=資格, cache_discovery=False),
-                           build("sheets", "v4", credentials=資格, cache_discovery=False),
+
+    def 時間を切る口():   # 既定の口は時間切れが無い＝答えない Google を何時間も待つ（2026-12-07）
+        return google_auth_httplib2.AuthorizedHttp(資格, http=httplib2.Http(timeout=_呼びの秒))
+    return 札を持つ口(Googleの口(build("drive", "v3", http=時間を切る口(), cache_discovery=False),
+                           build("sheets", "v4", http=時間を切る口(), cache_discovery=False),
                            枠=_読み書きの枠(共有の記録=共有の記録の道(鍵)),
                            Driveの枠=_読み書きの枠(共有の記録=共有の記録の道(鍵) + ".drive")))
 
@@ -423,11 +438,11 @@ class Googleの口:
 
     def 表へまとめて書く(self, シートid: str, 書く: list[tuple[str, list[list]]], *,
                    前の値: list[list[list]] | None = None) -> None:
-        """範囲と値の対たちを values.batchUpdate（RAW）で書く。塊（drive口.塊に割る＝1 つの頼みの 2MB の内）ごとに:
+        """範囲と値の対たちを values.batchUpdate（RAW）で書く。頭のセルだけの範囲は値の終わりまで広げる（drive口.終わりまで＝照らしと読み直しが書いた所を全部読む）。塊（drive口.塊に割る＝1 つの頼みの 2MB の内）ごとに:
         前の値があれば batchGet 1 回で今の値と照らし、違えば 版が違う で書かない → batchUpdate 1 回 → batchGet 1 回で読み直し、
         書いた値と違えば 読み直しが違う で止める。2 つ目からの塊で止まれば 途中まで書いた（済んだ塊の数を持つ）で止める。"""
-        from drive口 import 塊に割る, 書いた所が同じか, 途中まで書いた, 読み直しが違う
-        書く = [(r, v) for r, v in 書く]
+        from drive口 import 塊に割る, 書いた所が同じか, 途中まで書いた, 読み直しが違う, 終わりまで
+        書く = [(終わりまで(r, v), v) for r, v in 書く]
         if 前の値 is not None and len(前の値) != len(書く):
             raise ValueError(f"前の値の数が書く数と違う（書く {len(書く)}・前の値 {len(前の値)}）")
         if not 書く:

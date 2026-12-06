@@ -137,30 +137,46 @@ class 版が違う(RuntimeError):
 
 
 class Googleの物は読めない(ValueError):
-    """ファイルを読む に Google の物（application/vnd.google-apps.*＝ドキュメント・シート・スライドなど）を渡した。
-    Google の物は中身の bytes を持たず、書き出し（files.export）はタブのある物の 1 枚目のタブしか出さない＝黙ってほかのタブを
-    落とす。書き出さずに止める。決まりの md は .md の file で置く（型.json の md の雛形）。
-    人に見せる字の正本はここ: わけ（何が起きたか）と 直し方（事務所の人が何をどこへ置き直すか）。置き直し方がほかの所
-    （例 1 回目が作る組んだ原本）は、受けた側が わけ に自分の直し方を付ける。"""
+    """ファイルを読む に Google の物（application/vnd.google-apps.*）を渡した。Google の物は中身の bytes を持たない＝書き出さずに止める。
+    訳は物の種類ごとに 1 つの表（_種類）から引く（スライドにタブの訳を言わない）。種類は 2 つに分ける:
+    - 事務所の置き間違い（ドキュメント・シート・スライド・フォーム）: わけ＋直し方（事務所の人が何をどこへ置き直すか）。
+      置き直し方がほかの所（例 1 回目が作る組んだ原本）は、受けた側が わけ に自分の直し方を付ける。
+    - コードの渡し間違い（フォルダ・ショートカット・ほかの Google の物）: 事務所の人に置き直させない＝「開発の誤り」と言う。"""
 
-    _種類 = {"document": "ドキュメント", "spreadsheet": "スプレッドシート", "presentation": "スライド", "form": "フォーム"}
+    # 種類 → (名, わけ, 事務所の置き間違いか)
+    _種類 = {
+        "document": ("ドキュメント", "書き出すと 1 枚目のタブしか出さず、2 枚目から黙って落ちる", True),
+        "spreadsheet": ("スプレッドシート", "書き出すと 1 枚目のタブしか出さず、2 枚目から黙って落ちる", True),
+        "presentation": ("スライド", "字のファイルでなく、書き出すと絵と配置が落ちる", True),
+        "form": ("フォーム", "問いの形で中身の字を持たない", True),
+        "folder": ("フォルダ", "file でなく入れ物", False),
+        "shortcut": ("ショートカット", "file でなく指す先の印", False),
+    }
     直し方 = "中身をファイルに保存し（決まりは .md のファイル）、同じフォルダに同じ名で置き直してください（Google の物はそのフォルダから外す）"
+    開発の直し方 = "開発の誤り: ファイルを読む に渡す id が違う（タブは 表を読む・丸ごとは ファイルを複製する・フォルダの中は 並べる で読む）"
 
     def __init__(self, mime: str = "", 何: str = "") -> None:
         self.mime = mime
-        super().__init__(self.わけ(mime) + "＝" + self.直し方 + (f"（{何}）" if 何 else ""))
+        self.置き間違いか = self._引く(mime)[2]
+        直し = self.直し方 if self.置き間違いか else self.開発の直し方
+        super().__init__(self.わけ(mime) + "＝" + 直し + (f"（{何}）" if 何 else ""))
+
+    @classmethod
+    def _引く(cls, mime: str) -> tuple[str, str, bool]:
+        if mime.startswith("application/vnd.google-apps."):
+            return cls._種類.get(mime.rsplit(".", 1)[-1], ("物", "中身の bytes を持たない", False))
+        return ("物", "中身の bytes を持たない", False)
 
     @classmethod
     def わけ(cls, mime: str = "") -> str:
-        種類 = cls._種類.get(mime.rsplit(".", 1)[-1], "物") if mime.startswith("application/vnd.google-apps.") else "物"
-        return (f"Google の{種類}（{mime or '種類が分からない'}）はそのまま読めない"
-                "（Google の書き出しは 1 枚目のタブしか出さず、2 枚目から黙って落ちる）")
+        名, わけ, _ = cls._引く(mime)
+        return f"Google の{名}（{mime or '種類が分からない'}）はそのまま読めない（{わけ}）"
 
 
 class シートは読めない(Googleの物は読めない):
     """ファイルを読む にシートを渡した（書き出しは 1 枚目のタブしか出ない＝黙ってほかのタブを落とす）。読まずに止める。
     コードの直し: タブを読むのは 表を読む（タブの名は 月次/台帳の名 で引く）、丸ごと写すのは ファイルを複製する。
-    人に見せる字は Googleの物は読めない と同じ（決まりなどの置き場にシートが置かれた時、事務所の人の直し方になる）。"""
+    人に見せる字は Googleの物は読めない の spreadsheet の行（決まりなどの置き場にシートが置かれた時、事務所の人の直し方になる）。"""
 
     def __init__(self, 何: str = "") -> None:
         super().__init__("application/vnd.google-apps.spreadsheet", 何)
@@ -328,6 +344,28 @@ def 要る格子(セル: str, 値: list[list]) -> tuple[int, int]:
     """セル を左上に 値 を書くのに要る格子の大きさ (行の数, 列の数)。"""
     行, 列 = セルの番地(セル)
     return 行 + max(len(値), 1) - 1, 列 + max((len(r) for r in 値), default=1) - 1
+
+
+def 列の字(n: int) -> str:
+    """1 起点の列の数 → 列の字（1→A・27→AA）。"""
+    字 = ""
+    while n > 0:
+        n, r = divmod(n - 1, 26)
+        字 = chr(65 + r) + 字
+    return 字
+
+
+def 終わりまで(範囲: str, 値: list[list]) -> str:
+    """頭のセルだけの範囲（'タ'!A5）に値の終わりを付ける（'タ'!A5:F7）。終わりの在る範囲はそのまま。
+    まとめ書きの前の値の照らしと読み直しは渡した範囲だけを読む（Sheets の batchGet と同じ）＝頭のセルだけでは 1 つの
+    セルしか照らさない。表へまとめて書く（実の口・作り物）がここ 1 か所で広げる＝使う側で広げない。"""
+    頭, _, セル = 範囲.rpartition("!")
+    if not 頭 or ":" in セル:
+        return 範囲
+    行, 列 = 要る格子(セル, 値)
+    if (行, 列) == セルの番地(セル):
+        return 範囲   # 1 つのセル＝広げる所が無い
+    return f"{頭}!{セル}:{列の字(列)}{行}"
 
 
 def _揃えた行(r: list) -> tuple:

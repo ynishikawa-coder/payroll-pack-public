@@ -171,16 +171,10 @@ def 要る列(シート: str, タブ名: str, *, 絞った後: bool = False) -> 
     return out
 
 
-def 列の名たち(シート: str, 内の名: str) -> tuple[str, ...]:
-    """道具の内の列の名 → 表の見出しに来てよい名（内の名と、シートが読み替えるなら Drive の名）。"""
-    d = Driveの列の読み替え(シート).get(内の名)
-    return (内の名,) if not d or d == 内の名 else (内の名, d)
-
-
 def 要る列の欠け(シート: str, タブ名: str, 頭, *, 絞った後: bool = False) -> list[str]:
-    """表の見出し 頭 に無い要る列（内の名・Drive の名のどちらで在ってもよい）の並び。空なら形は足りる。"""
+    """道具の内の名の見出し 頭 に無い要る列（内の名）の並び。空なら形は足りる。Drive の見出しは `内の見出し` で読み替えてから渡す。"""
     在る = {_字(c) for c in (頭 or [])}
-    return [c for c in 要る列(シート, タブ名, 絞った後=絞った後) if not any(n in 在る for n in 列の名たち(シート, c))]
+    return [c for c in 要る列(シート, タブ名, 絞った後=絞った後) if c not in 在る]
 
 
 def 全部の見出し() -> dict[str, list[str]]:
@@ -323,6 +317,12 @@ def Driveの列の読み替え(シート: str) -> dict[str, str]:
         if s["シート"] == シート:
             return dict(s.get("Drive の列の名") or {})
     raise KeyError(シート)
+
+
+def 内の見出し(シート: str, 頭) -> list[str]:
+    """Drive の見出しの並び → 道具の内の名の並び（`Driveの列の読み替え` の逆。例 マスタ: 顧客ID→会社・社員ID→NO・NO→旧NO）。"""
+    戻し = {v: k for k, v in Driveの列の読み替え(シート).items()}
+    return [戻し.get(_字(c), _字(c)) for c in (頭 or [])]
 
 
 def Driveの見出し(シート: str, タブ名: str) -> list[str]:

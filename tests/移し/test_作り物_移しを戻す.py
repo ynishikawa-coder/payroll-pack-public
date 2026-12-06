@@ -45,8 +45,8 @@ def _崩れた事務所(monkeypatch, capsys, 先に=None):
         先に(d)
     本物 = 当.移行を完了する
 
-    def 書いて落ちる(口, 根id, *, 今=None):
-        本物(口, 根id, 今=今)
+    def 書いて落ちる(口, 根id, **k):
+        本物(口, 根id, **k)
         raise RuntimeError("途中で落ちた")
 
     monkeypatch.setattr(当, "移行を完了する", 書いて落ちる)

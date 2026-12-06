@@ -25,7 +25,7 @@ def _その日(格子, NO=_人, 日付=_日):
     return [dict(zip(h, r)) for r in 格子[1:] if str(r[h.index("NO")]) == NO and str(r[h.index("日付")]) == 日付]
 
 
-def test_確定した勤怠の原本が届いた物に無い日は照らしで止まり_誰も出さず_その日は読んだままの勤怠の要確認へ戻る(monkeypatch, capsys):
+def test_確定した勤怠の原本が届いた物に無い日はその人だけ照らしで止まり_残りは出て_その日は読んだままの勤怠の要確認へ戻る(monkeypatch, capsys):
     import drive口
     d, 根id, ids = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=頭._会社の値())
 
@@ -41,8 +41,8 @@ def test_確定した勤怠の原本が届いた物に無い日は照らしで�
     code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id])
     out = json.loads(capsys.readouterr().out)
 
-    # 照らしが効いた: その人は止まり、出口の前の関所で誰も出ない
-    assert code == 2 and out["出した"] is False, out
+    # 照らしが効いた: その人だけ止まり（全体完了でない＝全体完了 False・exit は 0）、残りの人は出る
+    assert code == 0 and out["出した"] is True and out["全体完了"] is False, out
     訳 = 頭._除いた(out)
     assert _人 in 訳 and "勤怠の照らし" in str(訳[_人]) and "出所" in str(訳[_人]), out
 
@@ -57,13 +57,13 @@ def test_確定した勤怠の原本が届いた物に無い日は照らしで�
             assert r["読み取りの確かめ"] != "要確認", r
 
 
-def test_組んだ原本の印字の合計が確定した勤怠と違う人は照らしで止まり_誰も出さない(monkeypatch, capsys):
-    """出す は 1_届いた物 の組んだ原本の 印字の合計 を 答えを確定した勤怠へ書く.印字の合計 で読んで 月次._回す へ渡す。"""
+def test_組んだ原本の印字の合計が確定した勤怠と違う人だけ照らしで止まり_残りは出る(monkeypatch, capsys):
+    """出す は 1_届いた物 の組んだ原本の 印字の合計 を 組んだ原本の印字.印字の合計 で読んで 月次._回す へ渡す。"""
     import drive口
     from 芯 import 支給月の字
-    from 月次 import 答えを確定した勤怠へ書く as 書
+    from 月次 import 組んだ原本の印字 as 書
     # この作り物の台帳は 1 回目で組んでいない＝台帳の今と合う組んだ原本を作れない。今の原本の選び（台帳との照らし・
-    # tests/月次/test_答えを確定した勤怠へ書く.py が見る）だけを置いた物に替える。会社の置き場・台帳の名・file の読みは本物の道。
+    # tests/月次/test_組んだ原本の印字.py が見る）だけを置いた物に替える。会社の置き場・台帳の名・file の読みは本物の道。
     monkeypatch.setattr(書, "_今の原本で組む", lambda たち, 共, 月: (None, [本 for _, 本 in たち]))
     d, 根id, ids = 置._事務所(("2027.02支給（1月分）",), 年=2027, 会社の値=頭._会社の値())
     月 = 支給月の字.そろえる("2027-02", "中")
@@ -77,7 +77,7 @@ def test_組んだ原本の印字の合計が確定した勤怠と違う人は�
     code = 出す.main(["--会社", 手.会社, "--支給年月", "202702", "--回", "給与", "--根", 根id])
     out = json.loads(capsys.readouterr().out)
 
-    assert code == 2 and out["出した"] is False, out
+    assert code == 0 and out["出した"] is True and out["全体完了"] is False, out
     訳 = 頭._除いた(out)
     assert _人 in 訳 and "印字の合計と違う" in str(訳[_人]), out
     assert "0002" not in 訳, out

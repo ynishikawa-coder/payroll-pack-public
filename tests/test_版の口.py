@@ -60,6 +60,16 @@ def test_印が無ければ空でCHANGELOGへ戻らない(tmp_path, monkeypatch)
     assert 版の口.パックの版() == ""
 
 
+def test_印が手元に無ければoriginから取って読む(repo, tmp_path, monkeypatch):
+    写し = tmp_path / "写し"
+    _git(tmp_path, "clone", "-q", "--no-tags", str(repo), str(写し))   # 印を取らずに作った clone（窓の取り出し）
+    assert _git(写し, "tag", "-l") == ""
+    monkeypatch.setattr(版の口, "_根", 写し)
+    monkeypatch.setattr(版の口, "_取った根", set())
+    assert 版の口.パックの版() == "v0.1.0"                     # 止めずに印を取って読む
+    assert _git(写し, "tag", "-l") == "v0.1.0"
+
+
 def test_前の印から足した行と形の行を読む(repo):
     from 初期設定 import 型の口
     c1 = _足す(repo, "20261204-甲.txt", "- 作り物の直し")

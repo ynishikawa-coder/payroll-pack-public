@@ -148,3 +148,14 @@ def test_作り物_ドキュメントは中身があっても読まない():
 def test_シートは読めないはGoogleの物は読めないの一種():
     assert issubclass(drive口.シートは読めない, drive口.Googleの物は読めない)
     assert drive口.Googleの物は読めない in drive口._訳を出してよい赤
+
+
+@pytest.mark.parametrize("種類, 名, 置き間違い", [
+    ("document", "ドキュメント", True), ("spreadsheet", "スプレッドシート", True), ("presentation", "スライド", True),
+    ("form", "フォーム", True), ("folder", "フォルダ", False), ("shortcut", "ショートカット", False), ("script", "物", False)])
+def test_読めない訳は物の種類ごと_コードの渡し間違いは事務所に置き直させない(種類, 名, 置き間違い):
+    e = drive口.Googleの物は読めない(f"application/vnd.google-apps.{種類}")
+    字 = drive口.訳(e)
+    assert f"Google の{名}" in 字 and e.置き間違いか is 置き間違い
+    assert ("1 枚目のタブ" in 字) is (種類 in ("document", "spreadsheet"))   # スライド・フォルダにタブの訳を言わない
+    assert ("置き直して" in 字) is 置き間違い and ("開発の誤り" in 字) is (not 置き間違い)
