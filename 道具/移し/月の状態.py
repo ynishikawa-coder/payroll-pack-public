@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from copy import deepcopy
+
 from drive口 import 範囲
 from 初期設定 import 型の口
 from 管理表 import 管理表 as 表
@@ -17,6 +19,34 @@ from 月次 import 月の根拠の保存 as 根拠の保存
 
 def _字(v) -> str:
     return "" if v is None else str(v).strip()
+
+
+# 畳んだ工程＝今の型の 工程たち から外した名 → 畳んだ PR。工程を畳む PR はここへ足す（足さずに畳むと
+# tests/移し/test_作り物_畳んだ工程の移し.py の守りが赤になる）。保存済みの根拠の 工程 からその名を
+# 「畳んだ工程」へそのまま移す（状態・日時・訳の字は変えない・捨てない）。工程を元へ戻さない。
+畳んだ工程 = {"給与ソフトとの照合": "#785"}
+置いたファイルのリンク = "__置いたファイルのリンク__"   # 当てる時に置いた根拠のファイルのリンクへ替える印
+
+
+def 畳む(e) -> dict:
+    """保存済みの根拠 e の 工程 から 畳んだ工程 を「畳んだ工程」へ移した写しを返す。移す物が無い・
+    移しても今の型で読めない・同じ名の畳んだ記録が別の中身で在る時は ValueError（問いに残す）。"""
+    if not isinstance(e, dict) or "形式" in e or not isinstance(e.get("工程", {}), dict):
+        raise ValueError("根拠の形が読めない")
+    移す = {k: v for k, v in e.get("工程", {}).items() if k in 畳んだ工程}
+    if not 移す:
+        raise ValueError("畳んだ工程が無い")
+    out = deepcopy(e)
+    out["工程"] = {k: v for k, v in e["工程"].items() if k not in 畳んだ工程}
+    前 = out.get("畳んだ工程", {})
+    if not isinstance(前, dict):
+        raise ValueError("畳んだ工程の記録の形が読めない")
+    for k, v in 移す.items():
+        if k in 前 and 前[k] != v:
+            raise ValueError("畳んだ工程の記録が重なる")
+    out["畳んだ工程"] = {**前, **移す}
+    根拠の保存._証拠を確かめる(out)
+    return out
 
 
 def 組む(格子: list, 会社の格子: list) -> dict:
@@ -77,7 +107,17 @@ def 組む(格子: list, 会社の格子: list) -> dict:
                 根拠の保存.セルを確かめる(str(row["進捗の根拠"]),
                                   {"顧客ID": c, "支給年月": ym, "回": kind})
             except (TypeError, ValueError):
-                out["問う"].append({"顧客ID": c, "行": n, "列": "進捗の根拠", "問い": "進捗の根拠のJSON・工程・数を現在の型で読めない。元を確かめる"})
+                try:   # 畳んだ工程だけが今の型に合わない inline の根拠は、その工程を「畳んだ工程」へ移して書き直す
+                    e = 根拠の保存._JSONを読む(str(row["進捗の根拠"]))
+                    if 根拠の保存.参照か(e):
+                        raise ValueError("参照")
+                    移した = 根拠の保存._JSON(畳む(e))
+                except (TypeError, ValueError):
+                    out["問う"].append({"顧客ID": c, "行": n, "列": "進捗の根拠", "問い": "進捗の根拠のJSON・工程・数を現在の型で読めない。元を確かめる"})
+                    continue
+                out["書く"].append({"顧客ID": c, "行": n, "セル": f"{表.列の字(h.index('進捗の根拠'))}{n}", "列": "進捗の根拠",
+                                  "前": "（畳んだ工程を持つ進捗の根拠）", "値": "（畳んだ工程を移した進捗の根拠）",
+                                  "_値": 移した, "訳": "畳んだ工程を「畳んだ工程」へ移す（状態・日時・訳は変えない）"})
                 continue
         for col, value in 初期.items():
             if col not in 補う列 or col not in h or not _字(value) or _字(row.get(col)):
@@ -119,13 +159,40 @@ def _参照先を照らす(場, sid, 格子, 会社の格子, 案):
     except Exception:  # noqa: BLE001 — 読めない参照を成功や空の証拠へ変えず問う物へ残す。
         履歴 = {}
     for n, row in rows:
+        p = {"顧客ID": row["顧客ID"], 型の口.名("履歴"): 履歴.get(row["顧客ID"])}
         try:
-            p = {"顧客ID": row["顧客ID"], 型の口.名("履歴"): 履歴.get(row["顧客ID"])}
             根拠の保存.読む(場.口, p, row)
-        except Exception:  # noqa: BLE001 — 元を残し、標準の版更新を止める。
+            continue
+        except Exception:  # noqa: BLE001 — 畳んだ工程だけが合わない本文は移す。ほかは元を残し、標準の版更新を止める。
+            pass
+        try:
+            移す = _参照を移す(場.口, p, row)
+        except Exception:  # noqa: BLE001
+            移す = None
+        if 移す is not None:
+            案["書く"] = [x for x in 案["書く"] if x["行"] != n]
+            案["書く"].append({"顧客ID": row["顧客ID"], "行": n, "セル": f"{表.列の字(格子[0].index('進捗の根拠'))}{n}",
+                              "列": "進捗の根拠", "前": "（畳んだ工程を持つ根拠の参照）",
+                              "値": "（畳んだ工程を移した根拠の参照）", **移す,
+                              "訳": "畳んだ工程を「畳んだ工程」へ移した本文を履歴に置き、参照を差し替える（元の本文は残す）"})
+        else:
             案["書く"] = [x for x in 案["書く"] if x["行"] != n]
             案["問う"].append({"顧客ID": row["顧客ID"], "行": n, "列": "進捗の根拠",
                              "問い": "登録された履歴の参照先・本文・SHA256を読戻せない。元の根拠を確かめる"})
+
+
+def _参照を移す(口, p, row) -> dict:
+    """参照・履歴の実物・SHA256・鍵を 読む と同じに確かめた本文から畳んだ工程を移し、新しい本文と参照を組む。
+    新しい本文は当てる時に履歴へ置く（`_先に置く`）。内容の SHA256 が名なので、置き直しても同じ 1 つ。"""
+    ref = 根拠の保存._JSONを読む(str(row.get("進捗の根拠")))
+    key = 根拠の保存._鍵(_字(row.get("顧客ID")), _字(row.get("支給年月")), _字(row.get("回")))
+    根拠の保存.参照を確かめる(ref, key)
+    e = 畳む(根拠の保存.工程を問わず読む(口, p, ref))
+    raw, digest, 名 = 根拠の保存.本文を組む(key, e)
+    新 = {**ref, "sha256": digest, "バイト数": len(raw), "ファイル名": 名, "参照": 置いたファイルのリンク}
+    return {"_値": 根拠の保存._JSON(新),
+            "_先に置く": {"親": 根拠の保存._親(p), "名": 名, "中身": raw.decode("utf-8"),
+                        "mime": "application/json", "sha256": digest}}
 
 
 def 照らす(場) -> None:
@@ -149,10 +216,15 @@ def 照らす(場) -> None:
         r.案(c, "問う物", {"本": 本, "タブ": C if x["列"] == "本番開始支給月" else D,
                            **{k: v for k, v in x.items() if k != "顧客ID"}})
     for x in 案["書く"]:
-        r.誤り(x["顧客ID"], "月の現在状態が空", f"{x['列']}（{x['行']}行）")
-        r.案(x["顧客ID"], "書く物", {"本": 本, "タブ": D, **{k: v for k, v in x.items() if k != "顧客ID"},
-                                   "訳": "旧日付から完了を推測せず、現在の根拠を確認する状態へ移す"},
-             点._セルの当て(sid, D, x["セル"], g))
+        畳み = "_値" in x
+        r.誤り(x["顧客ID"], "畳んだ工程を持つ進捗の根拠" if 畳み else "月の現在状態が空", f"{x['列']}（{x['行']}行）")
+        当て = 点._セルの当て(sid, D, x["セル"], g)
+        if 畳み:   # 書く字・置く本文は当てる時だけ（点検・乾いた回しの字に根拠の中身と id を出さない）
+            当て = {**当て, "値": x["_値"], **({"先に置く": x["_先に置く"]} if "_先に置く" in x else {})}
+        r.案(x["顧客ID"], "書く物", {"本": 本, "タブ": D,
+                                   "訳": "旧日付から完了を推測せず、現在の根拠を確認する状態へ移す",
+                                   **{k: v for k, v in x.items() if k != "顧客ID" and not k.startswith("_")}},
+             当て)
     for x in 案["外す"]:
         r.誤り(x["顧客ID"], "本番開始前の月の行", f"{x['支給年月']} {x['回']}")
         r.案(x["顧客ID"], "消す物", {"本": 本, "タブ": D, "行": x["行"], "支給年月": x["支給年月"], "回": x["回"],
