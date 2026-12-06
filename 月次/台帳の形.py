@@ -376,6 +376,11 @@ def 書き方のずれ(鍵: str, h: list[str], 行: list[str]) -> list[str]:
     return out
 
 
+def セルの字(列: str, v) -> str:
+    """台帳のセルへ書く字（支給月は殻の字へ・ほかは 値の字）。台帳へ行を書く口は全部ここを通す。"""
+    return 支給月の字.殻の字へ(v) if 列 == "支給月" else 値の字(v)
+
+
 def 表にする(鍵: str, 行たち) -> list[list[str]]:
     h = 見出し(鍵)
     out = [list(h)]
@@ -383,7 +388,7 @@ def 表にする(鍵: str, 行たち) -> list[list[str]]:
         外 = sorted(k for k, v in r.items() if k not in h and not str(k).startswith("_") and 値の字(v).strip())
         if 外:
             raise 台帳の形の誤り(f"{鍵}: 型の列に無い値 {外}（型を直すか、入口の行を型の列へ）")
-        行 = [支給月の字.殻の字へ(r.get(c)) if c == "支給月" else 値の字(r.get(c)) for c in h]
+        行 = [セルの字(c, r.get(c)) for c in h]
         ずれ = 書き方のずれ(鍵, h, 行)
         if ずれ:
             raise 台帳の形の誤り(f"{鍵}: NO {値の字(r.get('NO'))} {値の字(r.get('日付'))} の書き方が型と違う {ずれ}")

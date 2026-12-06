@@ -264,10 +264,15 @@ def test_求める範囲はdriveだけ_代理の人の委任をdriveだけで開
     google.oauth2 = oauth2
     api = types.ModuleType("googleapiclient")
     disc = types.ModuleType("googleapiclient.discovery")
-    disc.build = lambda 名, 版, **k: (名, 版)
+    disc.build = lambda 名, 版, **k: (名, 版, k["http"])
     api.discovery = disc
+    h2 = types.ModuleType("httplib2")
+    h2.Http = lambda timeout=None: ("Http", timeout)
+    gah = types.ModuleType("google_auth_httplib2")
+    gah.AuthorizedHttp = lambda 資格, http: http
     for 名, m in {"google": google, "google.oauth2": oauth2, "google.oauth2.service_account": sa,
-                 "googleapiclient": api, "googleapiclient.discovery": disc}.items():
+                 "googleapiclient": api, "googleapiclient.discovery": disc,
+                 "httplib2": h2, "google_auth_httplib2": gah}.items():
         monkeypatch.setitem(sys.modules, 名, m)
     monkeypatch.setenv("作り物の鍵の変数", json.dumps(作り物の鍵))
     monkeypatch.setenv("作り物の代理", "作り物の人@example.invalid")
@@ -275,3 +280,5 @@ def test_求める範囲はdriveだけ_代理の人の委任をdriveだけで開
     assert 求めた["範囲"] == ["https://www.googleapis.com/auth/drive"]
     assert 求めた["代理"] == "作り物の人@example.invalid"
     assert 口 is not None
+    from drive口 import _google
+    assert 口._口._d[2] == ("Http", _google._呼びの秒)   # 頼みは時間切れを持つ口で打つ（答えない Google を待ち続けない）

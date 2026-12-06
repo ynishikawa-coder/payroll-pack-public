@@ -13,12 +13,11 @@ from 月次 import 月の根拠 as 根拠
 @pytest.fixture
 def 質問の口(monkeypatch):
     from 出口 import 出す
-    from 月次 import 反映済みを照らす as 反映
     t = qa.表()
     頁 = []
     monkeypatch.setattr(出す, "_質問と回答を読む", lambda *args: t)
     monkeypatch.setattr(根拠, "_問いの送付記録", lambda *args: 頁)
-    monkeypatch.setattr(反映, "実物を読む", lambda 口, p, fs, qs: {"": (fs, {"作り物の反映先": True})})
+    monkeypatch.setattr(根拠, "実物を読む", lambda 口, p, fs, qs: {"": (fs, {"作り物の反映先": True})})
     monkeypatch.setattr(qa, "照らす", lambda f, 実物, **kw: f.値 == "一致")
     return t, 頁
 
@@ -347,9 +346,9 @@ def 日の回答の場(monkeypatch):
 
 
 def test_実読戻しで保存した日の回答を同期だけで保ち区間変更を失効させる(日の回答の場):
-    from 月次 import 反映済みを照らす as 反映, 月の表 as 月
+    from 月次 import 月の表 as 月
     x = 日の回答の場
-    code, out = 反映.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)
+    code, out = 根拠.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)
     assert code == 0, out
     assert x.状態を読む()["回答・設定反映"] == "完了"
     e = x.証拠を読む()
@@ -365,9 +364,9 @@ def test_実読戻しで保存した日の回答を同期だけで保ち区間�
 
 
 def test_日回答の同じ原本URLの本文変更と手組み証拠は完了に戻さない(日の回答の場):
-    from 月次 import 反映済みを照らす as 反映, 月の表 as 月
+    from 月次 import 月の表 as 月
     x = 日の回答の場
-    assert 反映.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)[0] == 0
+    assert 根拠.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)[0] == 0
     saved = {"日の回答の反映根拠": x.証拠を読む()["日の回答の反映根拠"]}
     fake = deepcopy(saved)
     next(iter(fake["日の回答の反映根拠"].values()))["読戻しの証"] = "0" * 64
@@ -397,9 +396,9 @@ def test_手組み期待勤怠を実物一致だけで検証済み根拠へ昇�
 
 
 def test_日の回答の別人の部分反映は先に済んだ人の証拠を消さない(日の回答の場):
-    from 月次 import 反映済みを照らす as 反映, 答えの書き戻し as 書
+    from 月次 import 答えの書き戻し as 書
     x = 日の回答の場
-    assert 反映.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)[0] == 0
+    assert 根拠.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)[0] == 0
     before = deepcopy(x.証拠を読む()["日の回答の反映根拠"])
     s = {**qa.確認範囲を読む(x.t.問いたち[0].確認範囲)[0], "対象": "人乙"}
     q = replace(x.t.問いたち[0], 確認範囲=qa.確認範囲の字([*qa.確認範囲を読む(x.t.問いたち[0].確認範囲), s]))
@@ -417,7 +416,7 @@ def test_日の回答の別人の部分反映は先に済んだ人の証拠を�
         {"問いの鍵": f.鍵, "原本リンク": f.原本リンク, "対象": f.対象, "確認範囲": [s],
          "日付": [x.day["日付"]], "型付きの答え": {"時刻": {"出": "09:00"}}}]}
     expected = 書.期待する勤怠を作る([f], [q], result, "2099-02", 答えたち=[a])
-    assert 反映.照らして当てる(x.d, x.p, "2099-02-03", 支給月="2099-02", 期待する勤怠=expected)[0] == 0
+    assert 根拠.照らして当てる(x.d, x.p, "2099-02-03", 支給月="2099-02", 期待する勤怠=expected)[0] == 0
     after = x.証拠を読む()["日の回答の反映根拠"]
     assert len(after) == 2 and all(after[k] == v for k, v in before.items())
     assert x.状態を読む()["回答・設定反映"] == "完了"
@@ -471,16 +470,16 @@ def test_起きた時の確認は正本の日別観測を渡し未発生と未�
 
 @pytest.mark.parametrize("例外", [OSError, KeyboardInterrupt])
 def test_済印保存後の証拠読取中断は署名付き期待から同期だけ再開する(日の回答の場, monkeypatch, 例外):
-    from 月次 import 反映済みを照らす as 反映, 月の表 as 月
+    from 月次 import 月の表 as 月
     x = 日の回答の場
     build = 根拠.日の回答の根拠を組む
     def 中断(*a, **kw):
         raise 例外("作り物の証拠読取中断")
     monkeypatch.setattr(根拠, "日の回答の根拠を組む", 中断)
-    code, out = 反映.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)
+    code, out = 根拠.照らして当てる(x.d, x.p, "2099-02-02", 支給月="2099-02", 期待する勤怠=x.expected)
     assert code == 2 and out["結果保存"] == "完了", out
     assert out["保存した日の回答"]["期待する勤怠"][0]["期待勤怠の証"]
-    assert 反映.質問と回答を読む(x.d, x.p).振り分けたち[0].反映済み
+    assert 根拠.質問と回答を読む(x.d, x.p).振り分けたち[0].反映済み
     monkeypatch.setattr(根拠, "日の回答の根拠を組む", build)
     before = deepcopy(x.d.物[x.bid])
     facts = 月.保存した日の回答を照らす(x.d, x.p, "209902", "月", out)
@@ -493,26 +492,23 @@ def test_済印保存後の証拠読取中断は署名付き期待から同期�
     assert len(x.証拠を読む()["反映した記録"]) == 1
 
 
-@pytest.mark.parametrize("済印前", [False, True])
-def test_署名付き日の回答の再開CLIは必要な読戻しだけ行い再送で業務を重ねない(日の回答の場, monkeypatch, capsys, 済印前):
+def test_署名付き日の回答の再開CLIは同期だけで必要な読戻しを行い再送で業務を重ねない(日の回答の場, monkeypatch, capsys):
     import io
     import json
     import sys
     import drive口
     from drive口 import 置き場
-    from 月次 import 反映済みを照らす as 反映, 月の表 as 月
+    from 月次 import 月の表 as 月
     x = 日の回答の場
     payload = 月.日の回答の再開入力(x.p, "209902", "月", x.expected)
-    if not 済印前:
-        x.t.振り分けたち[0] = replace(x.t.振り分けたち[0], 反映済み=True)
-        x.qaを書く()
+    x.t.振り分けたち[0] = replace(x.t.振り分けたち[0], 反映済み=True)
+    x.qaを書く()
     monkeypatch.setattr(drive口, "開く", lambda **kw: x.d)
     monkeypatch.setattr(置き場, "会社の置き場", lambda *args: x.p)
     before = deepcopy(x.d.物[x.bid])
     for _ in range(2):
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"保存した日の回答": payload}, ensure_ascii=False)))
-        code = (反映.main(["--保存した日の回答", "--会社", "901", "--根", "作り物の根", "--今日", "2099-02-02"])
-                if 済印前 else 月.main(["同期", "--保存した日の回答", "--会社", "901", "--支給年月", "209902", "--根", "作り物の根"]))
+        code = 月.main(["同期", "--保存した日の回答", "--会社", "901", "--支給年月", "209902", "--根", "作り物の根"])
         returned = json.loads(capsys.readouterr().out)
         assert code == 0, returned
         assert x.状態を読む()["回答・設定反映"] == "完了"

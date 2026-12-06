@@ -77,14 +77,9 @@ _型の口 = _名.型の口
 
 
 def _質問と回答():
-    """問いの状態の正本（初期設定/質問と回答.py）。"""
-    名 = "月次_質問と回答"
-    if 名 not in sys.modules:
-        spec = importlib.util.spec_from_file_location(名, _根 / "初期設定" / "質問と回答.py")
-        m = importlib.util.module_from_spec(spec)
-        sys.modules[名] = m
-        spec.loader.exec_module(m)
-    return sys.modules[名]
+    """問いの状態の正本（初期設定/質問と回答.py）。ほかの口と同じ 1 つの部品を読む（別の名で 2 度読まない）。"""
+    from 初期設定 import 質問と回答
+    return 質問と回答
 
 
 # 読んだままの勤怠・その区間の列（年の台帳。型の正本から直に読む・ここに写さない）。

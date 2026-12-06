@@ -4,7 +4,9 @@
 （人は版の見出しを書かない・決め方は土台 agent-foundation-public の scripts/release/next_tag.py）。
   - 今の commit に印が付いている → その印 vX.Y.Z
   - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
-  - git が無い・印が読めない（浅い clone・git の無い写し） → 空（版を読めないとして読む所が止める・CHANGELOG.md へは戻らない）
+  - 印が手元に無い（印を取らずに作った clone） → origin から印を 1 回取ってから読む（止めない）
+  - 版上げは Drive の版の印から後に変わった手順だけを当てる（形の版から変わった物）
+  - git が無い・取っても印が読めない（git の無い写し・origin に届かない） → 空（版を読めないとして読む所が止める・CHANGELOG.md へは戻らない）
 
   python3 -m 出口.版の口 版                    # パックの版
   python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
@@ -22,26 +24,65 @@ _印の形 = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _印を探す = "v[0-9]*.[0-9]*.[0-9]*"   # git の --match の形（版の印 vX.Y.Z）
 
 
-def _git(*引数: str) -> str | None:
+def _git(*引数: str, 秒: int = 20) -> str | None:
     """この repo の git を読む（git が無い・読めない・時間切れは None）。"""
     if not (_根 / ".git").exists():
         return None
     try:
-        return subprocess.run(["git", "-C", str(_根), *引数], capture_output=True, text=True, timeout=20,
+        return subprocess.run(["git", "-C", str(_根), *引数], capture_output=True, text=True, timeout=秒,
                               check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return None
 
 
+_取った根: set[str] = set()
+
+
+def _印を取る() -> bool:
+    """origin から印を 1 回だけ取る（浅い clone は履歴も）。取れた時 True（2 度目からは取らずに False）。"""
+    if str(_根) in _取った根:
+        return False
+    _取った根.add(str(_根))
+    浅い = (_git("rev-parse", "--is-shallow-repository") or "").strip() == "true"
+    return _git("fetch", "-q", "--tags", *(["--unshallow"] if 浅い else []), "origin", 秒=120) is not None
+
+
+def _describe(*引数: str) -> str:
+    """git describe（版の印）。手元に印が無ければ origin から印を 1 回だけ取って読み直す。"""
+    d = (_git("describe", *引数) or "").strip()
+    if d or not _印を取る():
+        return d
+    return (_git("describe", *引数) or "").strip()
+
+
+def 形の版から変わった物(形の版: str, *置き場: str) -> set[str] | None:
+    """形の版 vX.Y を最初に出した印（vX.Y.* の一番前）から今の手元（書きかけ・まだ git に無い file も）までに、置き場（根からの道・いくつでも・無ければ repo の全部）
+    の下で変わった file の道。印が手元に無ければ origin から 1 回取って読む。形の版でない・印も git も読めなければ None
+    （呼ぶ側は全部を変わった物として読む）。版上げが Drive の版より後の手順だけを当てる元（道具/移しの点検.当てる段）。"""
+    if not re.fullmatch(r"v\d+\.\d+", str(形の版)):
+        return None
+    def 印():
+        t = [x for x in (_git("tag", "-l", f"{形の版}.*", "--sort=v:refname") or "").split() if _印の形.match(x)]
+        return t[0] if t else ""
+    基 = 印() or (_印を取る() and 印())
+    if not 基:
+        return None
+    差 = _git("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", 基, "--", *置き場)
+    新 = _git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", *置き場)
+    if 差 is None or 新 is None:
+        return None
+    return {x for x in (差 + 新).splitlines() if x.strip()}
+
+
 def 前の版の印(先: str = "HEAD") -> str:
     """先（commit）から辿れる一番新しい版の印 vX.Y.Z。印が無い・git が読めない（浅い clone・公開の写し）は空。"""
-    d = (_git("describe", "--tags", "--abbrev=0", "--match", _印を探す, 先) or "").strip()
+    d = _describe("--tags", "--abbrev=0", "--match", _印を探す, 先)
     return d if _印の形.match(d) else ""
 
 
 def パックの版() -> str:
     """パックの版（モジュールの頭の訳）。読めなければ空。"""
-    d = (_git("describe", "--tags", "--long", "--match", _印を探す) or "").strip()
+    d = _describe("--tags", "--long", "--match", _印を探す)
     m = re.fullmatch(r"(v\d+\.\d+\.\d+)-(\d+)-g[0-9a-f]+", d)
     if m:
         return m.group(1) + ("" if m.group(2) == "0" else "+未リリース")

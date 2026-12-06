@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import itertools
 
-from drive口 import (Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
+from drive口 import (終わりまで, Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
                     塊に割る, 書いた所が同じか, 印が拒まれる, 印の外れ, 行たちを照らす, 読み直しが違う, 途中まで書いた, 約束の名)
 
 フォルダのmime = "application/vnd.google-apps.folder"
@@ -288,8 +288,9 @@ class 作り物のDrive:
 
     def 表へまとめて書く(self, シートid: str, 書く: list[tuple[str, list[list]]], *,
                    前の値: list[list[list]] | None = None) -> None:
-        """実の口と同じ: 頼みの上限で塊に割り、塊ごとに 前の値を照らす → 書く → 読み直す。塊の中は全部当たるか何も当たらない。"""
-        書く = [(r, [list(x) for x in v]) for r, v in 書く]
+        """実の口と同じ: 頭のセルだけの範囲は値の終わりまで広げ（drive口.終わりまで）、頼みの上限で塊に割り、塊ごとに 前の値を照らす → 書く → 読み直す。
+        塊の中は全部当たるか何も当たらない。"""
+        書く = [(終わりまで(r, v), [list(x) for x in v]) for r, v in 書く]
         if 前の値 is not None and len(前の値) != len(書く):
             raise ValueError(f"前の値の数（{len(前の値)}）が書く数（{len(書く)}）と違う")
         塊たち = 塊に割る(書く)

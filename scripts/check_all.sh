@@ -38,6 +38,22 @@ if [ ! -f "$af_dir/public-guard/guard.py" ]; then
     || { echo "赤: 公開の検査の本体（土台 $af_ref）を取れない"; exit 1; }
 fi
 
+# 版の印（git の tag vX.Y.Z）が読める clone にする。パックの版の正本は版の印だけ（出口/版の口.py）で、締め・出すは版が読めないと
+# 正しく止まる＝印の無い clone（窓の浅い clone・tag を取らない clone）では、試験が中身でなく clone の形で落ちる。CI は checkout の
+# fetch-depth: 0 で印を持つ。手元も同じ前提をここで揃える（印が読めなければ取り、それでも読めなければ訳を 1 行出して止める）。
+# 版の口の無い repo（入口だけを写した作り物の repo）は版を読まない＝見ない。
+if [ -f 出口/版の口.py ] && [ -z "$(python3 -m 出口.版の口 版 2>/dev/null)" ]; then
+  if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
+    git fetch -q --tags --unshallow origin 2>/dev/null || true
+  else
+    git fetch -q --tags origin 2>/dev/null || true
+  fi
+  if [ -z "$(python3 -m 出口.版の口 版 2>/dev/null)" ]; then
+    echo "赤: パックの版が読めない（git の版の印 vX.Y.Z が無い clone・取りに行けない）＝ git fetch --tags --unshallow origin を回してから回し直す"
+    exit 1
+  fi
+fi
+
 # 手元で引数なし: 全部の部を並べて回す（部ごとにこの入口を PAYROLL_PART 付きで呼ぶ）。
 if [ -z "$part" ] && [ "$#" -eq 0 ] && [ -f "$splitter" ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
   names=$(python3 "$splitter" 部) || { echo "赤: 部の名を読めない"; exit 1; }

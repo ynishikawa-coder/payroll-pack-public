@@ -138,6 +138,23 @@ def test_つながりが途中で切れた赤は5xxと同じに打ち直し_二�
     assert r.打った == 1
 
 
+def test_答えない時は待った秒も数え_残りを言って止める():
+    """時間切れ（1 回 _呼びの秒）は答えを待った秒も枠の秒に数える＝何時間も打ち続けず、残りを言う TimeoutError で止める。"""
+    今 = [0.0]
+
+    class _答えない:
+        打った = 0
+
+        def execute(self):
+            self.打った += 1
+            今[0] += _google._呼びの秒
+            raise TimeoutError("timed out")
+    r = _答えない()
+    with pytest.raises(TimeoutError, match="答えない.*残りから"):
+        _google._実行(r, 眠る=lambda s: None, 乱=lambda: 0.5, 時計=lambda: 今[0])
+    assert r.打った == 2   # 1 回目の時間切れで枠の秒（60）を使い切り、枠の後の 1 回で止まる
+
+
 def test_つながりの切れが続けば枠の後の1回で元の赤を上げる():
     r = _頼み([BrokenPipeError("作り物")] * 20)
     with pytest.raises(BrokenPipeError):

@@ -6,7 +6,8 @@
 - 支給控除一覧: 雇用（縦）・業務委託（縦）を 1 本ずつ。業務委託の縦の表はここの 1 本だけ。
   事務所の給与ソフトが委託分も取り込む時（形.委託も取り込む）だけ、同じ行から取り込みにも委託の人を載せる（手で写す 2 本目は無い）。
 - 名は出口が付ける（名と版.py）。中身は表（行の並び）で返す。取り込みは給与ソフトの形の 渡し方 で、CSV なら bytes にでき、
-  表なら 2_出す物 のスプレッドシートへ書く手順（`書く手順`）を返す（支給控除一覧はいつも表）。この部品は Drive を開かない＝手順を当てるのは 出口/出す.py。
+  表なら 表（行の並び）と名（版・履歴へ移す名）だけを返す（支給控除一覧はいつも表）。この部品は Drive を開かず手順も組まない＝
+  手順を組むのは 出口/出す.py・Drive へ書くのは 月次/書く手順を当てる.当てる 1 つ。
 """
 from __future__ import annotations
 
@@ -15,11 +16,10 @@ import io
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from .名と版 import 出す名, 名を付ける, 履歴の置き場
+from .名と版 import 出す名, 名を付ける
 from .形 import 給与ソフトの形, 字にする, 欄の組たち, 形を組む, 時間の書き方を読む, 改行たち, 取り込みのクォートたち
 from .行 import 行, 賞与か, 支給月を確かめる
 from .関所 import 関所を通った, 通ったかを確かめる
-from 芯.字 import 列の字  # 列の字の正本（1 始まり）
 from 芯.字 import 同じ会社か as _同社  # 会社の照らしの正本
 
 
@@ -33,15 +33,15 @@ class 出す物:
     空の欄: tuple[str, ...] = ()          # 「NO 欄」の値が芯に無かった所（推して埋めない・空で書いた）
     載せなかった項目: tuple[str, ...] = ()  # 芯の行にあるが対応に渡す欄が無い項目
     渡さなかった人: tuple[str, ...] = ()    # 取り込みに載せなかった人（委託・給与ソフトへ入れない人）＝呼び手へそのまま返す
-    渡し方: str = "表"                     # 表＝スプレッドシートに書く（書く手順）・CSV＝file（csvの中身）
+    渡し方: str = "表"                     # 表＝スプレッドシートに書く（出す.py が手順を組む）・CSV＝file（csvの中身）
     人: tuple[str, ...] | None = None      # この表に載せた人の NO（作る口が付ける正本。出す.py は見出しの名から人を当てない）
     改行: str = "CRLF"                     # csvの中身 の行の終わり（形.改行たち）
-    見出し: bool = True                    # csvの中身 に 1 行目（欄の名）を書くか。表 は見出しを持ったまま（照らしと 書く手順 が使う）
+    見出し: bool = True                    # csvの中身 に 1 行目（欄の名）を書くか。表 は見出しを持ったまま（照らしと出す.py が使う）
     クォート: str = "要る時"               # 要る時＝区切り・"・改行を含む字だけ " で囲む・いつも＝全部の字を囲む
 
     def csvの中身(self) -> bytes:
         if self.渡し方 != "CSV":
-            raise ValueError(f"{self.物}: 渡し方が {self.渡し方}（CSV を作らない＝書く手順 で表に書く）")
+            raise ValueError(f"{self.物}: 渡し方が {self.渡し方}（CSV を作らない＝表に書く）")
         if not self.文字コード:
             raise ValueError(f"{self.物}: 文字コードが無い")
         if self.改行 not in 改行たち:
@@ -53,40 +53,6 @@ class 出す物:
                        quoting=csv.QUOTE_ALL if self.クォート == "いつも" else csv.QUOTE_MINIMAL)
         w.writerows(self.表 if self.見出し else self.表[1:])
         return buf.getvalue().encode(self.文字コード)
-
-    def 書く手順(self, 書き方: str = "RAW") -> list[dict]:
-        """渡し方＝表 の物を、その月の `2_出す物/` の下のスプレッドシートへ書く手順（窓が順に当てるだけ・判断しない）。
-        パス は その月の置き場（`2_月ごと/<月>/`）からの相対。前の版は会社の根の `9_履歴/` へ移し（`file を移す` の 後 だけは
-        会社の根からの名＝`後の根`: 会社の根）、新しい版を `2_出す物/` に作って値を書く（名と版）。
-        `書き方`＝`RAW`（値を字のまま書く＝NO `0001` の頭の 0・時間の字 `127.30` を数や日付に読ませない。管理表と同じ）。
-        窓の書く口が RAW を選べない（入力扱いだけ）なら `書き方="USER_ENTERED"`＝値の字の頭に '（`初期設定/型の口.入力扱いの手順`）。"""
-        if self.渡し方 != "表":
-            raise ValueError(f"{self.物}: 渡し方が {self.渡し方}（表に書かない＝csvの中身 で file を作る）")
-        d = self.名.フォルダ
-        手順 = [{"する": "file を移す", "前": f"{d}/{n}", "後": f"{履歴の置き場}/{n}", "後の根": "会社の根"} for n in self.名.履歴へ移す]
-        幅 = max((len(r) for r in self.表), default=0)
-        手順.append({"する": "スプレッドシートを作る", "フォルダ": d, "名": self.名.名, "タブ": self.物})
-        手順.append({"する": "値を書く", "ファイル": f"{d}/{self.名.名}", "タブ": self.物,
-                   "範囲": f"A1:{列の字(幅)}{len(self.表)}", "値": [list(r) for r in self.表], "書き方": "RAW"})
-        if 書き方 == "RAW":
-            return 手順
-        if 書き方 != "USER_ENTERED":
-            raise ValueError(f"{self.物}: 書き方「{書き方}」は RAW・USER_ENTERED の外")
-        return _型の口().入力扱いの手順(手順)
-
-
-def _型の口():
-    """書き方の 1 か所（初期設定/型の口.py）。"""
-    import importlib.util
-    import sys
-    from pathlib import Path
-    名 = "出口_型の口"
-    if 名 not in sys.modules:
-        spec = importlib.util.spec_from_file_location(名, Path(__file__).resolve().parent.parent / "初期設定" / "型の口.py")
-        m = importlib.util.module_from_spec(spec)
-        sys.modules[名] = m
-        spec.loader.exec_module(m)
-    return sys.modules[名]
 
 
 def _NOの並び(no: str):

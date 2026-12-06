@@ -46,7 +46,6 @@ sys.path.insert(0, str(根))
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
-from 芯.字 import 列の字 as 列字  # noqa: E402
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 初期設定 import 対応表 as 対応表の口  # noqa: E402
@@ -81,19 +80,6 @@ _spec.loader.exec_module(点)
 
 class 止める(RuntimeError):
     """書く前に照らして違う・頼みが型の外・書く途中で落ちた。訳に id と鍵を入れない。"""
-
-def _終わりまで(書く: list) -> list:
-    """[(範囲, 値)] の頭のセルだけの範囲に終わりを付ける（'タ'!A5 → 'タ'!A5:F7）。まとめ書きの前の値の照らしと読み返しは
-    渡した範囲だけを読む＝頭のセルだけでは 1 つのセルしか照らさない（Sheets の batchGet と同じ）。"""
-    out = []
-    for r, v in 書く:
-        頭, _, セル = r.rpartition("!")
-        if ":" not in セル:
-            行, 列 = drive口.要る格子(セル, v)
-            r = f"{頭}!{セル}:{列字(列)}{行}"
-        out.append((r, v))
-    return out
-
 
 
 def _マスタのタブ(役: str) -> str:
@@ -373,7 +359,7 @@ def 当てる(口, 根id: str, 計画: dict, 表: dict, *, 今: datetime) -> dic
                 if 行 > 行の数 or 列 > 列の数:
                     口.格子を広げる(sid, t, max(行, 行の数), max(列, 列の数))
         if 書く:
-            口.表へまとめて書く(sid, _終わりまで(書く), 前の値=前の値)
+            口.表へまとめて書く(sid, 書く, 前の値=前の値)
         記録["足した数"] = 数
         記録["会社へ足した数"] = len(計画["会社の項目"])
         記録["空にした行の数"] = len(空)

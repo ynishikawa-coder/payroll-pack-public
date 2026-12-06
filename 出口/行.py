@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-確定 = "確定"
+from 芯.計算.形 import 確定  # 人の状態の語の正本は 芯/計算/形（写さない）
 
 _支給月の形 = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])(-賞与)?$")
 

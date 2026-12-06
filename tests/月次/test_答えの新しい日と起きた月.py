@@ -1,5 +1,5 @@
 """本番の 質問と回答 の workbook と同じ形（列の並び・鍵の形・日付の形）の格子で、答えの扱いを確かめる試験。
-名と値は作り物。1 つの問いに答えが複数ある時は回答日の新しい答えが勝ち、決められない時は計算せず止める。"""
+名と値は作り物。1 つの問いに答えが複数ある時は回答日の新しい答えが勝ち（同じ日の別の受領は受付番号の大きい方）、決められない時は計算せず止める。"""
 from pathlib import Path
 import sys
 
@@ -67,6 +67,24 @@ def test_本番の形で回答日が同じ二つの答えは決めずに止め�
         assert 止め and all(x["問いの鍵"] == 鍵 for x in 止め)
 
 
+@pytest.mark.parametrize("逆", [False, True])
+def test_回答日が同じ別の受領は受付番号の大きい方を選び選ばなかった答えを見せる(逆):
+    受付A = "https://answer.example.invalid/答え_R261120-AAAA.txt"
+    受付B = "https://answer.example.invalid/答え_R261120-BBBB.txt"
+    答えたち = [[鍵, "160 時間", "2026-11-20", 受付A, ""], [鍵, "168 時間", "2026-11-20", 受付B, ""]]
+    行たち = [[*古い行[:5], "160", "2026-11", "", "", "", 受付A], [*新しい行, 受付B]]
+    if 逆:
+        答えたち.reverse()
+        行たち.reverse()
+    g = 格子(答えたち, 行たち)
+    g[qa.Driveのタブ("振り分け")][0] = [*振り頭, "答えの原本へのリンク"]
+    r = qa.採用を解く(qa.読む(g), 顧, "締め", 支給月="2026-11")
+    assert [x["振り分け"].値 for x in r["採用"]] == ["168"]
+    assert all(x["適用待ち"] for x in r["未解決"])
+    assert r["選ばなかった答え"] == [{"問いの鍵": 鍵, "原本リンク": 受付A, "選んだ原本リンク": 受付B,
+                                 "訳": "同じ日の別の受領＝受付番号の大きい方を選んだ"}]
+
+
 @pytest.mark.parametrize("新", [新しい答え, [*新しい答え[:3], 別原本, ""]])
 def test_本番の形で新しい答えの振り分けが無ければ古い値で計算せず止める(新):
     t, r = _解く([古い答え, 新], [古い行])
@@ -128,11 +146,10 @@ def test_本番の形で新しい答えの反映待ちは書き戻すまで計�
 def 根拠の口(monkeypatch):
     from 出口 import 出す
     from 月次 import 月の根拠 as 根拠
-    from 月次 import 反映済みを照らす as 反映
     箱 = {}
     monkeypatch.setattr(出す, "_質問と回答を読む", lambda *args: 箱["表"])
     monkeypatch.setattr(根拠, "_問いの送付記録", lambda *args: [])
-    monkeypatch.setattr(反映, "実物を読む", lambda 口, p, fs, qs: {"": (fs, {"締めのルール": True})})
+    monkeypatch.setattr(根拠, "実物を読む", lambda 口, p, fs, qs: {"": (fs, {"締めのルール": True})})
     monkeypatch.setattr(qa, "照らす", lambda f, 実物, **kw: True)
 
     def 読む(問いの行, 支給年月):
