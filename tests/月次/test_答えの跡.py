@@ -5,6 +5,7 @@
 跡の行: {支給月, 会社, NO, 項目, 出所（答え／答えでない（マスタ・決まり））, 問いの鍵, 回答日}。額は載せない。
 """
 import importlib.util
+import AIの読み  # noqa: E402
 import sys
 from pathlib import Path
 
@@ -85,7 +86,7 @@ def _回す(tmp_path, monkeypatch, 古い答え=()):
               "有給の始めの繰越": "0", "時間.週の所定日数": "5"} for NO in 人たち}
     tabs = 作._タブ(人=人)
     置き場 = 作る_計算.置き場(tmp_path)
-    return 作.確定して回す(支給月, C, tabs, [{"部品": "Excel出勤簿", "値": 作._出勤簿()}], 法の線=作る_集計.法の線,
+    return 作.確定して回す(支給月, C, tabs, [AIの読み.原本("Excel出勤簿", 作._出勤簿())], 法の線=作る_集計.法の線,
                        有給の値={}, 出口=_出口(), 置き場=置き場, 顧客ID=自社)
 
 

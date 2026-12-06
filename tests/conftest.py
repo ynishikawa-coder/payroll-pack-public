@@ -13,8 +13,12 @@ import os
 import tempfile
 from pathlib import Path
 
+import sys
+
 import pytest
 
+# 試験の中の「AI の読み」（tests/AIの読み.py）をどの試験からも import AIの読み で使う
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def pytest_configure(config):

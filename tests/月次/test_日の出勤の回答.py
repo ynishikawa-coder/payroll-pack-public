@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import date
 
 import pytest
+import AIの読み  # noqa: E402
 
 import drive口
 import 月次
@@ -43,10 +44,10 @@ def _準備(tmp_path, *, 承知=True):
                   型={"日勤": {"時間.休憩の表": "退勤13:00超50分", "時間.打刻の丸めの単位": "1",
                                 "法の線.承知": "時間.休憩の表=Q-作-休憩" if 承知 else ""}},
                   人={人: {"支払.賃金の形": "時給"}})
-    original = [{"部品": "Excel出勤簿", "値": {
+    original = [AIの読み.原本("Excel出勤簿", {
         "原本の名前": "作り物の出勤.xlsx", "見出し": ["氏名", "日付", "出勤", "退勤", "区分"],
         "行": [[作.人たち[p], d, "12:11", "18:07", ""] for p, d in
-               [(人, 日), (人, "2027-02-04"), ("0002", 日)]]}}]
+               [(人, 日), (人, "2027-02-04"), ("0002", 日)]]})]
     common = {"顧客ID": 社, "確定した勤怠": 月次.台帳の形.表にする("確定した勤怠", []),
               "置き場": 作る_計算.置き場(tmp_path)}
     return tab, original, common
@@ -344,7 +345,7 @@ def test_正式な月の締めが採用済み日を数え新しい日だけ問�
     for row in value["行"]:
         if row[0] == 作.人たち[人] and row[1] in ("2027/2/3", "2027/2/4"):
             row[2:5] = ["12:11", "18:07", ""]
-    original = [{"部品": "Excel出勤簿", "値": value}]
+    original = [AIの読み.原本("Excel出勤簿", value)]
     raw = 月次.読んだままの勤怠を作る(月, 社, tab, original, **{k: v for k, v in common.items() if k != "顧客ID"})
     result = 月次.答えを確定した勤怠へ(月, 社, tab, original, _回答(), **common)
     confirmed = 月次.台帳の形.勤怠の表たち(確定=True,
@@ -390,7 +391,7 @@ def _回答済み月を作る(tmp_path, book):
     for row in value["行"]:
         if row[0] == 作.人たち[人] and row[1] == "2027/2/3":
             row[2:5] = ["12:11", "18:07", ""]
-    original = [{"部品": "Excel出勤簿", "値": value}]
+    original = [AIの読み.原本("Excel出勤簿", value)]
     raw = 月次.読んだままの勤怠を作る(月, 社, tab, original, **{k: v for k, v in common.items() if k != "顧客ID"})
     result = 月次.答えを確定した勤怠へ(月, 社, tab, original, book, **common)
     assert not result["止まった答え"] and not result["保留する日"], result

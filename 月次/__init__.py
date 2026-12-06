@@ -19,7 +19,6 @@ docs/設計/確かめと仮.md（ここに写さない）。口ごとの引数�
 """
 from __future__ import annotations
 
-import importlib
 import importlib.util
 import re
 import sys
@@ -56,6 +55,7 @@ from . import 賞与の元  # noqa: E402  （台帳の形 を読んだ後に）
 賞与の元を読む = 賞与の元.読む   # 年の台帳「賞与の支給一覧」→ 賞与を回す へ渡す元（月次/賞与の元.py）
 
 from 入口 import 口 as 入口の口  # noqa: E402
+from 入口 import 決まった形  # noqa: E402
 from 出口 import 関所, 書き口, 形, 名と版  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
 from 芯 import 設定 as 芯の設定  # noqa: E402  (当たる時の正本)
@@ -63,18 +63,6 @@ from 芯.字 import 会社と番号の表, 会社の照らし字, 会社の照�
 from 芯.集計 import 集計する  # noqa: E402
 from 芯.計算 import 勤務の無い理由の答え, 計算する, 賞与を計算する  # noqa: E402
 from 芯.計算 import 形 as 計算の形  # noqa: E402  (人.区分 の読み方の正本)
-
-# 入口の読み口（原本の一般の形で選ぶ・入口/README.md §2）。名の外の部品は呼ばない。製品の名で選ばない
-# （勤怠ツールの日次の CSV は 日次の勤怠CSV に原本を渡す。列名・時間の書き方・休憩の書き方は部品が マスタ 9_勤怠ツール・給与ソフトとの字の対応 の会社の行から引く＝初期設定/対応表.読む）
-読み口の名 = ("Excel出勤簿", "PDFタイムカード", "勤怠システムの月報", "メールとメモ", "手当控除の一覧",
-          "日次の勤怠CSV")
-
-
-def _読み口(名: str):
-    if 名 not in 読み口の名:
-        raise ValueError(f"入口の読み口「{名}」は無い（{'・'.join(読み口の名)}）")
-    return importlib.import_module(f"入口.{名}")
-
 
 def _その会社(d: dict, 会社名: str) -> dict:
     return {k: v for k, v in (d or {}).items() if _この会社か(k[0], 会社名)}
@@ -437,10 +425,13 @@ def _タブと対応表(タブ: dict, 対応表=()) -> tuple[dict, list[dict]]:
 def 入口を読む(原本, 文脈):
     """原本の並びを読み、2 つ目からは 口.重ねる で上に重ねる（読む順は作業のルール「読み方と合わせ方」＝殻が並べる）。
 
-    原本: [{"部品": 読み口の名, "値": 殻が読んだ原本の値, "引数": {部品の残りの引数}}]（値は部品の第 1 引数）。"""
+    原本: [{"値": AI が原本を決まった形に直した物, "原本の種別"?, "原本の名前"?, "引数"?: {項目の辞書, 単価}}]。
+    入口は 1 本（入口/決まった形.py）＝拡張子・様式・製品で道を分けない。"""
     out = None
     for x in 原本:
-        r = _読み口(x["部品"]).読む(x["値"], 文脈=文脈, **(x.get("引数") or {}))
+        if "部品" in x:
+            raise ValueError(f"原本に 部品「{x['部品']}」がある（入口は 決まった形 の 1 本。AI が原本を決まった形に直して 値 に渡す）")
+        r = 決まった形.読む(x["値"], 文脈, **{k: x[k] for k in ("原本の種別", "原本の名前") if x.get(k)}, **(x.get("引数") or {}))
         out = r if out is None else 入口の口.重ねる(out, r)
     return out if out is not None else 入口の口.結果()
 

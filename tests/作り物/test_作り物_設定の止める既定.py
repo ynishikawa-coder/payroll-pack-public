@@ -102,8 +102,8 @@ def test_字の揺れは仮にしない():
 
 def _読む(カード):
     import 入口_作り物 as 作
-    from 入口 import PDFタイムカード
-    return PDFタイムカード.読む([カード], 作.文脈())
+    import AIの読み
+    return AIの読み.PDFタイムカード([カード], 作.文脈())
 
 
 def _理由(r, d):
