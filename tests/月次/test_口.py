@@ -139,7 +139,7 @@ def test_確定した勤怠を作るは届いた物から1次と2次を1命令�
     assert code == 0, out
     数 = {x["タブ"]: len(x["値"]) for x in out["書く手順"] if x["する"] == "行を足す"}
     assert 数["読んだままの勤怠"] == 84 and 数["確定した勤怠"] == 確定の日の数
-    assert {n for n, s in out["人の状態"].items() if s == "仮"} == 仮の人
+    assert {n for n, s in out["人の状態"].items() if s == "止まった"} == 仮の人
 
 
 def test_勤怠の行が0の月は書かず全員を足りない物で止める():
