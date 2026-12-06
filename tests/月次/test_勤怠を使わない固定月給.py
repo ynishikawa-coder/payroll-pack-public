@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 import pytest
+import AIの読み  # noqa: E402
 
 import test_月次 as 例
 from 初期設定 import 質問と回答 as qa
@@ -171,7 +172,7 @@ def _問いと回す(tmp_path, scopes, *, 人=None):
     場 = 例.作る_計算.置き場(tmp_path)
     book = 例.作._出勤簿()
     book["行"] = [row for row in book["行"] if row[0] != "じろう" or row[2]]
-    原 = [{"部品": "Excel出勤簿", "値": book}]
+    原 = [AIの読み.原本("Excel出勤簿", book)]
     読 = 例.月次.読んだままの勤怠を作る(例.支給月, 例.C, tabs, 原, 置き場=場,
                                 確定した勤怠=例.月次.台帳の形.表にする("確定した勤怠", []))
     表 = {**例.月次.台帳の形.勤怠の表たち(確定=True, 勤怠=読["表A"], 勤怠の区間=読["表B"]),
@@ -242,7 +243,7 @@ def _日別と固定の混在(tmp_path, *, 翌日も回答=False, 翌日の月="
             row[2:5] = ["12:11", "18:07", ""]
             if row[0] == 日別.作.人たち[本人] and row[1] == "2027/2/4":
                 row[3] = ""  # 管理用原本の打刻抜けも、給与の遅出の問いへ転用しない。
-    original = [{"部品": "Excel出勤簿", "値": value}]
+    original = [AIの読み.原本("Excel出勤簿", value)]
     common = {"顧客ID": 日別.社, "確定した勤怠": 例.月次.台帳の形.表にする("確定した勤怠", []),
               "置き場": 例.作る_計算.置き場(tmp_path)}
     policy = 日別._方針(scopes=[{"段": "会社", "対象": "会社", "項目": 日別.項目,
