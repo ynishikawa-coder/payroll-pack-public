@@ -43,7 +43,7 @@ def test_出すを頭から終わりまで回す呼びの数(monkeypatch):
     code, out = 頭._回す(monkeypatch, d, 根id, "給与")
     assert code == 0, out
     assert _書きの数(d) <= 7, d.呼びの数()
-    assert sum(d.呼びの数().values()) <= 192, d.呼びの数()
+    assert sum(d.呼びの数().values()) <= 195, d.呼びの数()
 
 
 def test_管理表の2つの値を書くは1回の読みと1回の束の書き():

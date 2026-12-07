@@ -32,7 +32,7 @@ def 暦を読む(x):
     if x.get("祝日", 祝日の既定) not in 祝日の扱い or not isinstance(x.get("会社の休み", []), list):
         return None
     return x
-assert 設定.表()["時間.暦"].get("要る人だけ")
+assert "時間.暦" in 設定.要る人だけ   # 印の読み口は 芯/設定 の 1 か所
 
 
 def 月を足す(年: int, 月: int, n: int) -> tuple[int, int]:

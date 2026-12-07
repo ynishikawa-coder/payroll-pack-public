@@ -93,14 +93,34 @@ def 種(e: dict) -> str:
 
 
 def _登録を引く(名: str, 登録: str):
-    """`芯.計算.<module>:<名>`（読み手 と同じ書き方）→ 芯/計算 のその物。芯/計算 の外・無い名は ValueError（開発の穴）。"""
-    from 芯.計算 import 形 as 計の形, 支給控除, 暦, 委託, 引く口, 払う休み, 平均賃金, 賞与   # 計算が先に 設定 を読むので、ここで読む
-    置き場 = {"芯.計算.形": 計の形, "芯.計算.支給控除": 支給控除, "芯.計算.暦": 暦, "芯.計算.委託": 委託,
-            "芯.計算.引く口": 引く口, "芯.計算.払う休み": 払う休み, "芯.計算.平均賃金": 平均賃金, "芯.計算.賞与": 賞与}
+    """`芯.計算.<module>:<名>`（読み手 と同じ書き方）→ 芯/計算 のその物。芯/計算 の外・下の並びに無い module・無い名は ValueError（開発の穴）。
+    module は字で書いた並びから引く（芯の境 の照らしが import の名を字で読めるように。芯/計算 に式の file を足したらここに 1 行足す）。"""
+    import importlib
+    並び = {  # 計算が先に 設定 を読むので、引く時に読む
+        "芯.計算.休みの式": lambda: importlib.import_module("芯.計算.休みの式"),
+        "芯.計算.平均賃金": lambda: importlib.import_module("芯.計算.平均賃金"),
+        "芯.計算.引く口": lambda: importlib.import_module("芯.計算.引く口"),
+        "芯.計算.割増の式": lambda: importlib.import_module("芯.計算.割増の式"),
+        "芯.計算.委託": lambda: importlib.import_module("芯.計算.委託"),
+        "芯.計算.委託の式": lambda: importlib.import_module("芯.計算.委託の式"),
+        "芯.計算.形": lambda: importlib.import_module("芯.計算.形"),
+        "芯.計算.支払の式": lambda: importlib.import_module("芯.計算.支払の式"),
+        "芯.計算.支給控除": lambda: importlib.import_module("芯.計算.支給控除"),
+        "芯.計算.払う休み": lambda: importlib.import_module("芯.計算.払う休み"),
+        "芯.計算.日割の式": lambda: importlib.import_module("芯.計算.日割の式"),
+        "芯.計算.時間の式": lambda: importlib.import_module("芯.計算.時間の式"),
+        "芯.計算.暦": lambda: importlib.import_module("芯.計算.暦"),
+        "芯.計算.欠勤の式": lambda: importlib.import_module("芯.計算.欠勤の式"),
+        "芯.計算.社保の式": lambda: importlib.import_module("芯.計算.社保の式"),
+        "芯.計算.端数の式": lambda: importlib.import_module("芯.計算.端数の式"),
+        "芯.計算.賞与": lambda: importlib.import_module("芯.計算.賞与"),
+    }
     m, _, f = str(登録 or "").partition(":")
-    if m not in 置き場 or not f:
-        raise ValueError(f"{名} の 式の登録「{登録}」は 芯.計算.<module>:<名> の形でない（module は {'・'.join(置き場)}・芯/設定の表.json）")
-    mod = 置き場[m]
+    if not m.startswith("芯.計算.") or not m[len("芯.計算."):] or not f:
+        raise ValueError(f"{名} の 式の登録「{登録}」は 芯.計算.<module>:<名> の形でない（芯/設定の表.json）")
+    if m not in 並び:
+        raise ValueError(f"{名} の 式の登録「{登録}」の module が 芯/計算 に無い（芯/設定の表.json）")
+    mod = 並び[m]()
     if not hasattr(mod, f):
         raise ValueError(f"{名} の 式の登録「{登録}」が 芯/計算 に無い（読み替えられない計算のやり方＝開発の穴。登録を足す）")
     return getattr(mod, f)
@@ -128,16 +148,24 @@ def 式の語(名: str) -> list[str]:
 
 
 def 照らす形の名(e: dict) -> str:
-    """表の行を照らす形。`種` で分ける（窓1 の表は 名の並び・計算のやり方の語 の行にも古い `形` の字を残す＝`形` で分けない）:
-    名の並び＝名／計算のやり方の語＝式の語（端数の語の行は丸めの語を読む 芯/計算/形.py の読みのまま＝並びは同じ登録）／形の決まり＝`形`。"""
+    """表の行を照らす形。`種` で分ける（名の並び・計算のやり方の語 の行の `形` は読まない）:
+    名の並び＝名／計算のやり方の語＝式の語（式の登録が丸めの語の並び＝芯/計算/形.py の 丸めの語の並び の行と、
+    `形` が 端数の語 の行〔端数の式の登録を持つ行＝「しない」を含む丸め方の言葉で読む〕は 端数の語＝丸め方の言葉で読み問う）／
+    形の決まり＝`形`。"""
     k = 種(e)
     if k == "名の並び":
         return "名"
     if k == "計算のやり方の語":
-        return "端数の語" if e.get("形") == "端数の語" else "式の語"
+        return "端数の語" if (_丸めの語の登録か(e) or e.get("形") == "端数の語") else "式の語"
     if _範囲で読む(e):
         return "範囲"
     return e["形"]
+
+
+def _丸めの語の登録か(e: dict) -> bool:
+    """計算のやり方の語の行の 式の登録 が 芯/計算/形.py の 丸めの語の並び（端数の丸め方）を指すか。"""
+    from 芯.計算 import 形 as 計の形
+    return _登録を引く(e.get("名", ""), e.get("式の登録")) is 計の形.丸めの語の並び
 
 
 def _範囲で読む(e: dict) -> bool:
@@ -147,7 +175,8 @@ def _範囲で読む(e: dict) -> bool:
 
 def 選べる語(e: dict) -> tuple[str, ...]:
     """表の行（項目か 支給控除の列）の照らす語の並び。種ごと: 形の決まり＝`選べる値`（閉じた語の組だけ・無ければ空）／
-    名の並び＝空（並びを持たない）／計算のやり方の語＝式の語（芯/計算 の登録から）。"""
+    名の並び＝空（並びを持たない）／計算のやり方の語＝式の語（芯/計算 の登録から）。
+    形の決まりで `選べる値` が無く `式の登録` を持つ行は式の語（表から `選べる値` を消して登録を正本にした名＝窓15 の 6 名）。"""
     k = 種(e)
     if k == "名の並び":
         return ()
@@ -155,6 +184,8 @@ def 選べる語(e: dict) -> tuple[str, ...]:
         return tuple(_式の語(e))
     if _範囲で読む(e):   # 範囲で読む行は古い並びを出さない（並びの外で止めない）
         return ()
+    if not e.get("選べる値") and e.get("式の登録"):
+        return tuple(_式の語(e))
     return tuple(e.get("選べる値") or ())
 
 
@@ -411,12 +442,12 @@ def 照らしの外れの言葉(e: dict, v) -> tuple[str, str]:
     if 形 == "端数の語" and not e.get("選べる値"):   # 丸めの語（計算のやり方の語の登録も 丸めの語の並び）は丸め方の言葉で言う
         from 芯.計算.形 import 丸めの語の並び
         return "端数の丸め方として読めない", f"端数の丸め方を {'・'.join(丸めの語の並び)} のどれかで書く"
+    if 形 == "式の語" and e.get("読み手") and e.get("見本"):   # 語と数を受ける行（読み手が読む）は語の並びだけを言わず見本で言う
+        return "選べる値の外", f"{e['見本']} のどれかで書く"
     if 形 in ("分", "日の数", "範囲"):
         return _範囲の訳(e) if e.get("範囲") else f"{形}の形で読めない", f"{_範囲の線(e.get('範囲'))['書き方']} で書く" if e.get("範囲") else ""
     if 語 := 選べる語(e):
         書き方 = f"選べる値（{'・'.join(語)}）の 1 つで書く"
-        if 形 == "式の語":
-            書き方 += "（芯/計算 の式の登録の語。会社の言い方はこの語に読み替える）"
         if 使う := 使わない時の値(e.get("名", "")):
             書き方 += f"。この決まりを使わない（「空にしておく」）なら「{使う}」を選ぶ（空のままでは止まる）"
         return "選べる値の外", 書き方

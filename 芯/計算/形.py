@@ -156,10 +156,10 @@ def 語をそろえる(語) -> str:
 
 # ---- 人.区分（語の正本は 芯/設定の表.json の 人.区分 の選べる値＝ここで写さない）----
 def _区分の表() -> tuple[tuple[str, ...], tuple[frozenset, ...]]:
-    import json
-    from pathlib import Path
-    表 = json.loads((Path(__file__).resolve().parents[1] / "設定の表.json").read_text(encoding="utf-8"))
-    値 = next(e for e in 表["項目"] if e["名"] == "人.区分")["選べる値"]
+    from 芯 import 設定   # 設定 は計算を引く時に読む（ここは import の時に 設定 の表だけを読む）
+    値 = 設定.選べる値("人.区分")
+    if not 値:
+        raise RuntimeError("芯/設定の表.json の 人.区分 に選べる値が無い（区分の語が決まらない）")
     return (tuple(v for v in 値 if "＋" not in v),
             tuple(frozenset(v.split("＋")) for v in 値 if "＋" in v))
 

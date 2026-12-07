@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from .行 import 確定, 数にする, 行, 行たちにする
 from 芯.字 import 会社と番号の表, 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+from 芯 import 字  # noqa: E402  (字のそろえ方の正本)
 
 
 def 仮の値か(r: 行) -> bool:
@@ -260,7 +261,7 @@ def _実働を頭打ちに(rows: list, 決まり: dict, 頭打ちの実働: list
         x = 上限.get(鍵[1:])
         if r.get("項目") == "総労働" and x:
             r = dict(r)
-            if x != "所定" or x not in 選べる:
+            if 字.どれと同じか(x, 選べる) != "所定":   # 字の揺れはそろえて選べる値に当て、所定 だけ頭打ちにする
                 r["足りない物"] = [*(r.get("足りない物") or ()), {"項目": "総労働", "日": None,
                                    "訳": f"出口.実働の上限「{x}」は {'・'.join(選べる)} の外（頭打ちにできない）"}]
             elif 鍵 not in 頭:

@@ -2,17 +2,53 @@
 前任の未決のうち決定済みの物を、問いにせず 1 枚の一覧（項目・値・出所）で返す。事務所の担当者が目で見て、違えば直す。
 
 受ける口は全部 `{項目, 値, 出所}` の辞書の列（閉じる段の返す一覧もこの形で渡す）。出所の無い行は受けない（止める）。
+出所は字か {資料, 場所, 原文}（LLM の読み＝`閉じる読み` が `設問.閉じる` の 3 つ目の閉じ方として受ける形）。
 同じ項目が幾つかの元から来れば先の元が勝ち、後の元は `ほかの出所` に並べる（黙って捨てない）。
 """
 from __future__ import annotations
 
 元の順 = ("資料から読めた", "閉じた問い", "前任の未決で決定済み")
+根拠の欄 = ("資料", "場所", "原文")   # LLM の読みの出所（どの資料のどこに、何と書いてあったか）
+
+
+def _出所の字(出所) -> str:
+    """出所（字か {資料, 場所, 原文}）→ 一覧に見せる 1 行の字。dict は 3 欄が揃わなければ空（＝受けない）。"""
+    if isinstance(出所, dict):
+        v = [str(出所.get(k) or "").strip() for k in 根拠の欄]
+        return f"{v[0]} {v[1]}「{v[2]}」" if all(v) else ""
+    return str(出所 or "").strip()
+
+
+def 閉じる読み(読み) -> dict[str, dict]:
+    """`設問.閉じる` の 3 つ目の閉じ方（LLM が他の資料から読んだ値）の受け口。
+    読み＝[{項目, 値, 出所: {資料, 場所, 原文}}] → {項目: {項目, 値, 出所(字), 根拠}}。
+    出所の 3 欄の 1 つでも空・値が空・仮の行・同じ項目に違う値の行は受けない（ValueError＝読みで閉じずに止める）。"""
+    out: dict[str, dict] = {}
+    for x in 読み or ():
+        if not isinstance(x, dict):
+            raise TypeError(f"読み: 行は {{項目, 値, 出所}} の dict で渡す: {x!r}")
+        名 = str(x.get("項目") or "").strip()
+        if not 名:
+            raise ValueError(f"読み: 項目 の無い行: {x!r}")
+        出所 = x.get("出所")
+        if not isinstance(出所, dict) or not _出所の字(出所):
+            raise ValueError(f"読み: {名} の 出所 に {'・'.join(根拠の欄)} が揃っていない（出所の無い読みで閉じない）")
+        if x.get("値") is None or str(x.get("値")).strip() == "":
+            raise ValueError(f"読み: {名} の 値 が空（空の読みで閉じない）")
+        if x.get("仮"):
+            raise ValueError(f"読み: {名} は仮の読み（仮で閉じない）")
+        r = {"項目": 名, "値": x["値"], "出所": _出所の字(出所),
+             "根拠": {k: str(出所[k]).strip() for k in 根拠の欄}}
+        if 名 in out and str(out[名]["値"]) != str(r["値"]):
+            raise ValueError(f"読み: {名} に違う値の読みが 2 つある（{out[名]['値']}・{r['値']}）")
+        out.setdefault(名, r)
+    return out
 
 
 def _行(x, 元: str) -> dict:
     if not isinstance(x, dict):
         raise TypeError(f"{元}: 行は {{項目, 値, 出所}} の dict で渡す: {x!r}")
-    名, 出所 = str(x.get("項目") or "").strip(), str(x.get("出所") or "").strip()
+    名, 出所 = str(x.get("項目") or "").strip(), _出所の字(x.get("出所"))
     if not 名:
         raise ValueError(f"{元}: 項目 の無い行: {x!r}")
     if not 出所:
