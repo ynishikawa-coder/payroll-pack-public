@@ -405,7 +405,20 @@ def 項目の選択肢(項目名: str) -> tuple[str, ...]:
     その会社ごとに決まる並び）の項目・ほかの値の形は空＝語を決めつけない。"""
     if 項目の値の形(項目名) != "選べる値":
         return ()
+    if (e := _芯の種で読む行(項目名)) is not None:   # 芯の表が種で並びを決める名（R4）: 項目.json に並びを写さない
+        from 芯 import 設定 as _芯の設定
+        return tuple(_芯の設定.選べる語(e))
     return tuple(str(x) for x in 項目(項目名).get("選択肢") or ())
+
+
+def _芯の種で読む行(項目名: str) -> dict | None:
+    """芯/設定の表.json が種と形でその名の読み方を決める行（名の並び・計算のやり方の語・形と範囲だけの形の決まり〔分・日の数・名〕）
+    → その行。ほか（芯に無い名・語の組を項目.json の 選択肢 で照らしてきた名）は None。"""
+    from 芯 import 設定 as _芯の設定
+    e = _芯の設定.表().get(項目名)
+    if not isinstance(e, dict):
+        return None
+    return e if _芯の設定.種(e) != "形の決まり" or e.get("形") in ("分", "日の数", "名") else None
 
 
 def 書く先の仕事(反映先) -> str:
@@ -424,10 +437,15 @@ def 書く先の仕事(反映先) -> str:
 def 選べる値の外(項目名: str, 値) -> str:
     """書く前の照らし: 値の形が 選べる値 で 選択肢 を持つ項目に、その並びに無い値を書くなら訳（空なら書いてよい）。
     複数 の項目は「・」で区切った語のどれもが並びに在る事。選択肢の元の項目・ほかの値の形は照らす並びが無い（空）。"""
+    字 = str(値 if 値 is not None else "").strip()
+    if 字 and _芯の種で読む行(項目名) is not None:   # 種で読む名は 芯/設定 の 1 か所で照らす（名の並びは並びの外で止めない）
+        from 芯 import 設定 as _芯の設定
+        語 = [w.strip() for w in 字.split("・") if w.strip()] if 項目(項目名).get("複数") else [字]
+        訳 = next((t for w in 語 if (t := _芯の設定.形で読めない訳(項目名, w))), "")
+        return f"項目 {項目名} の値「{字}」は{訳}＝書かない" if 訳 else ""
     並び = 項目の選択肢(項目名)
     if not 並び:
         return ""
-    字 = str(値 if 値 is not None else "").strip()
     from 芯 import 設定 as _芯の設定
     e = _芯の設定.表().get(項目名) if 字 and 字 not in 並び else None
     if isinstance(e, dict) and e.get("読み手"):   # 選べる値の語の外の字（決まった数など）は、芯が読み手で読む名なら計算と同じ 1 つの関数で照らす
