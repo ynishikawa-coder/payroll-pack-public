@@ -6,6 +6,10 @@
 理由は 足りない物 の訳（芯の 計算で足りない物・行が持つ 足りない物・呼び手が渡す 人の訳）と、確定でない行の名・状態・出所
 ＝なぜ外したかを人が読めるように（値そのものは書かない）。
 後ろの部品（書き口）は `関所を通った` だけを受ける＝関所を飛ばした行は型で止まる。
+この月に使う値の 5 つの確かめ（設計 R1・R5）のうち「円まで計算できる」はここ（値の無い・確定でない行の人は出さない）。
+外した人の 落ち は、外した訳ごとに 扱いの表（芯/扱いの表.py の 引く）を引いた {項目, 状態, 扱い, 止める単位, 訳}
+（出せない＝使う値が手に入らない＝状態 空。勤怠の行〔単位 日・分・回〕は 締め、ほかは 計算 の表を引く）。
+扱いの表の止める単位が なし の組でも、値の無い人は出口へ出さない（足りない人は計算せず止める・CLAUDE.md）。
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ class 外した人:
     足りない数: int
     問いの番号: tuple[str, ...]
     理由: tuple[str, ...] = ()
+    落ち: tuple[dict, ...] = field(default=(), compare=False)   # 扱いの表を引いた落ち（行() には入れない＝出す形は変えない）
 
     def 行(self) -> dict:
         return {"支給月": self.支給月, "会社": self.会社, "NO": self.NO,
@@ -79,6 +84,17 @@ def _行の訳(r: 行) -> list[str]:
     return [f"{r.項目}: {訳}" + (f"（出所 {r.出所}）" if r.出所 else "")]
 
 
+def _落ち(表の名: str, 項目, 訳: str) -> dict:
+    """出せない（円まで計算できない）訳 1 つを 状態＝空 の落ちにする（扱いは 芯/扱いの表.py の 引く・芯/計算/検査.py の 落ち の 1 か所）。"""
+    from 芯.計算.検査 import 落ち, 空
+    return 落ち(表の名, 項目, 空, 訳)
+
+
+def _表の名(d) -> str:
+    """勤怠の行（単位が 日・分・回）は 締め の表、ほか（計算の行・行の形）は 計算 の表を引く。"""
+    return "締め" if isinstance(d, dict) and d.get("単位") in 勤怠の単位 else "計算"
+
+
 def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を通った:
     """芯の人×項目の行（状態つき）を受け、足りない物の残る人を外す。
 
@@ -100,12 +116,18 @@ def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を
     # 人の鍵は会社を 会社の照らし字 にして照らす（行と人の状態で会社の字が違っても同じ人＝止めた人の行を黙って通さない）
     外す行: dict[tuple, list[行]] = {}
     行の足りない: dict[tuple, list[str]] = {}
+    落ちたち: dict[tuple, list[dict]] = {}
     for d, r in zip(rows, rs):
         足 = [] if isinstance(d, 行) else list(d.get("足りない物") or ())
         if 仮の値か(r) or 足:
             外す行.setdefault(_人の鍵(r.人), []).append(r)
         for a in 足:
-            行の足りない.setdefault(_人の鍵(r.人), []).append(f"{a.get('項目') or r.項目}: {a.get('訳') or '足りない'}")
+            訳 = f"{a.get('項目') or r.項目}: {a.get('訳') or '足りない'}"
+            行の足りない.setdefault(_人の鍵(r.人), []).append(訳)
+            落ちたち.setdefault(_人の鍵(r.人), []).append(_落ち(_表の名(d), a.get("項目") or r.項目, 訳))
+        if 仮の値か(r):
+            for 訳 in _行の訳(r):
+                落ちたち.setdefault(_人の鍵(r.人), []).append(_落ち(_表の名(d), r.項目, 訳))
     人の状態の字: dict = {}
     for k, v in 人の状態.items():
         k = _人の鍵(k)
@@ -134,7 +156,10 @@ def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を
                     足す(x)
         if not 訳:
             足す(f"人の状態が「{人の状態の字.get(k)}」（行は確定でも人として出さない）")
-        外す.append(外した人(*k, 足りない数=len(外す行[k]) or 1, 問いの番号=tuple(問い), 理由=tuple(訳)))
+        # 行の外で止めた訳（芯の止まった・人の訳）は項目の分からない落ち。行も人の訳も無い人は人の状態の訳を落ちにする
+        落 = [*(_落ち("計算", None, str(x)) for x in dict.fromkeys(map(str, 人の訳の字.get(k, ()))) if x), *落ちたち.get(k, ())]
+        落 = 落 or [_落ち("計算", None, x) for x in 訳]
+        外す.append(外した人(*k, 足りない数=len(外す行[k]) or 1, 問いの番号=tuple(問い), 理由=tuple(訳), 落ち=tuple(落)))
     残す = tuple(r for r in rs if _人の鍵(r.人) not in 外す行)
     return 関所を通った(行たち=残す, 外した人たち=tuple(外す), 印=_関所の印)
 

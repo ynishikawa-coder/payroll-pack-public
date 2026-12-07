@@ -12,6 +12,7 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 ## 2. レビューと main へ入れる
 - レビュー（誰が・何を確かめるか）と main へ入れる条件は、土台の核 §7 のとおり（ここに写さない）。判定の形は土台の skill `review-pr`（`plugins/checker/skills/review-pr`）。どちらのアカウントの PR も同じ。
 - green の後に commit を足したら、その green で main へ入れない（土台の skill `review-pr`: `見た先端` が今の先端と違う green は無効）。main へ入れる時は、green の `見た先端` と同じ先端を GitHub の合流に渡す（`merge_pull_request` の `sha`・`gh pr merge --match-head-commit`）。先端が動いていれば GitHub が合流を断る（この repo は無料のプランの非公開 repo で、必須の検査・必須のレビューを GitHub に持たせられない＝合流の時に先端を合わせるのが機械の止め。#483 は green の後に足した commit が見直し無しで入った）。
+- CI（`.github/workflows/ci.yml`）は PR では回さない。見るのは main への合流の最後の 1 回だけ（続けて合流すれば前の回は取り消す）。合流は CI を待たず、PR の確かめは手元の `bash scripts/check_all.sh` とレビューで行い、PR の `## 検証` に回した物と結果を書く。CI で見たい時は Actions の Run workflow で枝を選んで手で回す（全部の部を回す）。main の CI が赤なら、直す PR を出す（版の印は緑の commit にだけ付く＝`docs/版の出し方.md`）。
 - 給与のパックだけの足し: レビューは土台の skill `review-pr` で見る所に加えて、線の正本 `docs/設計/入れてよい物.md` に照らす（PR の「種類」が製品・顧客・移行なら赤）。
 
 ## 3. 置かない物

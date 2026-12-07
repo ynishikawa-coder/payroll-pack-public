@@ -13,7 +13,7 @@ job: <YYYYMMDD-話題>（payroll-pack）
 <!-- なければ「なし（探した所: …）」 -->
 
 ## 検証
-<!-- 走らせた命令とその最後の行（書いた窓は commit の Claude-Session: を土台の plugin checker の scripts/pr_writer.py --writers で、試験の結果は CI の job check で読む＝頭に写さない） -->
+<!-- 手元で走らせた命令とその最後の行（試験の結果は手元で回した物を書く。CI は PR では回らず、main の合流で最後の 1 回だけ回る・要る時は手で回す＝CONTRIBUTING §2。書いた窓は commit の Claude-Session: を土台の plugin checker の scripts/pr_writer.py --writers で読む＝頭に写さない） -->
 
 ## 残り（原因の台帳の行）
 <!-- この PR で片付かなかった物（担当の外・レビューの「台帳へ」・入らなかった仕事）は全部、原因の台帳に行を入れてから、1 行ずつ `- 台帳の行 <行の id の末尾 12 字>` だけを書く（題・行き先・直す窓は台帳の行が正本＝ここに写さない）。なければ「なし」 -->
