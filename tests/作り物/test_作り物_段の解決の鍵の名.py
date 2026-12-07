@@ -151,16 +151,23 @@ def _置ける段(名: str) -> list[str]:
     return [x for x in _段たち if x in 段]
 
 
+def _語の並び(名: str, e: dict) -> list[str]:
+    """名 の選べる語: 計算のやり方の語 は 芯/計算 の式の登録（設定.式の語）、ほかは表の 選べる値。"""
+    if _芯の設定.種(e) == "計算のやり方の語":
+        return list(_芯の設定.式の語(名))
+    return list(e.get("選べる値") or ())
+
+
 def _見本たち(名: str) -> list[str]:
     """名 に置く字の全部: 表の選べる値・欄の組の全部（JSON の字）・既定・見本の特別・形の見本（段の直し の無い名）・字の見本。"""
     e = _設定の表[名]
-    out = list(e.get("選べる値") or ())
+    out = _語の並び(名, e)
     if e.get("欄"):
         out += [json.dumps(dict(zip(e["欄"], 組)), ensure_ascii=False) for 組 in itertools.product(*e["欄"].values())]
     elif e.get("既定") not in (None, ""):
         out.append(e["既定"] if isinstance(e["既定"], str) else json.dumps(e["既定"], ensure_ascii=False))
     out += _見本の特別.get(名, ())
-    if not e.get("段の直し"):
+    if not e.get("段の直し") and e["形"] != "式の語":   # 式の語 の名の字は式の登録の語（上の 語の並び）
         out += _形の見本[e["形"]]
     return list(dict.fromkeys([*out, *_字の見本.get(名, ())]))
 
@@ -172,7 +179,7 @@ def 読む形(名: str, v, 表: dict = _設定の表):
     if v in _字の見本.get(名, {}):
         return _字の見本[名][v]
     if e.get("段の直し"):
-        if v in (e.get("選べる値") or ()):
+        if v in _語の並び(名, e):
             return v
         x = json.loads(v) if e.get("欄") and isinstance(v, str) and v[:1] == "{" else None
         if isinstance(x, dict) and set(x) == set(e["欄"]) and all(x[k] in e["欄"][k] for k in x):
@@ -428,7 +435,7 @@ def test_見本は表と段の型だけから作り項目の全部と選べる�
         e, 字 = _設定の表[名], {x[1] for x in 見本 if x[0] == 名}
         既 = e.get("既定")
         assert any(読む形(名, v) not in (既, 読めない) for v in 字) if 名 not in _年度つき else 字, f"{名}: 既定と違う見本が無い"
-        assert set(e.get("選べる値") or ()) <= 字, 名
+        assert set(_語の並び(名, e)) <= 字, 名
         if e.get("欄"):
             assert {tuple(json.loads(v).values()) for v in 字 if v[:1] == "{"} >= set(itertools.product(*e["欄"].values())), 名
         if e.get("段の直し"):
