@@ -107,9 +107,9 @@ def _条件たち(it: dict) -> list[dict]:
     return [] if not 要る else [要る] if isinstance(要る, dict) else list(要る)
 
 
-def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = False):
+def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = False, 見た: frozenset = frozenset()):
     if "どれか" in 要る:   # {"どれか": [条件…]}＝1 つでも満たせば要る
-        答え = [_条件を満たすか(c, 入力, 芯の条件=芯の条件) for c in 要る["どれか"]]
+        答え = [_条件を満たすか(c, 入力, 芯の条件=芯の条件, 見た=見た) for c in 要る["どれか"]]
         return True if True in 答え else (None if None in 答え else False)
     if "部品" in 要る:   # 人の給与の部品で言う条件（芯/設定.部品で満たすか）: 人の行の 1 人でも当たれば要る・読めない区分が在れば決まらない
         答え = [_芯の設定.部品で満たすか(要る, r.get(要る["項目"])) for r in 入力.get("人") or ()]
@@ -122,19 +122,63 @@ def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = F
             値たち.add(読む(r.get(要る["項目"])))
     値たち -= {None, ""}
     if not 値たち:
-        return None
+        # 条件の項目が空でも、その項目がこの会社の誰にも要らない（要るか False）なら、その値で決まる名も要らない
+        # （芯/設定.要るか と同じ辿り方＝要る時の表 1 つを辿る。例 委託だけの会社の 時間.月の所定時間）
+        項目の行 = _辞書().get(要る["項目"])
+        return False if 項目の行 and 要るか(項目の行, 入力, 見た) is False else None
     return bool(値たち & {読む(v) for v in 要る["値"]})
 
 
-def 要るか(it: dict, 入力: dict):
+def 要るか(it: dict, 入力: dict, 見た: frozenset = frozenset()):
     """要る時 の条件 → True（要る）／False（要らない）／None（条件の値がまだどこにも無い＝決まってから要るかが決まる）。
-    条件が並ぶ時は全部を満たす時に要る（1 つでも外れれば False・外れが無く値の無い条件があれば None）。"""
-    答え = [_条件を満たすか(要る, 入力) for 要る in _条件たち(it)]
+    条件が並ぶ時は全部を満たす時に要る（1 つでも外れれば False・外れが無く値の無い条件があれば None）。
+    条件の項目の値が無く、その項目そのものが要らない時は False（要る時を辿る＝芯/設定.要るか と同じ線）。
+    会社の段の答え（誰か 1 人にでも要れば要る）。人ごとの答えは `要る人` が 芯/設定.要るか で出す。"""
+    名 = it.get("項目")
+    if 名 in 見た:
+        return None   # 要る時が輪になる（表の書き違い）＝決まらない側＝聞く側
+    見た = 見た | {名}
+    答え = [_条件を満たすか(要る, 入力, 見た=見た) for 要る in _条件たち(it)]
     if False in 答え:
         return False
-    if it.get("項目") and False in (_条件を満たすか(要る, 入力, 芯の条件=True) for 要る in _芯の設定.要る時(it["項目"])):
+    if 名 and False in (_条件を満たすか(要る, 入力, 芯の条件=True, 見た=見た) for 要る in _芯の設定.要る時(名)):
         return False   # 芯の表の 要る時（正本）で会社の決まりに当たらないと分かった名は聞かない。分からない間は聞く（止める側）
     return None if None in 答え else True
+
+
+def _人の値(入力: dict) -> list[tuple[str, dict]]:
+    """入力の人の行 → [(NO, その人の値)]。値は 会社の値 → その人の勤務の型の行 → 人の行 の順に重ねる（段の解決と同じ向き＝狭い段が勝つ）。
+    人の行の決まった列（入社日 など）は芯の名（人.入社日）に直す。NO の無い行は外す。"""
+    会社 = {k: (x["値"] if isinstance(x, dict) and "値" in x else x) for k, x in (入力.get("会社の値") or {}).items()}
+    型たち = {str(r.get(口.段の鍵["勤務の型"], "") or "").strip(): r for r in 入力.get("勤務の型") or ()}
+    out = []
+    for r in 入力.get("人") or ():
+        NO = str(r.get("NO", "") or "").strip()
+        if not NO:
+            continue
+        型 = 型たち.get(str(r.get("勤務の型", "") or "").strip()) or {}
+        v = {**会社}
+        for 下 in (型, {段.社員の列の名.get(k, k): x for k, x in r.items()}):
+            v.update({k: x for k, x in 下.items() if not 段.空(x)})
+        out.append((NO, v))
+    return out
+
+
+def 要る人(名: str, 入力: dict) -> list[str] | None:
+    """名がその人に要るか（芯/設定.要るか＝要る時の表 1 つ）が False でない人の NO の並び。人の行が無ければ None（人で絞れない）。
+    項目.json だけに要る時を持つ名（芯の表に無い名）も、同じ条件を人の値で読む。"""
+    人 = _人の値(入力)
+    if not 人:
+        return None
+    it = _辞書().get(名) or {}
+    条件 = _芯の設定.要る時(名) if 名 in _芯の表() else _条件たち(it)
+
+    def 要らない(v):
+        if 名 in _芯の表():
+            return _芯の設定.要るか(名, v) is False
+        答え = [_芯の設定._条件を満たすか(c, v) for c in 条件]
+        return False in 答え
+    return [NO for NO, v in 人 if not 要らない(v)]
 
 
 def 待つ条件の項目(it: dict, 入力: dict) -> str:
@@ -281,7 +325,34 @@ def 網(入力: dict) -> dict:
                         "集め方": (辞書.get(名) or {}).get("集め方", "会社に聞く"), "計算に要る": 計算に要るか(名, 芯),
                         **({"既定": 事務所の値[名]} if 名 in 事務所の値 else {})})
     条件の名 = {r["項目"] for r in 条件の欠け}
-    return {"欠け": [*条件の欠け, *(r for r in 欠け if r["項目"] not in 条件の名)], "条件待ち": 待ち}
+    並び = [*条件の欠け, *(r for r in 欠け if r["項目"] not in 条件の名)]
+    return {"欠け": [r for r in (_要る人に絞る(r, 入力) for r in 並び) if r], "条件待ち": 待ち}
+
+
+def _要る人に絞る(r: dict, 入力: dict) -> dict | None:
+    """欠けの行の 誰 を、その名が要る人（`要る人`＝芯/設定.要るか が False でない人）に絞る。誰も要らなければ None（挙げない）。
+    会社の段（誰＝空＝会社の全員）: 全員が要れば空のまま・一部なら その人の NO。人の段: 要らない NO を外す。
+    勤務の型の段: 要る人の居ない型を外す（人の居ない型は残す＝絞れない）。人の行が無い時は絞らない（今までどおり）。
+    条件の項目の行（網の名でない条件も）も同じ 1 本で絞る＝月次の足りない設定が要らない人を止めない。"""
+    要る = 要る人(r["項目"], 入力)
+    if 要る is None:
+        return r
+    全員 = [NO for NO, _ in _人の値(入力)]
+    要る組 = set(要る)
+    if r["段"] == "会社" or not r.get("誰"):
+        if not 要る組:
+            return None
+        return r if 要る組 == set(全員) else {**r, "誰": [NO for NO in 全員 if NO in 要る組]}
+    if r["段"] == "人":
+        誰 = [w for w in r["誰"] if w == "（無い）" or w in 要る組 or w not in 全員]
+    elif r["段"] == "勤務の型":
+        型の人 = {}
+        for p in 入力.get("人") or ():
+            型の人.setdefault(str(p.get("勤務の型", "") or "").strip(), []).append(str(p.get("NO", "") or "").strip())
+        誰 = [w for w in r["誰"] if w == "（無い）" or w not in 型の人 or 要る組 & set(型の人[w])]
+    else:
+        return r
+    return {**r, "誰": 誰} if 誰 else None
 
 
 def 網の入力(タブ: dict, 会社: str, 支給月: str) -> dict:
