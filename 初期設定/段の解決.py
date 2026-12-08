@@ -410,12 +410,25 @@ def 値の源の記録(行たち: list[dict], 項目: str, まで=None) -> dict 
     return sorted(rs, key=lambda x: x[0])[-1][1] if rs else None   # sorted は安定＝同じ月は後の行
 
 
+def 記録の名の先(社員=(), 部品たち=None) -> dict:
+    """変更の記録の 項目 のうち今の項目でない名 → その名を持つ 2_マスタ のタブたち（社員の列の名・社員の行の列 → 社員、
+    支給控除の行の名 → その行のタブ）。`記録の知っている名` の項目でない側の正本（写さない）。
+    部品たちは {タブ: 同じ会社の行たち}（タブが None ＝どのタブか持たない行＝名だけ知る）。"""
+    先: dict = {}
+    for n in (*社員の列の名, *(str(k).strip() for r in 社員 for k in r)):
+        先.setdefault(n, set()).add("社員")
+    for t, rs in (部品たち or {}).items():
+        for r in rs:
+            先.setdefault(str(r.get("項目", "")).strip(), set()).update({t} - {None})
+    先.pop("", None)
+    return {n: frozenset(ts) for n, ts in 先.items()}
+
+
 def 記録の知っている名(社員=(), 部品=()) -> set:
     """変更の記録の 項目 として知っている名の正本（今の項目・社員の列の名・社員の行の列・支給控除の項目と人ごとの支給控除の行の名）。
     `解く` も 移しの点検（道具）もここを読む＝写さない。月の変動だけの名（`入力の名たち`）は入れない（変更の記録には書かない名）。
-    社員・部品は同じ会社の行（社員は列の名だけ読む）。"""
-    return ({it["項目"] for it in 口.項目たち()} | set(社員の列の名) | {str(k).strip() for r in 社員 for k in r}
-            | {str(r.get("項目", "")).strip() for r in 部品}) - {""}
+    社員・部品は同じ会社の行（社員は列の名だけ読む）。項目でない側は `記録の名の先`。"""
+    return ({it["項目"] for it in 口.項目たち()} | set(記録の名の先(社員, {None: 部品}))) - {""}
 
 
 def 指示の知っている名(社員=(), 部品=(), 会社の行=()) -> set:
