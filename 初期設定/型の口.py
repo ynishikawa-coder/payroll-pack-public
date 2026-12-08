@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
@@ -434,14 +435,21 @@ def 書く先の仕事(反映先) -> str:
     return next(iter(仕事)) if タブ and len(仕事) == 1 else ""
 
 
+複数の区切り = "・"   # 複数 の項目（項目.json の 複数）の答えを並べる字の正本。照らす側（選べる値の外）・読む側（入口の文脈）・問いの言葉がここを読む
+
+
+def 複数の語(字) -> list[str]:
+    """複数 の項目の値を語に割る（正本 複数の区切り・NFKC で半角の ･ も同じ字）。空なら []＝選んだ語は無い。"""
+    return [w.strip() for w in unicodedata.normalize("NFKC", str(字 if 字 is not None else "")).split(複数の区切り) if w.strip()]
+
+
 def 選べる値の外(項目名: str, 値) -> str:
     """書く前の照らし: 値の形が 選べる値 で 選択肢 を持つ項目に、その並びに無い値を書くなら訳（空なら書いてよい）。
-    複数 の項目は「・」で区切った語のどれもが並びに在る事。選択肢の元の項目・ほかの値の形は照らす並びが無い（空）。"""
+    複数 の項目は 複数の区切り で区切った語のどれもが並びに在る事（芯の読み手で読む名は読み手が値の全体を読む）。選択肢の元の項目・ほかの値の形は照らす並びが無い（空）。"""
     字 = str(値 if 値 is not None else "").strip()
     if 字 and _芯の種で読む行(項目名) is not None:   # 種で読む名は 芯/設定 の 1 か所で照らす（名の並びは並びの外で止めない）
         from 芯 import 設定 as _芯の設定
-        語 = [w.strip() for w in 字.split("・") if w.strip()] if 項目(項目名).get("複数") else [字]
-        訳 = next((t for w in 語 if (t := _芯の設定.形で読めない訳(項目名, w))), "")
+        訳 = _芯の設定.形で読めない訳(項目名, 字)   # 芯の読み手が値の全体を読む（割り方も読み手が正本・ここで割らない）
         return f"項目 {項目名} の値「{字}」は{訳}＝書かない" if 訳 else ""
     並び = 項目の選択肢(項目名)
     if not 並び:
@@ -451,9 +459,10 @@ def 選べる値の外(項目名: str, 値) -> str:
     if isinstance(e, dict) and e.get("読み手"):   # 選べる値の語の外の字（決まった数など）は、芯が読み手で読む名なら計算と同じ 1 つの関数で照らす
         訳 = _芯の設定.形で読めない訳(項目名, 字)
         return f"項目 {項目名} の値「{字}」は{訳}＝書かない" if 訳 else ""
-    語 = [w.strip() for w in 字.split("・") if w.strip()] if 項目(項目名).get("複数") else [字]
+    語 = 複数の語(字) if 項目(項目名).get("複数") else [字]
     外 = [w for w in 語 if w not in 並び] or ([] if 語 else [字])
-    return (f"項目 {項目名} の値「{字}」は選べる値（{'・'.join(並び)}）に無い＝書かない" if 外 else "")
+    幾つも = f"（幾つも選ぶ時は「{複数の区切り}」で並べる）" if 項目(項目名).get("複数") else ""
+    return (f"項目 {項目名} の値「{字}」は選べる値（{'・'.join(並び)}）に無い{幾つも}＝書かない" if 外 else "")
 
 
 def ルールの反映先(項目名: str) -> str:
