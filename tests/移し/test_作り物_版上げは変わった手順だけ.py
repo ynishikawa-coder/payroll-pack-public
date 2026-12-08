@@ -13,7 +13,7 @@ _spec.loader.exec_module(t)
 
 
 def _読んで数える(段だけ):
-    d, r = t._事務所(月の表=("2099.03支給（2月分）",))
+    d, r = t._移行の事務所(月の表=("2099.03支給（2月分）",))
     d.呼びを数え直す()
     res = 点.移行を点検(d, r, 段だけ=段だけ)
     return res, sum(v for k, v in d.呼びの数().items() if k in シートの呼び)

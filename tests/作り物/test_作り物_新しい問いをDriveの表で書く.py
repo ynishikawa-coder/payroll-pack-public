@@ -21,7 +21,7 @@ for p in (根, 根 / "tests", 根 / "tests" / "初期設定"):
 import drive口  # noqa: E402
 from 初期設定 import 質問と回答 as qa  # noqa: E402
 import 作り物の顧客ID as 顧客  # noqa: E402
-from tests.確認ページ.test_Driveで呼ぶ import _事務所  # noqa: E402
+from tests.確認ページ.test_Driveで呼ぶ import _事務所 as _前の事務所  # noqa: E402
 from tests.初期設定.test_初期設定_設問 import _その月だけの物の問い, _根拠, _リンク付き, 作り物, 読んだ  # noqa: E402
 from tests.確認ページ.test_確認ページ_出し直す import _置く  # noqa: E402
 
@@ -38,6 +38,16 @@ def _読む(名: str, path: Path):
 確認の口 = _読む("新しい問いの試験_確認ページをDriveで呼ぶ", 根 / "確認ページ" / "Driveで呼ぶ.py")
 
 C, 支給月, 今日 = "作り物A", "2099.04支給", "2099-04-01"
+
+
+def _事務所():
+    """自社の Q1 は答えた問い（2_答え に書き先の決まった行が在る＝出し直しに入らない）。"""
+    d, 根id = _前の事務所()
+    本 = next(i for i, x in d.物.items() if x.get("name") == qa.ファイル())
+    頭 = qa.見出し("答え")
+    行 = dict.fromkeys(頭, "") | {"答えの番号": "A1", "問いの鍵": "Q1", "顧客ID": 顧客.自社, "書き先": "1_会社", "答えの原文": "作り物の答え"}
+    d.物[本]["タブ"][qa.Driveのタブ("答え")].append([行[k] for k in 頭])
+    return d, 根id
 
 
 def _走る(monkeypatch, capsys, d, 口, argv, 入力):

@@ -5,7 +5,6 @@
 """
 import importlib.util
 import json
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -144,7 +143,7 @@ def test_答えが届いて振り分けがまだの問いは答えを捨てず�
     r = 月次.止まりを集める(表, 顧, 月)
     (s,) = r["止まり"]
     assert s["対象"] == "会社" and s["問いの鍵"] == "Q-作-25" and "答えは届いた" in s["何が"]
-    assert "答えを振り分ける" in s["何をすれば通るか"]
+    assert "2_答え" in s["何をすれば通るか"] and "答えを振り分ける" not in s["何をすれば通るか"]
 
 
 def test_答えの無い問いの選択肢の振り分けの反映先は振り分けの行と同じに読む():
@@ -290,16 +289,6 @@ def test_確定した勤怠への答えはほかの行も書かず全部か無�
     行 = [_日の振り分け("Q-作-41"), 例.例の振り分け("Q-作-42", 顧, 対象="0002", 反映先="マスタ/社員", 何を=_列, 値="250000")]
     r = 書._振り分けを書く(行, 顧, 月, 今日="2099-02-01", マスタ=_マスタ(), 問いたち=例.合う問いたち(行))
     assert r["手順"] == [] and r["書いた"] == [] and any("書き戻さない" in t for t in r["赤"]), r
-
-
-def test_口は確定した勤怠への答えを書かずに止める():
-    入力 = {"振り分けたち": [_日の振り分け("Q-作-46")], "顧客ID": 顧, "支給月": 月, "今日": "2099-02-01", "マスタ": _マスタ(),
-          "問いたち": 例.合う問いたち([_日の振り分け("Q-作-46")])}
-    p = subprocess.run([sys.executable, str(根 / "月次" / "答えの書き戻し.py")], input=json.dumps(入力, ensure_ascii=False),
-                       capture_output=True, text=True)
-    assert p.returncode != 0, p.stdout + p.stderr
-    出 = json.loads(p.stdout)
-    assert 出["書いた"] == [] and 出["手順"] == [] and "書き戻さない" in json.dumps(出, ensure_ascii=False), 出
 
 
 # ── 会社のタブ（1 行に 1 項目）と、値は同じで効く月だけの直し ──
