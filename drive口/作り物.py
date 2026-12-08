@@ -89,9 +89,12 @@ class 作り物のDrive:
     def _新しいid(self) -> str:
         return f"作り物-{next(self._番号)}"
 
-    def 根を作る(self, 名: str = "根") -> str:
+    def 根を作る(self, 名: str = "根", *, 共有ドライブ: bool = False) -> str:
+        """親の無い根（共有ドライブ=True は共有ドライブの頭＝親を読む の ドライブ が自分の id・既定はマイドライブの根＝ドライブ None）。"""
         i = self._新しいid()
         self.物[i] = {"id": i, "name": 名, "mimeType": フォルダのmime, "親": None, "版": 1}
+        if 共有ドライブ:
+            self.物[i]["共有ドライブ"] = True
         self._履歴を足す(i)
         return i
 
@@ -527,6 +530,14 @@ class 作り物のDrive:
 
     def フォルダを作る(self, 親id: str, 名: str) -> str:
         return self._作る(親id, 名, フォルダのmime)
+
+    def 親を読む(self, file_id: str) -> dict:
+        if file_id not in self.物:
+            raise 見つからない("file が無い")
+        頭 = file_id
+        while self.物[頭]["親"] is not None:
+            頭 = self.物[頭]["親"]
+        return {"親": self.物[file_id]["親"], "ドライブ": 頭 if self.物[頭].get("共有ドライブ") else None}
 
     def 版の履歴を読む(self, file_id: str) -> list[dict]:
         if file_id not in self.物:

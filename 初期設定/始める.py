@@ -29,6 +29,7 @@ _spec.loader.exec_module(仕分け)
 _spec = importlib.util.spec_from_file_location("初期設定_読みの一覧", ここ / "読みの一覧.py")
 読み = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(読み)
+from 芯 import 支給月の字  # noqa: E402
 from 初期設定 import 質問と回答 as 問答  # noqa: E402  （普通の import＝手で sys.modules に載せない）
 _spec = importlib.util.spec_from_file_location("初期設定_決まりを集める", ここ / "決まりを集める.py")
 集め = importlib.util.module_from_spec(_spec)
@@ -123,21 +124,28 @@ def 変更の記録(入力: dict) -> list[dict]:
 
 
 def 調べの記録(入力: dict) -> dict:
-    """書類から入れた会社の値を 調べの記録 のタブの行へ（方法＝書類・締めと計算.md §0 の ①）→ {行, 欠け}。
-    会社の値の 1 つ = {値, 書類の名, 場所, 原文, 資料の版?}（資料＝書類の名・資料の版が無ければ書類の名＝受け取った日つきの名）。
-    場所・原文の無い値は行にせず 欠け に名を並べる（出所を見当で埋めない）。行の形は 入口/調べの記録.タブへ の 1 か所。"""
+    """書類から入れた値を 調べの記録 のタブの行へ（方法＝書類・締めと計算.md §0 の ①）→ {行, 欠け}。
+    会社の値の 1 つ = {値, 書類の名, 場所, 原文, 資料の版?, 効く月?}（段＝会社）。段の値 = [{項目, 段, 対象, 値, 書類の名, 場所, 原文,
+    資料の版?, 効く月?}]（段＝勤務の型・人 の値。段＝会社 も書ける）。資料＝書類の名・資料の版が無ければ書類の名＝受け取った日つきの名。
+    場所・原文の無い値は行にせず 欠け に名を並べる（出所を見当で埋めない）。効く月 は値の 効く月 か、無ければ回している支給月
+    （最初の支給月）で、どちらも読めなければ行にせず 欠け に 効く月 を並べる（空の 効く月 は書かない）。行の形は 入口/調べの記録.タブへ の 1 か所。"""
     from 入口 import 調べの記録 as 調べ
     今日 = 入力.get("今日") or dt.date.today().isoformat()
+    回す月 = 支給月の字.そろえる(入力.get("最初の支給月") or "", "中")
+    値たち = [{**v, "項目": 名, "段": "会社", "対象": None}
+            for 名, v in (入力.get("会社の値") or {}).items() if isinstance(v, dict)]   # 書類の無い値は 変更の記録 が止める（同じ訳を 2 か所で出さない）
+    値たち += [v for v in 入力.get("段の値") or () if isinstance(v, dict)]
     行, 欠け = [], []
-    for 名, v in (入力.get("会社の値") or {}).items():
-        if not isinstance(v, dict):
-            continue   # 書類の無い値は 変更の記録 が止める（同じ訳を 2 か所で出さない）
-        無い = [k for k in ("場所", "原文") if not str(v.get(k) or "").strip()]
+    for v in 値たち:
+        効く月 = str(v.get("効く月") or "").strip() or 回す月
+        無い = [k for k in ("場所", "原文") if not str(v.get(k) or "").strip()] + ([] if 効く月 else ["効く月"])
         if 無い:
-            欠け.append({"項目": 名, "無い": 無い})
+            欠け.append({"項目": v.get("項目"), **({"段": v["段"], "対象": v["対象"]} if v.get("段") != "会社" else {}), "無い": 無い})
             continue
-        行.append(調べ.タブへ({"項目": 名, "会社": 入力["会社"], "人": None, "値": str(v["値"]), "方法": "書類",
+        行.append(調べ.タブへ({"項目": v["項目"], "会社": 入力["会社"], "段": v.get("段"), "対象": v.get("対象"),
+                             "値": str(v["値"]), "方法": "書類",
                              "出所": {"資料": v["書類の名"], "場所": str(v["場所"]).strip(), "原文": str(v["原文"]).strip()},
+                             "効く月": 効く月,
                              "日付": 今日, "資料の版": str(v.get("資料の版") or v["書類の名"]).strip()}))
     return {"行": 行, "欠け": 欠け}
 
