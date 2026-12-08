@@ -125,6 +125,22 @@ _前の有給の線 = ("有給.付与",)
 承知できた線 = _前の集計の線 + _前の計算の線 + _前の有給の線
 
 
+def _括弧の外で割る(字: str) -> list[str]:
+    """「線=問N（含める:甲、乙）、線=問M」を括弧の外の区切り（、,，改行）でだけ割る。"""
+    片, 今, 深さ = [], "", 0
+    for c in 字:
+        if c in "（(":
+            深さ += 1
+        elif c in "）)" and 深さ:
+            深さ -= 1
+        if c in "、,，\n" and not 深さ:
+            片.append(今)
+            今 = ""
+        else:
+            今 += c
+    return [*片, 今]
+
+
 def 承知を読む(値) -> tuple[list[tuple[str, str]], list[str]]:
     """承知のセルの値 → ([(線, 問いの番号)], [読めない訳])。前の形の 3 つ（{線: 問い}・[{"線","問い"}]・字 `線=問い、…`）を読む。"""
     if isinstance(値, str) and 値.strip()[:1] in ("{", "["):
@@ -140,7 +156,7 @@ def 承知を読む(値) -> tuple[list[tuple[str, str]], list[str]]:
     elif isinstance(値, list):
         組 = [(x.get("線"), x.get("問い")) if isinstance(x, dict) else (x, None) for x in 値]
     elif isinstance(値, str):
-        for 片 in (w.strip() for w in re.split(r"[、,，\n]", 値)):
+        for 片 in (w.strip() for w in _括弧の外で割る(値)):
             if 片:
                 線, 印, 問い = 片.replace("＝", "=").partition("=")
                 組.append((線, 問い if 印 else None))
@@ -149,6 +165,7 @@ def 承知を読む(値) -> tuple[list[tuple[str, str]], list[str]]:
     out, 訳 = [], []
     for 線, 問い in 組:
         線, 問い = str(線 or "").strip(), str(問い or "").strip()
+        問い = re.split(r"[（(]", 問い, maxsplit=1)[0].strip()   # 「問N（含める:…）」の括弧は問いの番号でない
         if 線 not in 承知できた線:
             訳.append(f"線「{線}」は承知できた線の外")
         elif not 問い:
