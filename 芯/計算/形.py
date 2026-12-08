@@ -341,6 +341,20 @@ def 丸める(x: Decimal, 語, 単位: Decimal = Decimal(1)) -> Decimal:
     return (x / 単位).quantize(Decimal(1), rounding=_丸めの語[s]) * 単位
 
 
+def 行の丸めを読む(v) -> tuple[Decimal, str] | None:
+    """端数.行の額（会社の 1 組の行の丸め・部品の行の `丸め`・委託の額）→ (単位, 端数の語)。書き方は 端数の語 か `<n>円<語>`（n 円の単位で丸める）。読めなければ None。
+    支給控除._行を丸める・書き戻し・委託の額が同じこれで読む。"""
+    if not isinstance(v, str):
+        return None
+    丸め, 単位 = v.strip(), Decimal(1)
+    if "円" in 丸め:
+        a, b = 丸め.split("円", 1)
+        if not a.strip().isdigit() or int(a) <= 0:
+            return None
+        単位, 丸め = Decimal(int(a)), b
+    return (単位, 丸め) if 丸めの語か(丸め) else None
+
+
 def 円(x: Decimal) -> int:
     if x != x.to_integral_value():
         raise 形の誤り(f"円に端数が残っている: {x}")

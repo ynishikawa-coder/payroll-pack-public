@@ -28,6 +28,7 @@ from .軸 import 式が無い  # noqa: F401  パックに無い式の 1 つの�
 from . import 形 as _形
 from .形 import 丸める, 丸めの語か, 分数を小数に, 区分か, 区分だけか, 名の数, 帳, 数, 時間 as 時間の値, 日付, 形の誤り
 from .形 import 固定月給で勤怠を使わないか, 固定月給の勤怠の名
+from .形 import 行の丸めを読む  # noqa: F401  読み方の正本は 形（委託.py も同じ読みで丸める）
 
 # 帳の決まった項目（部品の行の名とぶつけない）
 割増の項目 = ("法定内残業手当", "時間外手当", "60時間超手当", "休日手当", "深夜手当")
@@ -2918,17 +2919,3 @@ def 通勤の超えた分の行を読む(v) -> str | None:
         return None
     s = v.strip()
     return s if s and "\n" not in s and s not in 決まった項目 else None
-
-
-def 行の丸めを読む(v) -> tuple[Decimal, str] | None:
-    """端数.行の額（と部品の行の `丸め`）→ (単位, 端数の語)。書き方は 端数の語 か `<n>円<語>`（n 円の単位で丸める）。読めなければ None。
-    _行を丸める と書き戻しが同じこれで読む。"""
-    if not isinstance(v, str):
-        return None
-    丸め, 単位 = v.strip(), Decimal(1)
-    if "円" in 丸め:
-        a, b = 丸め.split("円", 1)
-        if not a.strip().isdigit() or int(a) <= 0:
-            return None
-        単位, 丸め = Decimal(int(a)), b
-    return (単位, 丸め) if 丸めの語か(丸め) else None
