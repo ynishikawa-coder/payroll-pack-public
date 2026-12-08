@@ -533,15 +533,20 @@ def 部品で満たすか(条件: dict, 区分) -> bool | None:
     return None if 品 is None else bool(品 & set(条件["部品"]))
 
 
-def _条件を満たすか(条件: dict, v: dict) -> bool | None:
+def _条件を満たすか(条件: dict, v: dict, 見た: frozenset = frozenset()) -> bool | None:
     if "どれか" in 条件:   # {"どれか": [条件…]}＝1 つでも満たせば要る
-        答え = [_条件を満たすか(c, v) for c in 条件["どれか"]]
+        答え = [_条件を満たすか(c, v, 見た) for c in 条件["どれか"]]
         return True if True in 答え else (None if None in 答え else False)
     項目 = 条件["項目"]
     if "部品" in 条件:
         return 部品で満たすか(条件, v.get(項目))
     x = 条件の値(項目, v.get(項目))
-    return None if not x else x in {条件の値(項目, w) for w in 条件["値"]}
+    if not x:
+        # 条件の項目が空でも、その項目がこの人に要らない（要るか False）なら、その値で決まる名もこの人に要らない
+        # （例 委託だけの人に 時間.月の所定時間の出し方 は要らない＝その 固定の値 で読む 時間.月の所定時間 も要らない）。
+        # 要るかの正本は要る時の表 1 つ＝条件の項目の要る時も同じ表で辿る（道ごとに条件を書き写さない）
+        return False if 要るか(項目, v, 見た) is False else None
+    return x in {条件の値(項目, w) for w in 条件["値"]}
 
 
 def 要る時(名: str) -> list[dict]:
@@ -551,10 +556,15 @@ def 要る時(名: str) -> list[dict]:
     return list((表().get(名) or {}).get("要る時") or [])
 
 
-def 要るか(名: str, 値たち: dict) -> bool | None:
+def 要るか(名: str, 値たち: dict, 見た: frozenset = frozenset()) -> bool | None:
     """会社の決まり（値たち）から 名 が要るか → True（要る）／False（当たらない＝聞かない・止めない）／
-    None（条件の項目にまだ値が無い＝要るか決まらない。足りない名では止める側に倒す）。"""
-    答え = [_条件を満たすか(c, 値たち or {}) for c in 要る時(名)]
+    None（条件の項目にまだ値が無い＝要るか決まらない。足りない名では止める側に倒す）。
+    条件の項目が空で、その項目そのものが要らない（要るか False）時は、名も要らない（False）＝要る時を辿る。
+    「その人にその名が要るか」の正本はここ 1 つ（初期設定の網・月次の足りない設定・入口の文脈・芯の 足りない名 がここを読む）。"""
+    if 名 in 見た:
+        return None   # 要る時が輪になる（表の書き違い）＝決まらない側＝止める側
+    見た = 見た | {名}
+    答え = [_条件を満たすか(c, 値たち or {}, 見た) for c in 要る時(名)]
     if False in 答え:
         return False
     return None if None in 答え else True
