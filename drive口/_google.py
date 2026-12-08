@@ -691,6 +691,13 @@ class Googleの口:
     def フォルダを作る(self, 親id: str, 名: str) -> str:
         return self._作る(親id, 名, フォルダのmime)
 
+    def 親を読む(self, file_id: str) -> dict:
+        """file の親と共有ドライブ（Drive v3 の parents・driveId）→ {"親": id か None, "ドライブ": id か None}。
+        共有ドライブの頭は parents を持たず driveId が自分＝親 None。マイドライブの物は driveId を持たない＝ドライブ None。"""
+        f = self._打つ(self._d.files().get(fileId=file_id, fields="parents, driveId", **_全部のドライブ))
+        親たち = f.get("parents") or []
+        return {"親": 親たち[0] if 親たち else None, "ドライブ": f.get("driveId") or None}
+
     def 版の履歴を読む(self, file_id: str) -> list[dict]:
         """file の版の履歴（Drive の revisions・古い順）→ [{"いつ": RFC3339, "誰": 書いた人の宛名か名}]。シートは Google が
         近い書き込みを 1 つの版にまとめる（1 つの版に書いた記録が何行も当たる）。書いた記録の点検が突き合わせる。"""
