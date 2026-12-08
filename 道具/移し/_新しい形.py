@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -74,3 +75,16 @@ def 仕事(名: str) -> str | None:
 
 def ルールのタブ(仕事の名: str) -> str:
     return 締めのルールのタブ if 仕事の名 == "締め" else 計算のルールのタブ
+
+
+# ── 畳んだ項目（版の記録が正本。名の一覧をここに写さない）
+_畳んだ字 = re.compile(r"項目 `([^`]+)` を畳")
+
+
+def 畳んだ項目() -> frozenset[str]:
+    """版の記録（CHANGELOG.md と CHANGELOG.d の断片）に「項目 `<名>` を畳」と書かれた項目の名（書き方は CHANGELOG.d/README.md）。
+    今の項目.json に在る名は畳んでいない（同じ名を足し直した）ので外す。"""
+    字 = [(根 / "CHANGELOG.md").read_text(encoding="utf-8"),
+          *(f.read_text(encoding="utf-8") for f in sorted((根 / "CHANGELOG.d").glob("*.txt")))]
+    今 = {x["項目"] for x in 型の口.項目たち()}
+    return frozenset(n for t in 字 for n in _畳んだ字.findall(t) if n not in 今)
