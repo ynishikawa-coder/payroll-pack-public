@@ -27,6 +27,7 @@ import 始める入力の作り物 as 始める入力  # noqa: E402
 import 質問と回答の作り物 as 作り物  # noqa: E402
 from 初期設定 import 設問  # noqa: E402
 from 初期設定 import 質問と回答 as qa  # noqa: E402
+from 芯.計算.形 import 給与の部品  # noqa: E402
 
 
 def _読む(名, 道):
@@ -68,7 +69,10 @@ def _条件を満たす入力(名: str) -> dict:
     要る = (辞書.get(名) or {}).get("要る時")
     for 条件 in ([要る] if isinstance(要る, dict) else list(要る or ())):
         条件 = 条件["どれか"][0] if "どれか" in 条件 else 条件   # どれか は 1 つ目を満たせば足りる
-        値 = 条件["値"][0]
+        if "部品" in 条件:   # 部品で言う条件は その部品を持つ区分の人で満たす
+            値 = next(k for k in ("社員", "役員", "委託") if 給与の部品({"人.区分": k}) & set(条件["部品"]))
+        else:
+            値 = 条件["値"][0]
         if "人" in 辞書[条件["項目"]]["段"] and 条件["項目"] == "人.区分":
             人[条件["項目"]] = 値
         else:

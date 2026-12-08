@@ -522,8 +522,31 @@ def 条件の値(名: str, v) -> str:
     return re.split(r"[（(]", 字, maxsplit=1)[0] if (表().get(名) or {}).get("括弧") else 字
 
 
+def 部品で満たすか(条件: dict, 区分) -> bool | None:
+    """`{"項目": "人.区分", "部品": [給与の部品…]}` の条件 → その区分の給与の部品（芯/計算/形.py の 給与の部品）が部品のどれかを持つか。
+    区分の組を並べず部品で言う（新しい区分・併せ持つ組が足されても部品で決まる）。空の区分は既定の 社員＝{雇用}（給与の部品と同じ）。
+    読めない区分は None（要るか決まらない＝止める側）。"""
+    from 芯.計算.形 import 給与の部品
+    if 条件["項目"] != "人.区分":
+        raise ValueError(f"要る時 の 部品 の条件は 人.区分 だけを読む（{条件['項目']} は読めない）")
+    品 = 給与の部品({"人.区分": 区分})
+    return None if 品 is None else bool(品 & set(条件["部品"]))
+
+
+def _条件を満たすか(条件: dict, v: dict) -> bool | None:
+    if "どれか" in 条件:   # {"どれか": [条件…]}＝1 つでも満たせば要る
+        答え = [_条件を満たすか(c, v) for c in 条件["どれか"]]
+        return True if True in 答え else (None if None in 答え else False)
+    項目 = 条件["項目"]
+    if "部品" in 条件:
+        return 部品で満たすか(条件, v.get(項目))
+    x = 条件の値(項目, v.get(項目))
+    return None if not x else x in {条件の値(項目, w) for w in 条件["値"]}
+
+
 def 要る時(名: str) -> list[dict]:
-    """表の `要る時`（[{項目, 値}]＝全部を満たす時に要る・値はどれか 1 つ。{"どれか": [条件…]} は 1 つでも満たせば）→ その並び。無ければ []＝いつも要る。
+    """表の `要る時`（[{項目, 値}]＝全部を満たす時に要る・値はどれか 1 つ。{"どれか": [条件…]} は 1 つでも満たせば。
+    {"項目": "人.区分", "部品": [給与の部品…]} はその人の給与の部品がどれかを持てば＝部品で満たすか）→ その並び。無ければ []＝いつも要る。
     要るかの条件の正本はこの表 1 か所（芯の 足りない名 と 初期設定の網・人ごとの足りない物 が同じ条件で読む）。"""
     return list((表().get(名) or {}).get("要る時") or [])
 
@@ -531,17 +554,7 @@ def 要る時(名: str) -> list[dict]:
 def 要るか(名: str, 値たち: dict) -> bool | None:
     """会社の決まり（値たち）から 名 が要るか → True（要る）／False（当たらない＝聞かない・止めない）／
     None（条件の項目にまだ値が無い＝要るか決まらない。足りない名では止める側に倒す）。"""
-    v = 値たち or {}
-
-    def 一つ(条件: dict):
-        if "どれか" in 条件:   # {"どれか": [条件…]}＝1 つでも満たせば要る
-            答え = [一つ(c) for c in 条件["どれか"]]
-            return True if True in 答え else (None if None in 答え else False)
-        項目 = 条件["項目"]
-        x = 条件の値(項目, v.get(項目))
-        return None if not x else x in {条件の値(項目, w) for w in 条件["値"]}
-
-    答え = [一つ(c) for c in 要る時(名)]
+    答え = [_条件を満たすか(c, 値たち or {}) for c in 要る時(名)]
     if False in 答え:
         return False
     return None if None in 答え else True
@@ -557,7 +570,7 @@ def 待つ条件の項目(名: str, 値たち: dict) -> list[str]:
     def 空の項目(条件: dict) -> list[str]:
         if "どれか" in 条件:
             return [x for c in 条件["どれか"] for x in 空の項目(c)]
-        return [] if 条件の値(条件["項目"], v.get(条件["項目"])) else [条件["項目"]]
+        return [条件["項目"]] if _条件を満たすか(条件, v) is None else []
 
     return sorted({x for c in 要る時(名) for x in 空の項目(c)})
 
