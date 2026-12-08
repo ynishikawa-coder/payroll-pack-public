@@ -147,39 +147,6 @@ def _観測(start="12:11", day=日, who=人):
     return a, b
 
 
-def test_回答済みの翌日だけを新たな日別質問にして回答口へ戻せる(tmp_path):
-    policy, daily = _方針(), _回答(done=True)
-    book = qa.表(policy.問いたち + daily.問いたち, policy.答えたち + daily.答えたち, policy.振り分けたち + daily.振り分けたち)
-    observed = [_観測(), _観測(day="2027-02-04"), _観測(who="0002")]
-    A, B = [x[0] for x in observed], [x[1] for x in observed]
-    values = {(社, n): {"時間.所定の始業": "9:00", "支払.賃金の形": "時給"} for n in (人, "0002")}
-    stop = 月次.止まりを集める(book, 社, 月, 人たち=[人, "0002"], 解いた={"決まり": values}, 会社名=社, 表A=A, 表B=B, 仕事="締め")
-    assert [(x["対象"], x["確認範囲"][0]["適用"]["開始"]) for x in stop["止まり"]] == [(人, "2027-02-04")]
-    seeds = 設問.種を集める({"会社": 社, "支給月": 月, **stop})
-    questions = 設問.まとめる(seeds, 会社=社, 支給月=月, 今日="2027-02-25", 既にある=book, 顧客ID=社,
-                           日の判定=日の場面.日の判定(A, B, 社, 決まり=values))
-    assert len(questions["問い"]) == 1, questions
-    row = questions["問い"][0]
-    scope = qa.確認範囲を読む(row["確認範囲"])
-    assert [(s["対象"], s["適用"]["開始"], s["効く月"]) for s in scope] == [(人, "2027-02-04", 月)]
-    choices = {o["見出し"]: o.get("振り分け") for o in row["選択肢"]}
-    assert choices["打刻どおり"][0]["値"] == "打刻どおり"
-    assert choices["打刻どおり"][0]["反映先"] == "台帳/確定した勤怠"
-    assert choices["始業から"][0]["値"] == "始業から"
-    candidates = {k: [qa.振り分け("", 社, **x) for x in v] for k, v in choices.items() if v}
-    q, steps = qa.問いを足す(book, 社, 月, "2027-02-25", row["質問"], "確認/作り物.html", candidates, 問いの行=row)
-    grids = {qa.Driveのタブ(k): [qa.見出し(k)] for k in ("問い", "答え", "振り分け")}
-    received = _手順を読む(grids, steps)
-    received = _手順を読む(grids, qa.答えを原本へ入れる(received.問いたち[0], "打刻どおり", "打刻どおり", "2027-02-25",
-                                                    "作り物-日別", 今の表=received, 効く月=月))
-    assert received.問いたち[0].状態 == qa.答えた
-    assert [(f.値, f.効く月) for f in received.振り分けたち] == [("打刻どおり", 月)]
-    tab, original, common = _準備(tmp_path)
-    result = 月次.答えを確定した勤怠へ(月, 社, tab, original, received, **common)
-    A, _ = 月次.台帳の形.確定した勤怠を読む(result["確定した勤怠"], result["確定した勤怠の区間"])
-    assert [(a["NO"], a["日付"], a["印"]) for a in A] == [(人, "2027-02-04", "打刻どおりと確認")]
-    assert 月次.台帳の形.行たち(result["確定した勤怠"])[0]["直した訳"] == f"問い:{q.鍵}"
-
 
 @pytest.mark.parametrize("start,wanted", [("08:59", False), ("09:00", False), ("09:01", True), ("", None)])
 def test_新しい遅出だけを観測し不明を未発生にしない(start, wanted):

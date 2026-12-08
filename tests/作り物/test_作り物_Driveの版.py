@@ -514,44 +514,6 @@ def test_単発の適用は移行の途中でも版を書かない(capsys):
     assert len(d.物[本]["タブ"][先]) == 2
 
 
-def test_質問と回答の列と参照も移して読戻してから版を書く(capsys):
-    from 初期設定 import 質問と回答 as qa
-    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
-    q = d.名で引く(r, qa.ファイル())["id"]
-    ts = d.物[q]["タブ"]
-    問い, 答え, 振り = (qa.Driveのタブ(t) for t in ("問い", "答え", "振り分け"))
-    ts[問い][0].append("宛先")
-    ts[答え][0].remove("年度")   # 標準の列補完 → 専用の意味を保った参照変換の順で進める
-    一覧 = next(t["名"] for t in 型の口.シートの型("質問と回答")["タブ"] if t.get("形") == "見る")
-    del ts[一覧]
-    h = ts[振り][0]
-    ts[振り].append([{"問いの鍵": "作り物の問い1", "顧客ID": 顧客.自社,
-                      "反映先": "マスタ/支給控除の項目/割増の基礎", "何を": "作り物の手当", "値": "含む"}.get(c, "") for c in h])
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
-    assert _回す(d, r) == 0
-    乾いた = json.loads(capsys.readouterr().out)
-    assert "質問と回答の専用口" in 乾いた["移行"]
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
-    書く = d.表へ書く
-
-    def 参照が移った後だけ版を書く(sid, 範囲, 値, **kwargs):
-        if sid == 管 and 値 == [[版]]:
-            assert "宛先" not in ts[問い][0] and "年度" in ts[答え][0]
-            assert ts[振り][1][h.index("反映先")] == "マスタ/支給控除の項目/作り物の手当/割増の基礎"
-            assert ts[振り][1][h.index("何を")] == "割増の基礎"
-            assert ts[一覧][0][0].startswith("=")
-        書く(sid, 範囲, 値, **kwargs)
-    d.表へ書く = 参照が移った後だけ版を書く
-    assert _回す(d, r, "--当てる") == 0
-    out = json.loads(capsys.readouterr().out)
-    assert out["完了"] and any(x.get("部品") == "質問と回答" for x in out["当てた"]["移行"]["当てた"])
-    assert _既定(d, 管)[1][1] == 版
-    前 = json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr)
-    assert _回す(d, r, "--当てる") == 0
-    assert json.loads(capsys.readouterr().out)["当てた"]["移行"]["回数"] == 0
-    assert json.dumps(d.物, ensure_ascii=False, sort_keys=True, default=repr) == 前
-
-
 @pytest.mark.parametrize("空の見出し", [[], [["項目"]]])
 def test_旧既定の新タブ作成や見出し記入で止まっても旧値から再開できる(capsys, 空の見出し):
     d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""], ["作り物の項目", "残す値", ""]])
@@ -580,25 +542,6 @@ def test_変わり続ける案でも有限回で止まり版を記入しない(m
     assert _回す(d, r, "--当てる") == 3
     assert "回で収まらない" in capsys.readouterr().err
     assert 1 < len(当てた) < 100 and _既定(d, 管)[1][1] == "v0.0.1"
-
-
-def test_専用口の書込が反映されなければファイルの版だけ進んでも完了しない(capsys):
-    from 初期設定 import 質問と回答 as qa
-    d, r, 管 = _事務所([[所["項目"], "v0.0.1", ""]])
-    q = d.名で引く(r, qa.ファイル())["id"]
-    一覧 = next(t["名"] for t in 型の口.シートの型("質問と回答")["タブ"] if t.get("形") == "見る")
-    d.物[q]["タブ"][一覧] = []
-    前の版, 式を書く = d.版を読む(q), d.式を書く
-    d.式を書く = lambda *args, **kwargs: None   # 式は書けず、後のタブ保護だけが成功してファイルの版が進む
-    assert _回す(d, r, "--当てる") == 3
-    assert "未完了" in capsys.readouterr().err
-    専用 = 当.点.部品を読む()["質問と回答"]
-    記録 = [json.loads(x["中身"]) for x in d.物.values() if x["name"].startswith(専用.記録の頭)]
-    assert len(記録) == 1 and 記録[0]["状態"] == "止まった" and "一覧の式の読戻しが型の正本と違う" in 記録[0]["止まった"]
-    assert d.版を読む(q) != 前の版 and _既定(d, 管)[1][1] == "v0.0.1"
-    d.式を書く = 式を書く
-    assert _回す(d, r, "--当てる") == 0
-    assert json.loads(capsys.readouterr().out)["完了"]
 
 
 def test_必要な移行部品が欠けたまま版を書けない(monkeypatch, capsys):

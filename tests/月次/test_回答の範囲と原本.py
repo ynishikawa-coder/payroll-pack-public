@@ -2,6 +2,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -40,58 +41,40 @@ def マスタ():
                           "書類の名", "問いの番号", "確かめ", "型の名", "仕事"]]}
 
 
-def test_同じ問いの独立した項目は確定した方だけ書き残差を原本と範囲で残す():
-    good = 範囲("割増.法定内残業の率", start=月)
-    bad = 範囲("割増.法定休日の率", start=月)
-    q = 問("Q-作-部分", [good, bad])
-    t = qa.表([q], [qa.答え(q.鍵, "一つは確定、もう一つは不明", "2099-02-01", "作り物原本")],
-              [振(q.鍵, good, "1.25"), 振(q.鍵, bad, "分からない")])
-    r = 書.範囲ごとの書き戻し(t, 顧, 月, 今日="2099-02-01", マスタ=マスタ())
-    assert not r["赤"] and len(r["反映する範囲"]) == 1
-    assert r["反映する範囲"][0]["何を"] == good["項目"]
-    assert r["未解決"] and all(x["原本リンク"] == "作り物原本" for x in r["未解決"])
-    written = 書.手順を当てる({(書._マスタ, k): v for k, v in マスタ().items()}, r["手順"])
-    assert written[(書._マスタ, "計算のルール")][1][3:5] == [good["項目"], "1.25"]
+def _答(番号, 書き先, 何を, 値, *, 対象="会社", 効く月=""):
+    return {"答えの番号": 番号, "問いの鍵": "", "顧客ID": 顧, "対象": 対象, "書き先": 書き先, "何を": 何を, "値": 値,
+            "効く月": 効く月, "答えの原文": "作り物", "答えの原本へのリンク": "作り物原本", "回答日": "2099-01-20",
+            "年度": "", "訂正する番号": ""}
 
 
-def test_一月だけの人ごとの額を翌月以後にも効く行へ広げない():
-    s = 範囲("委託.月給", unit="支給月", start=月)
-    q = 問("Q-作-有限", [s])
-    f = 振(q.鍵, s, "15500", dest="マスタ/人ごとの支給控除")
-    t = qa.表([q], [qa.答え(q.鍵, "この月だけ15500", "2099-02-01", f.原本リンク)], [f])
-    r = 書.範囲ごとの書き戻し(t, 顧, 月, 今日="2099-02-01", マスタ=マスタ())
-    assert not r["手順"] and not r["反映する範囲"] and r["未解決"]
-    assert "終了後" in r["未解決"][0]["訳"]
+_答えの表 = SimpleNamespace(   # 答えの表の口の替え玉（採る行は渡した行のまま・反映済みは無し＝同じ値かは書き戻しが照らす）
+    書ける書き先=lambda: ["締めのルール", "計算のルール", "確定した勤怠の日", "その月だけの指示", "反映しない", "未決"],
+    答えの行を読む=lambda 本: list(本["2_答え"]), 採る行=lambda 行たち: list(行たち), 反映済みか=lambda 本, 行: False)
 
 
-def test_JSONの公開口も有限の額を継続マスタへ書かず未解決で返す():
-    from dataclasses import asdict
-    import json
-    import subprocess
-    s = 範囲("委託.月給", unit="支給月", start=月)
-    q = 問("Q-作-有限CLI", [s])
-    f = 振(q.鍵, s, "15500", dest="マスタ/人ごとの支給控除")
-    a = qa.答え(q.鍵, "この月だけ15500", "2099-02-01", f.原本リンク)
-    inp = {"問いたち": [asdict(q)], "答えたち": [asdict(a)], "振り分けたち": [asdict(f)],
-           "顧客ID": 顧, "支給月": 月, "今日": "2099-02-01", "マスタ": マスタ()}
-    r = subprocess.run([sys.executable, str(Path(書.__file__))], input=json.dumps(inp, ensure_ascii=False),
-                       text=True, capture_output=True, check=False)
-    out = json.loads(r.stdout)
-    assert r.returncode == 2 and not out["手順"] and not out["赤"]
-    assert len(out["未解決"]) == 1 and "終了後" in out["未解決"][0]["訳"]
+def _書き戻す(行たち, マ):
+    return 書.答えの表を書き戻す({"2_答え": 行たち}, 顧, 月, 今日="2099-02-01", マスタ=マ, 答えの表=_答えの表)
 
 
-def test_何をが空でも埋込反映先と違う項目の回答で別の値を書かない():
-    s = 範囲("支払.支給日", target="会社", start=月)
-    q = 問("Q-作-反映先違い", [s])
-    f = replace(振(q.鍵, s, "末", dest="マスタ/会社/支払.締め日"), 何を="")
-    t = qa.表([q], [qa.答え(q.鍵, "月末", "2099-02-01", f.原本リンク)], [f])
-    master = {**マスタ(), "会社": [["顧客ID", "項目", "今の値", "適用開始"], [顧, "支払.締め日", "20", 月]]}
-    r = 書.範囲ごとの書き戻し(t, 顧, 月, 今日="2099-02-01", マスタ=master)
-    assert not r["手順"] and not r["反映する範囲"] and r["未解決"]
-    matching = replace(q, 確認範囲=qa.確認範囲の字([範囲("支払.締め日", target="会社", start=月)]))
-    matching_f = replace(f, 適用する確認範囲=matching.確認範囲)
-    assert qa.振り分けの確認範囲(matching_f, matching)[0]["項目"] == "支払.締め日"
+def _当てる(マ, r):
+    return 書.手順を当てる({(書._マスタ, k): v for k, v in マ.items()}, r["手順"])
+
+
+def test_一月だけの答えの会社の決まりは効く月から先へ続く行として書き回し直しても同じ():
+    行 = [_答("A-1", "計算のルール", "日割.割る数", "22", 効く月=月)]
+    r = _書き戻す(行, マスタ())
+    assert not r["赤"] and r["書いた"] == ["A-1"], r
+    written = _当てる(マスタ(), r)
+    rows = written[(書._マスタ, "計算のルール")][1:]
+    assert len(rows) == 1 and rows[0][1:6] == ["会社", "", "日割.割る数", "22", "2099.02支給"]
+    again = _書き戻す(行, {k: written[(書._マスタ, k)] for k in マスタ()})
+    assert not again["赤"] and not again["手順"], again   # 何度回しても同じ
+
+
+def test_マスタのタブを書き先にした答えは書ける書き先に無いので赤で何も書かない():
+    for 先 in ("マスタ/社員", "マスタ/人ごとの支給控除", "マスタ/会社/支払.締め日"):
+        r = _書き戻す([_答("A-1", 先, "委託.月給", "15500", 対象=人)], マスタ())
+        assert r["赤"] and not r["手順"] and not r["書いた"], (先, r)
 
 
 def test_同じ問いの別年度の受領を混ぜず採用した原本の年度だけを書く():

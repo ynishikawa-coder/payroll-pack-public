@@ -6,17 +6,17 @@
 いなかった。照らしの芯はパックのここ 1 か所に置き、値の表 `config/skill-values.json` の `docs-kit.qa-html.prior_check_cmd`
 がこれを指す（どちらのアカウントの窓でも同じ照らし）。命令の約束は qa-html の §前の答えを照らす口（形 qa-prior/1）。
 
-照らし方: `初期設定/質問と回答.採用を解く` に会社・仕事・対象・項目・期間を渡し、採用した受領原本を照らす。
-同じ問いにも複数の受領があるため、問い番号や下の行だけを「今の答え」にしない。明示訂正・適用期間を先に解き、
-部分回答の残りと、内容が確定した後の反映待ちを区別する。本文の一致や類似は回答採用の根拠にしない。
-未決の確認が重なる場合も、同じ確認範囲と未解決原本の集合を持つ問いだけを一つに束ねる。
+照らし方: 質問と回答 の 2_答え の採る行（訂正する番号 に指された行を外す・`docs/設計/答えの表.md`）を、配る問いの
+確認範囲（対象×項目×期間）と照らす。同じ会社のその月に効く問いのうち、確認範囲が重なり同じ対象の採る行が在る範囲を
+済んだ範囲とし、配る問いの範囲が全部済めば答え済み。本文の一致や類似は答え済みの根拠にしない。原本だけ届いて答えの行の
+無い問い（その他・分からない）は答えに数えない＝開いたまま。
 本文の結論を読む関数群は受領内容の整理用であり、その読みだけを計算や回答済みの証明に使わない。
 
 止める形（照らしが黙って空回りしない）: パックは今の型だけを読む（前の形の読み替えはパックの外＝`docs/設計/入れてよい物.md`）。
-読みは `初期設定/質問と回答.読む` 1 か所（3 タブ 1_問い・2_答え・3_振り分け）。前の 1 枚の表（タブ 質問・get_values の形）は
+読みは 1_問い が `初期設定/質問と回答.読む`、2_答え が 確認ページ（答えの表）の 1 か所（2 タブ 1_問い・2_答え）。前の 1 枚の表（タブ 質問・get_values の形）は
 読まずに止める（2026-11-29 型 46 で古い道を畳んだ）。問いのタブが無い時も止める（前の形のタブ 質問 は知らないタブ＝見ない）。
 
-パックは Drive を開かない。質問と回答（3 タブ・{タブの名: 格子}）は窓が読んで JSON の file に置き、その path を渡す:
+パックは Drive を開かない。質問と回答（2 タブ・{タブの名: 格子}）は窓が読んで JSON の file に置き、その path を渡す:
   確認ページ（check.mjs --run-prior が呼ぶ・標準入力に qa-prior/1）:
       環境 PAYROLL_QA_ROWS=<質問と回答の JSON の path>・PAYROLL_QA_COMPANY=<顧客ID>（任意）・PAYROLL_QA_MONTH=<問いの支給月 YYYY-MM>
       （命令は値の表の repo の根＝パックの根で走る＝check.mjs の約束。道具の場所を環境や今の dir から引かない）
@@ -25,7 +25,7 @@
   この口を呼ぶのは窓だけ（窓は質問と回答のシートを自分で読んで表の file を置く）。窓が組んだ表で直に回した結果は〔口: 問いの関所〕を
   通った事にならない（配る口と文面の関所は窓を回す）。
 出力: {"answered": {鍵: "<前の問いの鍵>（<訳>）"}, "checked": {鍵: "照らした: 質問と回答 N 行・答え済み M 問"},
-      "詰め直し": {鍵: {"前の問い": [問いの鍵…], "前の答え": [字…], "回目": N}}}（詰め直しは checked の鍵にも訳を添える）。
+      "詰め直し": {}}（詰め直しは答えの表に載らない＝いつも空・形のために残す）。
 exit: 64＝使い方の誤り（知らない旗・要る引数が無い＝人に聞かず命令を直す）／0＝照らした／2＝照らせない（表が無い・読めない・入力の形が違う・確認範囲と会社が特定できない・
   渡した顧客ID の問いが無くほかの顧客ID の問いがある＝名の打ち違い・月に縛る問いの支給月が 2 つ以上あるのに支給月が
   渡されない・上の 止める形）。支給月を渡せば確認範囲の適用期間を照らす。月ごとの事実を別の月へ持ち越さず、
@@ -493,51 +493,46 @@ def _ならす(s: str) -> str:
 
 
 def 表の行たち(表) -> list[dict]:
-    """受領原本と確認範囲を保った表示行。複数回答を問い番号だけで潰さない。
-
-    構造化記録は表示用の字と別に保つ。取り下げた問いも訂正元の存在確認に必要なため記録として残す。
-    """
-    from dataclasses import asdict
+    """質問と回答（格子たち {タブの名: 格子} か 質問と回答.読む の表）→ 表示行。問い 1 つに頭の行（回答 空）1 つと、
+    2_答え の採る行ごとに 1 行（回答＝答えの原文）。書き先 未決（別の問いへ移した）の行の回答は「出し直し→<新しい問いの鍵>」。
+    採る行（訂正する番号 に指された行を外す）の読みは 確認ページ（その先の 答えの表）の 1 か所を呼ぶ。原本だけ届いて
+    答えの行の無い問い（その他・分からない）は頭の行だけ＝開いたまま。取り下げた問いも訂正の元を読むため行に残す。"""
+    qa, 頁 = _質問と回答(), _確認ページ()
+    読んだ = qa.読む(表) if isinstance(表, dict) else 表
+    採る = 頁.採る行(頁.答えの行たち(表))
     out = []
-    for q in 表.問いたち:
-        fs = [f for f in 表.振り分けたち if f.鍵 == q.鍵 and f.顧客ID == q.顧客ID]
-        candidates = [f for rows in q.選択肢の振り分け.values() for f in rows]
-        人 = list(dict.fromkeys(f.対象 for f in fs if f.対象 and f.対象 != "会社"))
-        頭 = {"問いの番号": q.鍵, "会社": q.顧客ID, "質問": q.文, "状態": q.状態,
-             "反映先": "・".join(dict.fromkeys(f.反映先 for f in fs if f.反映先)),
-             "対象": "人 " + "・".join(人) if 人 else ("会社" if fs else ""),
-             "答え方の例": "／".join(q.選択肢の振り分け or {}),
-             "聞いた支給月": q.聞いた支給月, "月ごと": q.月ごと, "仕事": q.仕事,
-             "確認範囲": q.確認範囲, "_問いの記録": {**asdict(q), "選択肢の振り分け": {}},
-             "_振り分けの記録": [asdict(f) for f in [*fs, *candidates]]}
+    for q in 読んだ.問いたち:
+        候補 = 頁.問いの候補(q)
+        mine = [a for a in 採る if a["問いの鍵"] == q.鍵 and a["顧客ID"] in ("", q.顧客ID)]
+        人 = list(dict.fromkeys(a["対象"] for a in mine if a["対象"] not in ("", "会社")))
+        頭 = {"問いの番号": q.鍵, "会社": q.顧客ID, "質問": q.文, "取り下げ": 頁.取り下げか(q),
+             "反映先": "・".join(dict.fromkeys(a["書き先"] for a in mine if a["書き先"] not in ("", 頁.未決))),
+             "対象": "人 " + "・".join(人) if 人 else ("会社" if mine else ""),
+             "答え方の例": "／".join(候補), "聞いた支給月": q.聞いた支給月, "月ごと": getattr(q, "月ごと", ""),
+             "確認範囲": q.確認範囲, "_問い": q, "_候補": 候補, "_答えの行たち": mine}
         out.append({**頭, "回答": ""})
-        for x in 表.答えたち:
-            if x.鍵 == q.鍵:
-                out.append({**頭, "回答": x.回答, "回答日": x.回答日, "年度": x.年度,
-                            "答えの原本へのリンク": x.原本リンク, "訂正元": x.訂正元, "_答えの記録": asdict(x)})
+        for 原文 in dict.fromkeys(a["答えの原文"] if a["書き先"] != 頁.未決 else f"{出し直し}→{a['値']}" for a in mine):
+            rs = [a for a in mine if (a["答えの原文"] if a["書き先"] != 頁.未決 else f"{出し直し}→{a['値']}") == 原文]
+            out.append({**頭, "回答": 原文, "回答日": rs[0]["回答日"], "年度": rs[0]["年度"],
+                        "答えの原本へのリンク": rs[0]["答えの原本へのリンク"]})
     return out
 
 
-def _行の表(行たち: list[dict]):
-    """表示へ展開した構造化記録を共有の採用解決器へ渡す。旧表示の字から値を作らない。"""
-    qa = _質問と回答()
-    qs, answers, routes = {}, {}, {}
-    for r in 行たち:
-        if r.get("_問いの記録"):
-            q = qa.問い(**r["_問いの記録"])
-            qs[q.鍵] = q
-        if r.get("_答えの記録"):
-            a = qa.答え(**r["_答えの記録"])
-            answers[json.dumps(r["_答えの記録"], ensure_ascii=False, sort_keys=True)] = a
-        for d in r.get("_振り分けの記録") or []:
-            routes[json.dumps(d, ensure_ascii=False, sort_keys=True)] = qa.振り分け(**d)
-    actual = []
-    for f in routes.values():
-        if f.選択肢 and f.鍵 in qs:
-            qs[f.鍵].選択肢の振り分け.setdefault(f.選択肢, []).append(f)
-        elif not f.選択肢:
-            actual.append(f)
-    return qa.表(list(qs.values()), list(answers.values()), actual)
+_頁 = None
+
+
+def _確認ページ():
+    """確認ページ/確認ページ.py（2_答え の読み・採る行・前提の振り分けの候補 の口）。確認ページがこの file を読むので遅く読む。"""
+    global _頁
+    if _頁 is None:
+        import importlib.util
+        p = Path(__file__).resolve().parent / "確認ページ.py"
+        s = importlib.util.spec_from_file_location("前の答え_確認ページ", p)
+        m = importlib.util.module_from_spec(s)
+        sys.modules["前の答え_確認ページ"] = m
+        s.loader.exec_module(m)
+        _頁 = m
+    return _頁
 
 
 渡す形の名 = "前の答え/1"   # 確認ページ（窓の側）へ前の答えを渡す形の名（前の答えを渡す の返す記録の "形"）
@@ -555,7 +550,7 @@ def _行の表(行たち: list[dict]):
 
 def _選択肢の表(r: dict) -> list[dict]:
     """1 行 → 選択肢の表 [{鍵, 見出し}]。行の "選択肢"（確認ページが出した選択肢）を正にし、無ければその問いの
-    3_振り分け の候補の見出し（表の値）。「分からない」は鍵 unknown で毎回足す。字から選択肢を推さない。"""
+    前提 の 振り分けの候補 の見出し。「分からない」は鍵 unknown で毎回足す。字から選択肢を推さない。"""
     表: list[dict] = []
     if isinstance(r.get("選択肢"), list):
         for o in r["選択肢"]:
@@ -563,9 +558,9 @@ def _選択肢の表(r: dict) -> list[dict]:
             if str(o.get("見出し") or "").strip():
                 表.append({"鍵": str(o.get("鍵") or ""), "見出し": str(o["見出し"]).strip()})
     else:
-        for d in r.get("_振り分けの記録") or []:
-            if str(d.get("選択肢") or "").strip():
-                表.append({"鍵": "", "見出し": str(d["選択肢"]).strip()})
+        for h in r.get("_候補") or {}:
+            if str(h).strip():
+                表.append({"鍵": "", "見出し": str(h).strip()})
     for o in 表:
         if _そろえ(o["見出し"]) == _そろえ(分からない):
             o["鍵"] = 分からないの鍵
@@ -755,67 +750,70 @@ def 月が混じる(行たち: list[dict]) -> list[str]:
 
 
 def 照らす(問いたち: list[dict], 行たち: list[dict], 会社: str | None = None, 月: str | None = None) -> dict:
-    """質問の確認範囲を共通解決器で照らす。原文の近さや受領順で回答を採用しない。
+    """配る問いの確認範囲を 2_答え の採る行で照らす。原文の近さや受領順で答え済みにしない。
 
-    採用済みの内容の反映待ちは再質問を抑え、未確定訂正・競合・残る範囲は理由を返す。
-    原本や範囲のない旧記録は移行確認が必要であり、回答済みとは断定しない。
-    配る問いの確認範囲・会社が特定できなければ ValueError。未確認を checked にして配布を通さない。
+    同じ会社の取り下げていない問いのうち、その月に効き、確認範囲が重なる問いを見る。その問いの確認範囲の 1 つ
+    （対象×項目×期間）は、その問いに同じ対象の採る行（書き先 未決 を除く）が在れば済んだ範囲（`docs/設計/答えの表.md`
+    「問いが開いているか」＝対象ごと）。配る問いの確認範囲から済んだ範囲を引いて何も残らなければ answered、残れば checked
+    （訳つき）。書き先の無い行（前の形の原本だけの受領）と値が決まり切らない行は答えに数えない。配る問い自身に 未決 の採る行が在れば（別の問いへ移した）answered。原本だけ届いて答えの行の無い問いは
+    答えに数えない。詰め直し は 2_答え の行に載らない（原本だけの答えは表に無い）ので空。
+    配る問いが取り下げ済み・確認範囲か会社が特定できなければ ValueError（未確認を checked にして配布を通さない）。
     """
-    qa = _質問と回答()
-    表 = _行の表(行たち)
-    自分 = {鍵(q.鍵): q for q in 表.問いたち}
-    answered, checked, 詰め直し = {}, {}, {}
-    まとめ先 = {}
+    qa, 頁 = _質問と回答(), _確認ページ()
+    問い: dict[str, dict] = {}
+    for r in 行たち:
+        if r.get("_問い") is not None:
+            問い.setdefault(r["問いの番号"], r)
+    answered, checked = {}, {}
     未確認 = []
     for q in 問いたち:
         k = q["key"]
-        mine = 自分.get(k)
+        頭 = next((r for no, r in 問い.items() if 鍵(no) == k), None)
+        mine = 頭["_問い"] if 頭 else None
         範囲 = qa.確認範囲を読む(q.get("確認範囲") or (mine.確認範囲 if mine else ""))
         社 = 会社 or (mine.顧客ID if mine else str(q.get("顧客ID") or ""))
-        if mine is not None and mine.状態 == qa.取り下げ:
+        if 頭 is not None and 頭["取り下げ"]:
             未確認.append(f"問い {k}: 取り下げた問いは配れない（有効な問いの確認範囲と会社を内部で確認する）")
             continue
         if not 範囲 or not 社:
             未確認.append(f"問い {k}: 確認範囲・会社を特定できる構造化記録がない"
                          "（内部で確認範囲と会社を補って照らし直す。回答者へ再質問しない）")
             continue
-        解 = qa.採用を解く(表, 社, mine.仕事 if mine else str(q.get("仕事") or ""), 範囲,
-                         月 or (mine.聞いた支給月 if mine else ""))
-        要確認 = [x for x in 解["未解決"] if not x.get("適用待ち")]
-        確認した = [*解["採用"], *解["確認済み"]]
-        欠け = qa.確認範囲から引く(解["欠け"], [x["範囲"] for x in 解["確認済み"]],
-                              支給月=月 or (mine.聞いた支給月 if mine else ""))
-        if 確認した and not 要確認 and not 欠け and not 解["起きた時"]:
-            nos = list(dict.fromkeys(x["問いの鍵"] for x in 確認した))
-            状況 = "回答は受領済み・反映待ち" if 解["未解決"] else "確認範囲と回答原本が一致"
-            answered[k] = f"{'・'.join(nos)}（{状況}）"
+        支給月 = 月 or (mine.聞いた支給月 if mine else "")
+        移した = [a["値"] for a in (頭["_答えの行たち"] if 頭 else []) if a["書き先"] == 頁.未決]
+        if 移した:
+            answered[k] = f"{mine.鍵}（別の問い {'・'.join(移した)} へ移した）"
             continue
-        訳 = list(dict.fromkeys(x["訳"] for x in 要確認))
-        if 欠け:
-            訳.append("必要な対象・項目・期間に未充足の範囲がある")
-        if 解["起きた時"]:
-            訳.append("発生時に確認する方針（今月の原本で発生有無を確認する）")
-        checked[k] = "照らした: " + "／".join(訳 or ["採用できる回答原本がない"])
-        if 要確認:
-            nos = list(dict.fromkeys(x["問いの鍵"] for x in 要確認))
-            原本 = {(x["問いの鍵"], x["原本リンク"]) for x in 要確認}
-            同じ = (社, qa.確認範囲の字(範囲), tuple(sorted(原本)))
-            if 同じ in まとめ先:
-                checked.pop(k, None)
-                answered[k] = f"詰め直しは {まとめ先[同じ]} に 1 つにまとめる（同じ確認範囲・回答原本）"
+        済んだ, nos = [], []
+        for no, r in 問い.items():
+            p = r["_問い"]
+            if r["取り下げ"] or p.顧客ID != 社:
                 continue
-            まとめ先[同じ] = k
-            前 = [a.回答 for a in 表.答えたち if (a.鍵, a.原本リンク) in 原本]
-            詰め直し[k] = {"前の問い": nos, "前の答え": 前, "回目": len(原本) + (0 if mine else 1),
-                           "確認範囲": [x["範囲"] for x in 要確認]}
-            checked[k] += f"／詰め直し {詰め直し[k]['回目']} 回目"
+            try:
+                if 支給月 and not qa.月に効く問いか(p, 支給月):
+                    continue
+                彼 = qa.確認範囲を読む(p.確認範囲)
+            except ValueError:
+                continue   # 月・範囲の読めない問いの答えで閉じない（答えていない側へ倒す）
+            対象たち = {a["対象"] or "会社" for a in r["_答えの行たち"]
+                     if a["書き先"] not in ("", 頁.未決) and not 型付きの値が決まり切らない(a["値"])}
+            当たり = [c for c in 彼 if c["対象"] in 対象たち
+                    and any(qa.確認範囲が重なる(c, s, 支給月=支給月) for s in 範囲)]
+            if 当たり:
+                済んだ += 当たり
+                nos.append(no)
+        欠け = qa.確認範囲から引く(範囲, 済んだ, 支給月=支給月) if 済んだ else 範囲
+        if 済んだ and not 欠け:
+            answered[k] = f"{'・'.join(nos)}（確認範囲と答えの表の行が一致）"
+            continue
+        checked[k] = "照らした: " + ("必要な対象・項目・期間に答えの行の無い範囲がある" if 済んだ else "答えの表に採る行がない")
     if 未確認:
         raise ValueError("／".join(未確認))
-    return {"answered": answered, "checked": checked, "詰め直し": 詰め直し}
+    return {"answered": answered, "checked": checked, "詰め直し": {}}
 
 
 def _質問と回答():
-    """初期設定/質問と回答.py（3 タブの読みの正本）。"""
+    """初期設定/質問と回答.py（1_問い の読みの正本）。"""
     from 初期設定 import 質問と回答
     return 質問と回答
 
@@ -823,7 +821,7 @@ def _質問と回答():
 def main(argv: list[str], stdin=None) -> int:
     ap = 口の引数.引数の読み(description="給与の問いを質問と回答の答え済みと照らす（qa-prior/1）")
     ap.add_argument("--rows", default=os.environ.get("PAYROLL_QA_ROWS"),
-                    help="質問と回答の 3 タブの JSON（{タブの名: 格子}）の path。既定は環境 PAYROLL_QA_ROWS")
+                    help="質問と回答の 2 タブの JSON（{タブの名: 格子}）の path。既定は環境 PAYROLL_QA_ROWS")
     ap.add_argument("--company", default=os.environ.get("PAYROLL_QA_COMPANY") or None,
                     help="この顧客ID の問いだけで照らす。既定は環境 PAYROLL_QA_COMPANY")
     ap.add_argument("--month", default=os.environ.get("PAYROLL_QA_MONTH") or None,
@@ -831,7 +829,7 @@ def main(argv: list[str], stdin=None) -> int:
     ap.add_argument("--questions", help="文面の問い（1 行 1 問の file）。無ければ標準入力の qa-prior/1")
     a = ap.parse_args(argv)
     if not a.rows:
-        print("質問と回答が渡されない（窓が 3 タブ 1_問い・2_答え・3_振り分け を読んで {タブの名: 格子} の JSON を file に置き、"
+        print("質問と回答が渡されない（窓が 2 タブ 1_問い・2_答え を読んで {タブの名: 格子} の JSON を file に置き、"
               "環境 PAYROLL_QA_ROWS か --rows で渡す）＝照らせない", file=sys.stderr)
         return 2
     try:
@@ -841,10 +839,10 @@ def main(argv: list[str], stdin=None) -> int:
         return 2
     if not isinstance(格子たち, dict) or "values" in 格子たち or not all(isinstance(v, list) for v in 格子たち.values()):
         print("質問と回答の JSON が {タブの名: 格子} でない（前の 1 枚の表〔タブ 質問 の get_values の形〕は読まない＝"
-              "3 タブ 1_問い・2_答え・3_振り分け を渡す）＝照らせない", file=sys.stderr)
+              "2 タブ 1_問い・2_答え を渡す）＝照らせない", file=sys.stderr)
         return 2
     try:
-        行たち = 表の行たち(_質問と回答().読む(格子たち))
+        行たち = 表の行たち(格子たち)
     except ValueError as e:
         print(f"質問と回答が読めない: {e}＝照らせない", file=sys.stderr)
         return 2

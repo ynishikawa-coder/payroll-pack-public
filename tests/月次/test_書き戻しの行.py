@@ -5,8 +5,6 @@
 - 確定した勤怠の関所が退けた答えの問いの番号が空なら、黙って書かず全部か無しで赤。
 """
 import importlib.util
-import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -32,16 +30,3 @@ def test_振り分けたちを渡さなければ止める_空の並びは書く�
     with pytest.raises(書.書き戻しの誤り, match="振り分けたち を渡されていない"):
         書._振り分けを書く(None, 顧, 月, 今日="2099-02-01")
     assert 書._振り分けを書く([], 顧, 月, 今日="2099-02-01") == {"手順": [], "書いた": [], "開いたまま": [], "赤": []}
-
-
-def test_口に振り分けたちをnullで渡すと赤で2で終わる():
-    入力 = {"振り分けたち": None, "顧客ID": 顧, "支給月": 月, "今日": "2099-02-01"}
-    p = subprocess.run([sys.executable, str(根 / "月次" / "答えの書き戻し.py")], input=json.dumps(入力, ensure_ascii=False),
-                       capture_output=True, text=True)
-    assert p.returncode == 2, p.stdout + p.stderr
-    assert not p.stderr   # 入力の欠けを traceback にせず、従来どおり JSON の赤で返す
-    out = json.loads(p.stdout)
-    assert out["手順"] == [] and any("振り分けたち を渡されていない" in t for t in out["赤"]), out
-
-
-
