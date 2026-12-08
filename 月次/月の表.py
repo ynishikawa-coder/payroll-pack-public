@@ -603,18 +603,58 @@ def 原本の版を読む(口, p, ym) -> dict:
     return {f["name"]: 根拠.原本の指紋(口, f) for f in files}
 
 
-def 原本の版を照らす(口, p, 入力, 支給月=None):
-    """読取前の原本の版が付いた手順だけ、書く前にも同じ内容か確認する。"""
-    if not isinstance(入力, dict) or "原本の版" not in 入力:
-        return
-    expected = 入力["原本の版"]
-    if not isinstance(expected, dict) or any(not isinstance(n, str) or not re.fullmatch(r"[a-f0-9]{64}", str(v)) for n, v in expected.items()):
+def _原本の行の名(入力) -> dict:
+    """書く手順のうち原本を持つ台帳へ書く行を、支給年月ごとの {支給年月: {原本の名前}} で返す（名の無い行の月は空の組）。"""
+    from 月次 import 月の根拠 as 根拠
+    from 月次 import 台帳へ書く
+    plans = 入力 if isinstance(入力, list) else next((入力[k] for k in ("書く手順", "手順", "残りの手順")
+                                                  if isinstance(入力, dict) and isinstance(入力.get(k), list)), [])
+    out = {}
+    for x in plans:
+        tab = str(x.get("タブ") or "") if isinstance(x, dict) else ""
+        logical = next((n for n in 根拠.原本を持つ台帳 if n in tab), None)
+        if not logical:
+            continue
+        headers = 台帳へ書く.形.見出し(logical)
+        for r in x.get("値") if isinstance(x.get("値"), list) else []:
+            if isinstance(r, list):
+                if not str(x.get("範囲", "")).startswith("A"):
+                    continue
+                r = dict(zip(headers, r))
+            if not isinstance(r, dict) or not r.get("支給月") or r.get("支給月") == "支給月":
+                continue
+            names = out.setdefault(支給年月(r["支給月"]), set())
+            if r.get("原本の名前"):
+                names.add(str(r["原本の名前"]))
+    return out
+
+
+def 原本の版を付ける(口, p, 入力, 支給月=None):
+    """原本の行を書く手順に、書く前の原本の版 {原本の名: 内容の指紋} を付けて返す。
+
+    原本の版は、台帳を作った後で元の原本が書き換わったのを見つける元（書込みの根拠 が 取り込んだ原本 の版として残し、
+    同期のたびに今の原本と照らす）。窓が読取前に取った原本の版を渡した時は、今の原本と同じかを照らしてそれを使う。
+    原本の行の無い手順は版を要らない（そのまま返す）。
+    """
+    月たち = _原本の行の名(入力)
+    渡した = 入力.get("原本の版") if isinstance(入力, dict) else None
+    if 渡した is None and not 月たち:
+        return 入力
+    if 渡した is not None and (not isinstance(渡した, dict) or any(
+            not isinstance(n, str) or not re.fullmatch(r"[a-f0-9]{64}", str(v)) for n, v in 渡した.items())):
         raise 表.拒む("原本の版は読取前の口が返した {原本の名: 内容の指紋} を渡す")
-    if not 支給月:
+    yms = sorted(月たち) or ([支給年月(支給月)] if 支給月 else [])
+    if not yms:
         raise 表.拒む("原本の版を照らす支給年月を指定する")
-    current = 原本の版を読む(口, p, 支給年月(支給月))
-    if any(current.get(n) != v for n, v in expected.items()):
-        raise 表.拒む("読取後に原本の内容が変わった（現在の原本を読み直して手順を作る）")
+    current = {}
+    for ym in yms:
+        for n, v in 原本の版を読む(口, p, ym).items():
+            current.setdefault(n, v)
+    if 渡した is not None:
+        if any(current.get(n) != v for n, v in 渡した.items()):
+            raise 表.拒む("読取後に原本の内容が変わった（現在の原本を読み直して手順を作る）")
+        return 入力
+    return {**入力, "原本の版": current} if isinstance(入力, dict) else {"書く手順": 入力, "原本の版": current}
 
 
 def 書込みの根拠(口, p, ym, kind, 入力) -> dict:
@@ -633,35 +673,12 @@ def 書込みの根拠(口, p, ym, kind, 入力) -> dict:
             facts["成功した工程"] = ["業務の保存"]
             if resume.get("実行ID"):
                 facts["実行ID"] = resume["実行ID"]
-    plans = 入力 if isinstance(入力, list) else next((入力[k] for k in ("書く手順", "手順", "残りの手順")
-                                                  if isinstance(入力, dict) and isinstance(入力.get(k), list)), [])
-    names = set()
-    relevant = False
-    from 月次 import 台帳へ書く
-    for x in plans:
-        tab = str(x.get("タブ") or "")
-        if not any(n in tab for n in 根拠.原本を持つ台帳):
-            continue
-        logical = next((n for n in 根拠.原本を持つ台帳 if n in tab), None)
-        headers = 台帳へ書く.形.見出し(logical) if logical else []
-        for r in x.get("値") if isinstance(x.get("値"), list) else []:
-            if isinstance(r, list):
-                if not str(x.get("範囲", "")).startswith("A"):
-                    continue
-                r = dict(zip(headers, r))
-            if not isinstance(r, dict) or not r.get("支給月"):
-                continue
-            if r.get("支給月") == "支給月":
-                continue
-            if 支給年月(r["支給月"]) != ym:
-                continue
-            relevant = True
-            if r.get("原本の名前"):
-                names.add(str(r["原本の名前"]))
-    if not relevant:
+    月たち = _原本の行の名(入力)
+    if ym not in 月たち:
         return facts
+    names = 月たち[ym]
     expected = 入力.get("原本の版") if isinstance(入力, dict) else None
-    if not expected or not names <= set(expected):
+    if not names or not names <= set(expected or {}):   # 名の無い行・その月の届いた物に無い名は取込の根拠にしない
         return {**facts, "成功した工程": ["業務の保存"]}
     parent = 根拠.原本の置き場(口, p, ym)
     files = 口.子を並べる(parent) if parent else []
