@@ -523,9 +523,9 @@ def 実施記録を組む(口, p, ym, kind, 記録: dict) -> dict:
         raise 表.拒む("実施根拠の参照が要る")
     meta = {"実施日時": 日時, "実行ID": hashlib.sha256(json.dumps(_証拠の正規形(記録), ensure_ascii=False,
             sort_keys=True, allow_nan=False).encode()).hexdigest()[:32]}
+    if 名 not in ("確認事項の評価", "確認事項の送付", "給与ソフト取込", "最終納品"):   # ほかの工程は台帳・締め・計算から毎回導く
+        raise 表.拒む("記録できる工程は確認事項の評価・確認事項の送付・給与ソフト取込・最終納品")
     facts = {"関連記録": [], **meta}
-    if 名 == "原本受領":
-        raise 表.拒む("原本受領は手で記録しない。原本の行（原本の名前・原本のリンク）を台帳へ取り込めば月の表が数える")
     if 名 == "確認事項の評価":
         current = _根拠を読む(行を読む(口, p, ym, kind), 口=口, 置き場=p, 支給年月=ym, 回=kind)
         from 月次 import 月の根拠 as 証
@@ -560,38 +560,35 @@ def 実施記録を組む(口, p, ym, kind, 記録: dict) -> dict:
     rows = _管理の行(口, p, "出した物", ym, kind)
     if any(not any(r.get("物") == k and r.get("今の版") == v for r in rows) for k, v in 版.items()):
         raise 表.拒む("実施した版が出した物の現在の版と合わない")
-    if 名 in ("給与ソフト取込", "最終納品"):
-        from 月次 import 月の根拠 as 証
-        current = _根拠を読む(行を読む(口, p, ym, kind), 口=口, 置き場=p, 支給年月=ym, 回=kind)
-        invalidated = current.get("工程", {}).get(名, {}).get("再処理の実施") or {}
-        for 物, v in 版.items():
-            base = next(r for r in rows if r.get("物") == 物 and r.get("今の版") == v)
-            古い実施 = invalidated.get(物) == 証.実施行の指紋(名, base)
-            supplied = 記録.get("対象の鍵")
-            supplied = supplied.get(物) if isinstance(supplied, dict) else supplied
-            if not isinstance(supplied, list) or any(not isinstance(n, str) or not n for n in supplied):
-                raise 表.拒む("実際に処理した対象の鍵を配列または {物: 配列} で渡す")
-            keys = set(鍵たち(supplied))
-            if not keys <= set(鍵たち(base.get("対象の鍵"))):
-                raise 表.拒む("実施した対象が、その版の成果物の対象に含まれない")
-            row = {"支給年月": ym, "回": kind, "物": 物}
-            if 名 == "給与ソフト取込":
-                if 物 not in ("取り込み", "賞与の取り込み"):
-                    raise 表.拒む("給与ソフトへ取り込む物の版を渡す")
-                if base.get("給与ソフト取込版") == v and not 古い実施:
-                    keys |= set(鍵たち(base.get("給与ソフト取込対象の鍵")))
-                row.update({"給与ソフト取込日時": 日時, "給与ソフト取込版": v, "給与ソフト取込根拠": 根拠,
-                            "給与ソフト取込対象の鍵": json.dumps(sorted(keys), ensure_ascii=False)})
-            else:
-                if 記録.get("目的") != "最終納品" or not 記録.get("納品先"):
-                    raise 表.拒む("送付目的（最終納品）と納品先が要る")
-                if (base.get("納品版"), base.get("納品目的"), base.get("納品先")) == (v, 記録["目的"], 記録["納品先"]) and not 古い実施:
-                    keys |= set(鍵たち(base.get("納品対象の鍵")))
-                row.update({"納品日時": 日時, "納品版": v, "納品目的": 記録["目的"], "納品先": 記録["納品先"], "納品根拠": 根拠,
-                            "納品対象の鍵": json.dumps(sorted(keys), ensure_ascii=False)})
-            facts["関連記録"].append({"タブ": "出した物", "行": row})
-    else:
-        raise 表.拒む("記録できる工程は確認事項の評価・確認事項の送付・給与ソフト取込・最終納品")
+    from 月次 import 月の根拠 as 証
+    current = _根拠を読む(行を読む(口, p, ym, kind), 口=口, 置き場=p, 支給年月=ym, 回=kind)
+    invalidated = current.get("工程", {}).get(名, {}).get("再処理の実施") or {}
+    for 物, v in 版.items():
+        base = next(r for r in rows if r.get("物") == 物 and r.get("今の版") == v)
+        古い実施 = invalidated.get(物) == 証.実施行の指紋(名, base)
+        supplied = 記録.get("対象の鍵")
+        supplied = supplied.get(物) if isinstance(supplied, dict) else supplied
+        if not isinstance(supplied, list) or any(not isinstance(n, str) or not n for n in supplied):
+            raise 表.拒む("実際に処理した対象の鍵を配列または {物: 配列} で渡す")
+        keys = set(鍵たち(supplied))
+        if not keys <= set(鍵たち(base.get("対象の鍵"))):
+            raise 表.拒む("実施した対象が、その版の成果物の対象に含まれない")
+        row = {"支給年月": ym, "回": kind, "物": 物}
+        if 名 == "給与ソフト取込":
+            if 物 not in ("取り込み", "賞与の取り込み"):
+                raise 表.拒む("給与ソフトへ取り込む物の版を渡す")
+            if base.get("給与ソフト取込版") == v and not 古い実施:
+                keys |= set(鍵たち(base.get("給与ソフト取込対象の鍵")))
+            row.update({"給与ソフト取込日時": 日時, "給与ソフト取込版": v, "給与ソフト取込根拠": 根拠,
+                        "給与ソフト取込対象の鍵": json.dumps(sorted(keys), ensure_ascii=False)})
+        else:
+            if 記録.get("目的") != "最終納品" or not 記録.get("納品先"):
+                raise 表.拒む("送付目的（最終納品）と納品先が要る")
+            if (base.get("納品版"), base.get("納品目的"), base.get("納品先")) == (v, 記録["目的"], 記録["納品先"]) and not 古い実施:
+                keys |= set(鍵たち(base.get("納品対象の鍵")))
+            row.update({"納品日時": 日時, "納品版": v, "納品目的": 記録["目的"], "納品先": 記録["納品先"], "納品根拠": 根拠,
+                        "納品対象の鍵": json.dumps(sorted(keys), ensure_ascii=False)})
+        facts["関連記録"].append({"タブ": "出した物", "行": row})
     return facts
 
 
