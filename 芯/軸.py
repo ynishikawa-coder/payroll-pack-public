@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from 芯.形 import 丸める, 数, 在れば, 式が無い  # noqa: F401  式が無い の正本は 芯/形（払う休み と共有）
+from 芯.形 import 丸める, 数, 在れば, 式が無い  # noqa: F401  式の無い所で止める口は 軸.式が無い の 1 つ（芯/計算・芯/集計・払う休み はここから読む）
 
 日の種類たち = ("平日", "所定休日", "法定休日", "祝日")
 法の区分たち = ("所定内", "法定内", "法定外", "60時間超")
