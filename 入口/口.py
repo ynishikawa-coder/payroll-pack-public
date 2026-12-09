@@ -7,26 +7,13 @@
 """
 from __future__ import annotations
 
-import importlib.util
 import re
-import sys
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from pathlib import Path
 
 from 芯.字 import そろえる
 from 芯.集計.形 import 日の出勤の扱い, 日の出勤の扱いの項目
-
-
-def _型の口():
-    """型の正本の口（初期設定/型の口.py）。月次を通さずに読む（月次は入口を読む＝輪にしない）。"""
-    名 = "入口_型の口"
-    if 名 not in sys.modules:
-        spec = importlib.util.spec_from_file_location(名, Path(__file__).resolve().parent.parent / "初期設定" / "型の口.py")
-        m = importlib.util.module_from_spec(spec)
-        sys.modules[名] = m
-        spec.loader.exec_module(m)
-    return sys.modules[名]
+from 初期設定 import 型の口   # 型の正本の口（月次を通さずに読む＝入口と月次で輪にしない。入口の中の読み方はこの 1 つ）
 
 
 # ---- 出力の列（勤怠の形.md の表の順） ----
@@ -50,8 +37,8 @@ def _型の口():
 区間の種別たち = ("労働", "休憩", "外出")
 時刻の出所たち = ("打刻", "手書き", "申請で直した", "所定で埋めた")
 # 原本の種別の値と種類（ファイル／所定どおり）の正本は 型.json の「原本の種別」（ここに写さない）
-原本の種別たち = tuple(_型の口().原本の種別たち())
-所定どおり = next(k for k, v in _型の口().原本の種別たち().items() if v == "所定どおり")   # file が無い日の種別
+原本の種別たち = tuple(型の口.原本の種別たち())
+所定どおり = next(k for k, v in 型の口.原本の種別たち().items() if v == "所定どおり")   # file が無い日の種別
 # 所定どおりの日の 原本の場所＝出所の決まり（file が無い＝マスタの値と会社の暦から置いた）
 所定どおりの出所 = "マスタ 時間.出勤簿が無い＝無い・時間.日の所定（休日は会社・勤務の型・人の休日の暦）"
 
