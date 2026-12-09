@@ -10,7 +10,7 @@ from pathlib import Path
 根 = Path(__file__).resolve().parents[2]
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
-from 芯.計算 import 引く口  # noqa: E402
+from 芯 import 引く口  # noqa: E402
 
 
 def _表の形か(p: Path) -> bool:

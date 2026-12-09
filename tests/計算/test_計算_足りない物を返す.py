@@ -20,7 +20,7 @@ for p in (Path(__file__).resolve().parent,):
 
 from 作る_計算 import 月の数字, 決まり, 人, 置き場  # noqa: E402
 from 芯.計算 import 要る値  # noqa: E402
-from 芯.計算.形 import 数  # noqa: E402
+from 芯.形 import 数  # noqa: E402
 from 芯.計算.支給控除 import 一人  # noqa: E402
 
 pytestmark = pytest.mark.既定の答え無し

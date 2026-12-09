@@ -226,7 +226,7 @@ def test_台帳の平均賃金の元の数が有限でないか負なら読む�
 
 def test_芯の数は有限でない数を受けない():
     from decimal import Decimal
-    from 芯.計算 import 形 as 芯の形
+    from 芯 import 形 as 芯の形
     for v in ("Infinity", "-Infinity", "NaN", "sNaN", Decimal("Infinity"), Decimal("NaN")):
         with pytest.raises(芯の形.形の誤り, match="有限の数でない"):
             芯の形.数(v, "平均賃金.暦日数")

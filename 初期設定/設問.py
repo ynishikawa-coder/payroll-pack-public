@@ -14,7 +14,7 @@
 
 Drive を開かない。殻が読んだタブ（列名の dict の並びか get_values の形）を受けて、行を返すだけ。問いは中身（何を・なぜ・仕事）だけを持ち、
 値の案を添えない（v0.60.0: 足りない値は計算せず問いで止める）。
-法の値はここに書かない（法の表/ を 芯/計算/引く口.py で引く。読み方は 芯/計算/法の線の読み方.py）。
+法の値はここに書かない（法の表/ を 芯/引く口.py で引く。読み方は 芯/法の線の読み方.py）。
 """
 from __future__ import annotations
 
@@ -229,9 +229,9 @@ def _同じ問いたち(表, s: dict, 顧客ID: str | None, 月: str) -> list:
     return [q for q in _聞いた問いたち(表, 顧客ID)
             if 範囲 and all(any(問答.確認範囲が覆う(a, b) for a in 問答.確認範囲を読む(q.確認範囲)) for b in 範囲)]
 
-from 芯.計算 import 引く口  # noqa: E402
+from 芯 import 引く口  # noqa: E402
 from 芯.計算.検査 import 基礎の線  # noqa: E402
-from 芯.計算 import 法の線の読み方 as 線の読み  # noqa: E402
+from 芯 import 法の線の読み方 as 線の読み  # noqa: E402
 from 芯.字 import 同じ会社か as _同社  # noqa: E402  (会社の照らしの正本)
 from 芯 import 設定 as _設定の表  # noqa: E402  (足りない訳の字から名を戻す形は 芯/設定 の 1 か所)
 from 入口.口 import 要確認の時刻の理由の形, 読みの型, 行の組みの型, 日の答えの種類, 区分の答え方の例, 直さないの選択肢  # noqa: E402  (日の問いの字と置ける列は入口の 1 か所)

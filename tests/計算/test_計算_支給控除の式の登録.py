@@ -9,8 +9,8 @@ from 作る_計算 import 回す, 決まり, 固定残業, 固定残業の人
 
 from 芯 import 設定
 import 芯.計算.支給控除 as 控
-from 芯.計算 import 形
-from 芯.計算.軸 import 式が無い
+from 芯 import 形
+from 芯.軸 import 式が無い
 
 根 = Path(__file__).resolve().parents[2]
 名たち = ("割増.固定残業の欠勤の月", "社保.引けない月の本人負担", "欠勤.欠勤を遅刻早退に入れる")

@@ -1,4 +1,4 @@
-"""有給の付与日数は 法の表/有給_付与日数.json を芯/計算/引く口 の 1 つの口から、付与日に効く行で引く（docs/設計/法の表.md §1.2・§2）。
+"""有給の付与日数は 法の表/有給_付与日数.json を芯/引く口 の 1 つの口から、付与日に効く行で引く（docs/設計/法の表.md §1.2・§2）。
 
 作り物の置き場（tmp_path）に効く範囲の違う 2 行を置き、付与日ごとに当たる行が替わることを見る。値は作り物（国の値でない）。
 """
@@ -18,7 +18,7 @@ _spec = importlib.util.spec_from_file_location("有給_表から", 根 / "有給
 _spec.loader.exec_module(有給)
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
-from 芯.計算 import 引く口  # noqa: E402
+from 芯 import 引く口  # noqa: E402
 
 本の表 = json.loads((根 / "法の表" / "有給_付与日数.json").read_text(encoding="utf-8"))
 

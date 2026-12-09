@@ -58,7 +58,7 @@ if str(_根) not in sys.path:   # 支給月の字の正本（芯/支給月の字
 from 芯 import 支給月の字  # noqa: E402
 from 芯.字 import 会社の照らし字  # noqa: E402  (会社の照らしの正本)
 from 芯.計算.支給控除 import 遅れた出勤の止める語, 遅れた出勤で止める人か  # noqa: E402
-from 芯.計算.払う休み import 月の賃金の形か  # noqa: E402  (賃金の形の線の正本)
+from 芯.払う休み import 月の賃金の形か  # noqa: E402  (賃金の形の線の正本)
 from 芯.集計.形 import 日の出勤の扱い  # noqa: E402
 from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
 

@@ -9,7 +9,7 @@ from pathlib import Path
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
-from 芯.計算.引く口 import 引く  # noqa: E402
+from 芯.引く口 import 引く  # noqa: E402
 
 
 def test_支援金は2026年4月分から():

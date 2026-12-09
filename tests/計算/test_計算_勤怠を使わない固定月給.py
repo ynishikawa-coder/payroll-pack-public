@@ -5,7 +5,7 @@ import pytest
 
 from 作る_計算 import 決まり, 人, 置き場, 月の数字, 値たち
 from 芯.計算 import 計算する
-from 芯.計算.形 import 勤怠が要るか, 所定が無いか
+from 芯.形 import 勤怠が要るか, 所定が無いか
 from 芯 import 設定
 
 

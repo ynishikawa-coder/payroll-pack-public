@@ -15,7 +15,7 @@ if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
 from 芯 import 設定, 支給月の字  # noqa: E402
-from 芯.計算 import 暦  # noqa: E402
+from 芯 import 暦  # noqa: E402
 
 
 def _表を替える(monkeypatch, 替える):

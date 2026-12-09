@@ -34,7 +34,7 @@ from pathlib import Path
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
-from 芯.計算 import 引く口  # noqa: E402  表の読み方は引く口の 1 つ（写さない）
+from 芯 import 引く口  # noqa: E402  表の読み方は引く口の 1 つ（写さない）
 
 既定の日数 = 90
 _形の鍵 = {"毎年", "から", "おき", "日", "鍵", "例年", "無し"}

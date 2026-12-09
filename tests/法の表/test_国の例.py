@@ -1,7 +1,7 @@
 """法の表/ から引いた値が、国が出している例の答えと合うか。
 
 答えは全部、国が出している資料に書いてある数字（出典は各試験の doc に書く）。
-引く口は 芯/計算/引く口.py の 1 つ（docs/設計/法の表.md §1.2）を使う。ここに引く口の写しを持たない。
+引く口は 芯/引く口.py の 1 つ（docs/設計/法の表.md §1.2）を使う。ここに引く口の写しを持たない。
 """
 import json
 import sys
@@ -12,7 +12,7 @@ from pathlib import Path
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
-from 芯.計算.引く口 import 引く as _引く  # noqa: E402
+from 芯.引く口 import 引く as _引く  # noqa: E402
 
 法の表 = 根 / "法の表"
 
