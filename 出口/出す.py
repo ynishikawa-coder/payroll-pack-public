@@ -1121,7 +1121,7 @@ def _保存した結果の根拠(入力の根拠: dict, o: dict, xs: list, 置�
     根拠 = [x["url"] for x in 置いた]
     計算 = {"対象": len(対象) if isinstance(対象, list) else None, "完了": len(給与の人), "単位": "人",
            "確認済み": isinstance(対象, list), "保存済み": True, "版": 版,
-           "人の版": {n: v for n, v in (入力の根拠.get("人の版") or {}).items() if n in 給与の人}, "対象の鍵": 対象,
+           "対象の鍵": 対象,
            "完了の鍵": sorted(給与の人), "根拠": 根拠,
            "理由": [名を伏せる(外した人の節(除いた), 置き場.get("会社"), 置き場.get("顧客ID"))] if 除いた else []}
     成果物 = {"対象": len(xs), "完了": len(置いた), "単位": "物", "確認済み": bool(xs),
@@ -1139,9 +1139,7 @@ def _保存した結果の根拠(入力の根拠: dict, o: dict, xs: list, 置�
     跡 = [dict(a) for a in (o.get("答えの跡") or [] if isinstance(o, dict) else []) if str(a.get("NO", "")) in 給与の人]
     return {"必要な成果物": [d.物 for d in xs], "工程": {"給与計算": 計算, "成果物作成": 成果物}, "答えの跡": 跡,
            "出した物": [{**x, "入力の指紋": 版, "対象の鍵": sorted(載せた人(d)[0] or ()),
-                        "必要対象の鍵": 必要.get(d.物), "人の版": 入力の根拠.get("人の版") or {},
-                        "成果物の人の版": (入力の根拠.get("成果物の人の版") or {}).get(d.物, {}),
-                        "成果物の版": (入力の根拠.get("成果物の版") or {}).get(d.物, "")}
+                        "必要対象の鍵": 必要.get(d.物)}
                        for x, d in zip(置いた, xs)]}
 
 def 出す置き場へ(口, 会社の置き場: dict, 支給月: str) -> tuple[dict, list[str]]:
@@ -1373,13 +1371,11 @@ def 締める(口, 置き場: dict, 支給月: str, *, 締めた日: str) -> tup
         out.setdefault("結果保存", "未完了" if code else "完了")
         if out.get("締めた"):
             対象 = 入力.get("勤怠対象の鍵")
-            # 今回実際に保存した人だけを現在の入力版と結ぶ。既存の締め行を
-            # 書かなかった人は、共通更新口が保存済みの当時の版で照らす。
+            # 今回実際に保存した人だけを完了に数える（済は書いた口が付ける）。
             完了 = sorted(set(out["締めた"]))
             事実 = {"工程": {"勤怠集計・確定": {
                 "対象": len(対象) if isinstance(対象, list) else None, "完了": len(完了), "単位": "人",
                 "確認済み": isinstance(対象, list), "保存済み": True, "版": 入力.get("版", ""),
-                "人の版": {n: v for n, v in (入力.get("勤怠の版") or {}).items() if n in 完了},
                 "対象の鍵": 対象, "完了の鍵": 完了,
                 "根拠": [f"{型の口.台帳の名(int(支給月[:4]))}/{_締めのタブのDriveの名()}"],
                 "理由": [f"{x.get('NO')}: {x.get('訳')}" for x in out.get("止めた人") or []]}}}

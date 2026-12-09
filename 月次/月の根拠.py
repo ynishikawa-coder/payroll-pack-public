@@ -10,7 +10,6 @@ import datetime as _dt
 import hashlib
 import importlib.util
 import json
-import re
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -378,12 +377,13 @@ def _給与の法の元(規則, 月, 終わり, 支給日, *, 賞与=False, 始�
             読む("法の線", 終わり, 線=線)
     if not 賞与 and 始め is not None:
         from 芯.計算 import 暦
-        from 芯.計算.支給控除 import 皆勤の会社の暦
+        from 芯.計算.支給控除 import 皆勤の数え方, 皆勤の線
         for 名 in ("時間.暦", "時間.会社の暦"):
             v = 規則.get(名)
             if (not isinstance(v, dict) or "シフト" in v or
                     v.get("祝日", 暦.祝日の既定) != 暦.祝日の扱い[0] or
-                    (名 == "時間.会社の暦" and 規則.get("手当.皆勤の条件") != 皆勤の会社の暦)):
+                    (名 == "時間.会社の暦" and ((皆勤の数え方.get(str(規則.get(皆勤の線) or "").strip()) or {}).get("届く") or {}).get("相手")
+                     != "会社の暦の所定日数")):
                 continue
             a, b = _暦の参照期間(規則, _日(始め), _日(終わり), "給与", 名)
             # 日数・給与を数えず、実際の暦の範囲に入る祝日だけを読む。
@@ -467,14 +467,13 @@ def _有給の成果物の元(会社, 月, r, マスタ, 年を読む):
     return sorted(対象), 元, 読めない
 
 
-def _成果物の指紋を組む(口, out, 会社, 月, 回, マスタ, r, 年を読む):
-    """給与の意味と分けて、表示名・欄順・ソフトの形・有給だけの参照を記録する。"""
+def _成果物の対象を組む(口, out, 会社, 月, 回, マスタ, r, 年を読む):
+    """成果物ごとの対象と、形・対応・有給の参照が読めない人を記録する（人ごとの指紋は作らない）。"""
     import 月次
     from dataclasses import asdict
     from 出口 import 形
     from 初期設定 import 対応表 as 対応の口
     対象, p = out["対象の鍵"], out["置き場"]
-    names = 月次._氏名(マスタ, 会社)
     委託 = set(月次._委託の人(マスタ, 会社))
     物の対象 = {"支給控除一覧_雇用": sorted(set(対象) - 委託),
                 "支給控除一覧_業務委託": sorted(set(対象) & 委託), "明細": 対象}
@@ -486,7 +485,7 @@ def _成果物の指紋を組む(口, out, 会社, 月, 回, マスタ, r, 年�
         out["必要な成果物"].append("支給控除一覧_業務委託")
     if 回 == "月":
         out["必要な成果物"].append("有給休暇管理表")
-    out["成果物の人の版"], out["成果物の版"], out["成果物の読めない"] = {}, {}, {}
+    out["成果物の読めない"] = {}
     # 標準の 出す._出口を組む は明細を構成しない。直呼びの任意の出口.明細を推測しない。
     out["成果物の読めない"]["明細"] = {"*": ["任意の明細の出力設定（実行時の出口.明細）が未確認"]}
     作る元 = {}
@@ -500,7 +499,7 @@ def _成果物の指紋を組む(口, out, 会社, 月, 回, マスタ, r, 年�
     try:
         d = 形.形をmdから読む(口.字を読む(p["事務所のルール"]), (会社, p["顧客ID"]), p.get("会社の一覧"))
         型 = 形.形を組む(d)
-        対応 = 対応の口.読む(マスタ.get("対応表") or [], 会社)
+        対応の口.読む(マスタ.get("対応表") or [], 会社)   # 対応が読めない時は取り込みの対象を読めないにする
         外 = set(形.渡さない人を組む(会社, マスタ.get("対応表") or []))
         if 型.委託も取り込む is not True:   # 無い（未確認）時は月次がその委託の人だけ止める＝取り込みに載らない（月は落とさない）
             外 |= 委託
@@ -513,29 +512,17 @@ def _成果物の指紋を組む(口, out, 会社, 月, 回, マスタ, r, 年�
     except Exception as e:
         物 = "賞与の取り込み" if 回 == "賞与" else "取り込み"
         out["成果物の読めない"][物] = {no: [f"取り込みの形・対応が未確認: {type(e).__name__}"] for no in 対象}
-        対応 = {"人": {}}
-    for 物, 共通 in 作る元.items():
-        人の版 = {}
+    for 物 in 作る元:
         for no in 物の対象[物]:
-            if not out["人の版"].get(no):
+            if no in out["人の読めない"]:
                 out["成果物の読めない"].setdefault(物, {})[no] = ["給与の現在の入力を確認できない"]
-                continue
-            人の対応 = (対応.get("人") or {}).get(no, {})
-            人の版[no] = 指紋({"給与": out["人の版"][no], "氏名": names.get(no, ""), "形": 共通,
-                              "ソフトの番号": 人の対応.get("給与ソフトでの字", "") if "取り込み" in 物 else ""})
-        out["成果物の人の版"][物] = 人の版
-        if set(人の版) == set(物の対象[物]):
-            out["成果物の版"][物] = 指紋({"対象": 物の対象[物], "人": 人の版, "形": 共通})
     if 回 == "賞与":
         return
     物 = "有給休暇管理表"
     try:
         ids, 元, 読めない = _有給の成果物の元(会社, 月, r, マスタ, 年を読む)
         物の対象[物] = ids
-        out["成果物の読めない"][物] = 読めない
-        out["成果物の人の版"][物] = {no: 指紋(v) for no, v in 元.items()}
-        if set(元) == set(ids):
-            out["成果物の版"][物] = 指紋({"対象": ids, "人": out["成果物の人の版"][物]})
+        out["成果物の読めない"][物] = {**読めない, **{no: ["有給の参照範囲が未確認"] for no in ids if no not in 元 and no not in 読めない}}
     except Exception as e:
         out["成果物の読めない"][物] = {"*": [f"有給の対象・期間が未確認: {type(e).__name__}: {e}"]}
 
@@ -552,7 +539,7 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
     from 芯.計算 import 暦
     from 芯.集計.法の線の橋 import 法の線を引く
     p = 置き場をそろえる(口, 置き場, 支給年月)
-    out = {"対象の鍵": None, "勤怠対象の鍵": None, "人の版": {}, "勤怠の版": {}, "版": "",
+    out = {"対象の鍵": None, "勤怠対象の鍵": None, "版": "",
            "読めない": [], "人の読めない": {}, "勤怠の読めない": {},
            "置き場": p, "台帳": {}, "マスタ": {}, "文脈": {}}
     月 = f"{支給年月[:4]}-{支給年月[4:]}"
@@ -678,19 +665,19 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
                     out["勤怠の読めない"][no] = ["月の所定の基準の人の勤怠を確認できない"]
                 else:
                     元["基準の人"] = {"NO": 基準, "元": {k: v for k, v in 勤怠元たち[基準].items() if k != "基準の人"}}
-            if no not in out["勤怠の読めない"]:
-                out["勤怠の版"][no] = 指紋(元)
+        読めた = {}
         for no in 対象:
-            if no in out["勤怠対象の鍵"] and not out["勤怠の版"].get(no):
+            if no in out["勤怠対象の鍵"] and (no not in 勤怠元たち or no in out["勤怠の読めない"]):
                 out["人の読めない"].setdefault(no, []).extend(out["勤怠の読めない"].get(no, ["勤怠の参照範囲が未確認"]))
             if no in 給与元たち and no not in out["人の読めない"]:
-                out["人の版"][no] = 指紋({**給与元たち[no], "勤怠": out["勤怠の版"].get(no, "勤怠不要")})
+                読めた[no] = {**給与元たち[no], "勤怠": 勤怠元たち.get(no, "勤怠不要")}
         if len(支給日たち) == 1:
             out["支給日"] = next(iter(支給日たち))
-        if set(out["人の版"]) == set(対象):
-            out["版"] = 指紋(out["人の版"])
+        # 管理表の列「入力の指紋」に出す全体の版。全員読めた時だけ作り、人ごとの版は持たない。
+        if set(読めた) == set(対象):
+            out["版"] = 指紋(読めた)
         out["解いた"] = r   # 当月の確認範囲を使う人の判定にも、同じ段の解決を渡す。
-        _成果物の指紋を組む(口, out, 会社, 月, 回, マスタ, r, 年を読む)
+        _成果物の対象を組む(口, out, 会社, 月, 回, マスタ, r, 年を読む)
     except Exception as e:  # 読めない対象を 0 人で完了にしない。計算の門は元の口が照らす。
         out["読めない"].append(f"対象と入力の記録未確認: {type(e).__name__}: {e}")
     return out
@@ -847,26 +834,22 @@ def 原本取込が現在(証拠):
 def 確認事項評価の版(証拠, 入力):
     if 入力.get("読めない") or 入力.get("人の読めない") or 入力.get("勤怠の読めない") or 入力.get("対象の鍵") is None:
         return ""
-    return 指紋({"対象": 入力.get("対象の鍵"), "入力": 入力.get("人の版"),
+    return 指紋({"対象": 入力.get("対象の鍵"), "入力": 入力.get("版"),
         "原本": 証拠.get("原本の対象"), "取込": 証拠.get("取り込んだ原本")})
 
 
-def 保存済みを照らす(証拠: dict, 入力: dict) -> dict:
-    """保存した人の指紋を今と比べる。同じ入力の再取込・他人・未来の変更で全員を戻さない。"""
+def 済んだ人を今の対象に当てる(証拠: dict, 入力: dict) -> dict:
+    """保存した完了の人を今の対象に当てる。済の記録は書いた口がその場で残すので、版の照らし直しはしない。"""
     out = deepcopy(証拠)
     工程 = out.setdefault("工程", {})
-    for 名, 対象の列, 版の列 in (("勤怠集計・確定", "勤怠対象の鍵", "勤怠の版"),
-                                ("給与計算", "対象の鍵", "人の版")):
+    for 名, 対象の列 in (("勤怠集計・確定", "勤怠対象の鍵"), ("給与計算", "対象の鍵")):
         f = 工程.setdefault(名, {})
         対象 = 入力.get(対象の列)
         強制 = set(鍵たち(f.get("再処理の鍵")))
         前に済んだ = sorted(set(鍵たち(f.get("完了の鍵"))) | 強制)
         理由 = list(f.get("保存時の理由") or [])
-        保存時 = (f.get("完了の人の版") if "完了の人の版" in f else f.get("人の版")) or {}
-        今 = 入力.get(版の列) or {}
         不明 = 入力.get("勤怠の読めない" if 名 == "勤怠集計・確定" else "人の読めない") or {}
-        合う = {n for n in 前に済んだ if n in (対象 or []) and n not in 強制 and n not in 不明
-              and 保存時.get(n) and 保存時[n] == 今.get(n)}
+        合う = {n for n in 前に済んだ if n in (対象 or []) and n not in 強制 and n not in 不明}
         古い = {n for n in 前に済んだ if n in (対象 or []) and n not in 合う and n not in 不明}
         if 名 == "勤怠集計・確定":
             締め = {str(r.get("NO", "")): r for r in 入力.get("この月の台帳", {}).get("締まった勤怠", [])}
@@ -874,19 +857,15 @@ def 保存済みを照らす(証拠: dict, 入力: dict) -> dict:
             合う -= 開いた
             古い |= 開いた
         f.update(_数の根拠(対象, 合う, "人", f.get("根拠") or [],
-                            版=指紋(今), 人の版=今, 完了の人の版=保存時, 再処理=bool(古い),
-                            再処理の人=sorted(古い), 有効数を確認済み=True))
-        f.pop("結果の版", None)  # 人ごとに照合した後、旧集約指紋で全員を失効させない。
+                            再処理=bool(古い), 再処理の人=sorted(古い), 有効数を確認済み=True))
+        f.pop("結果の版", None)
         # 前の証拠は再開後も必要。完了の鍵には古い成功も残して再処理を失わない。
         f["完了の鍵"] = 前に済んだ
         f["理由"] = 理由
         if 対象 == []:
             f.update({"不要の理由": "対象者の適用範囲を確認し対象なし", "根拠": ["月の対象の解決"]})
         if 古い:
-            f["理由"].append("保存後に入力が変わった人: " + "・".join(sorted(古い)))
-        elif not 保存時 and 対象:
-            f["確認済み"] = False
-            f["理由"].append("現在の入力で保存された実行記録を未確認")
+            f["理由"].append("やり直しが要る人: " + "・".join(sorted(古い)))
         if 不明:
             f["理由"].extend(f"{n}: 記録未確認（{'・'.join(xs)}）" for n, xs in 不明.items())
             f["確認済み"] = False
@@ -958,19 +937,16 @@ def 関連記録を読む(口, p, 支給年月: str, 回: str, 証拠: dict, 入
             continue
         targets = (入力.get("成果物対象の鍵") or {}).get(物, f.get("必要対象の鍵"))
         people = set(鍵たち(f.get("対象の鍵")))
-        current = (入力.get("成果物の人の版") or {}).get(物) or {}
-        saved = f.get("成果物の人の版") or {}
-        if targets is None or any(n not in current or n not in saved for n in people) or 入力.get("読めない"):
+        読めない = (入力.get("成果物の読めない") or {}).get(物) or {}
+        if (targets is None or 入力.get("読めない") or (people and "*" in 読めない)
+                or any(n in 読めない for n in people)):
             unknown.add(物)
             continue
-        changed = {n for n in people if saved[n] != current[n]}
-        changed |= people & set(工程.get("給与計算", {}).get("再処理の人") or [])
+        changed = people & set(工程.get("給与計算", {}).get("再処理の人") or [])
         still = people - changed
         need = set(targets)
         内訳.append(f"{物}: {len(still & need)}/{len(need)}人")
-        empty_changed = (not people and f.get("成果物の版") and
-                         (入力.get("成果物の版") or {}).get(物) != f["成果物の版"])
-        if changed or empty_changed:
+        if changed:
             stale.add(物)
         elif need <= people and 物 in 今の版:
             valid.add(物)
@@ -1077,140 +1053,6 @@ def _受領の版(t, f, qa):
     return 書.日の回答の受領版(qa.答えの行たち(t), f)
 
 
-def _日の反映証(t, f, 範囲, 実物, 月, qa):
-    """正本が照らした対象日・区間の値を写さず、同じ列の指紋だけを保持する。"""
-    from 芯.字 import 会社の照らし字
-    from 月次 import 答えの書き戻し as 書, 勤怠の照らし as 照
-    帳 = 書._台帳を型の名へ(((実物.get("会社") or {}).get(f.顧客ID) or {}).get("台帳")) or {}
-    if not {"確定した勤怠", "確定した勤怠の区間"} <= set(帳):
-        raise ValueError("日の回答を照らす日・区間の台帳が読めない")
-    def 鍵(r):
-        return (会社の照らし字(r.get("会社")), _月(r.get("支給月")), str(r.get("NO", "")).strip(), str(r.get("日付", "")).strip())
-    日 = [r for r in 照.行に(帳["確定した勤怠"], "確定した勤怠")
-          if _月(r.get("支給月")) == _月(f.効く月 or 月) and 書._確認範囲の日か(範囲, r, f.効く月 or 月)]
-    日鍵 = {鍵(r) for r in 日}
-    if not 日 or len(日鍵) != len(日):
-        raise ValueError("日の回答の対象日を一意に読めない")
-    区 = [r for r in 照.行に(帳["確定した勤怠の区間"], "確定した勤怠の区間") if 鍵(r) in 日鍵]
-    def 値(r, 列):
-        out = {c: str(r.get(c) if r.get(c) is not None else "").strip() for c in 列 if c not in 照.比べない列}
-        out["会社"], out["支給月"] = 会社の照らし字(r.get("会社")), _月(r.get("支給月"))
-        return out
-    return {"版": 1, "顧客ID": 会社の照らし字(f.顧客ID), "支給年月": _月(月),
-            "問いの鍵": f.鍵, "対象": f.対象, "原本リンク": qa.原本の参照(f.原本リンク),
-            "確認範囲": [範囲], "受領の版": _受領の版(t, f, qa),
-            "振り分けの版": 指紋({k: getattr(f, k) for k in ("対象", "反映先", "何を", "値", "効く月", "適用する確認範囲")}),
-            "実物の版": 指紋({"日": [値(r, 照.日の列) for r in 日], "区間": [値(r, 照.区間の列) for r in 区]})}
-
-
-_日の読戻しの用途 = "月の状態/日の回答の読戻し/v1"
-
-
-def _日の証の字(v):
-    return [json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)]
-
-
-def _日の証が合う(保存, 今):
-    from 初期設定 import _書く口の証 as 証
-    if not isinstance(保存, dict) or not re.fullmatch(r"[0-9a-f]{32}", str(保存.get("確認ID", ""))):
-        return False
-    本文 = {k: v for k, v in 保存.items() if k != "読戻しの証"}
-    return ({k: v for k, v in 本文.items() if k != "確認ID"} == 今
-            and 証.合う([保存.get("読戻しの証")], _日の読戻しの用途, _日の証の字(本文)))
-
-
-def 日の回答の根拠を組む(口, p, 支給年月, 期待, *, 確認ID=None):
-    """実業務が返した期待勤怠を正本で読戻し、当該原本・範囲の小さい証拠を作る。"""
-    from dataclasses import replace
-    import uuid
-    from 初期設定 import 質問と回答 as qa
-    from 初期設定 import _書く口の証 as 証
-    from 月次 import 答えの書き戻し as 書
-    from 出口 import 出す
-    月 = f"{支給年月[:4]}-{支給年月[4:]}"
-    期待 = [x for x in 期待 if _月(x.get("効く月")) == 支給年月]
-    if not 期待:
-        return {}
-    確認ID = 確認ID or uuid.uuid4().hex
-    if not re.fullmatch(r"[0-9a-f]{32}", str(確認ID)):
-        raise ValueError("日の回答の確認IDの形が合わない")
-    if any(not 書.期待する勤怠の証が合う(x, p["顧客ID"], 月) for x in 期待):
-        raise ValueError("正規に組んだ期待勤怠の証が合わない（同じ実行環境が返した未変更の値が必要）")
-    赤 = []
-    t = 出す._質問と回答を読む(口, p, 赤)
-    if t is None or 赤:
-        raise ValueError("日の回答の採用と受領原本を読めない")
-    import 月次
-    if 月次.答えの表の本か(t):
-        raise ValueError("2 タブの答えの表では日の回答の根拠をここで組まない（締めが 確定した勤怠に日の答えを重ねる で 11_調べの記録 の答えの行を直に読む）")
-    採用 = qa.採用を解く(t, p["顧客ID"], 支給月=月)["採用"]
-    fs, 各範囲 = [], {}
-    for x in 期待:
-        f = qa.振り分け(x["問いの鍵"], p["顧客ID"], x["対象"], x["反映先"], x["何を"], x["値"],
-                      効く月=x["効く月"], 原本リンク=x["原本リンク"], 適用する確認範囲=x.get("適用する確認範囲", ""))
-        if not _日の回答か(f, qa):
-            raise ValueError("日の回答の期待値が確定勤怠を指していない")
-        if _受領の版(t, f, qa) != x["受領の版"]:
-            raise ValueError("期待勤怠を組んだ後に受領原文・年度・訂正関係が変わった")
-        xs = [a["範囲"] for a in 採用 if a["問いの鍵"] == f.鍵
-              and qa.原本の参照(a["原本リンク"]) == qa.原本の参照(f.原本リンク)
-              and all(getattr(a["振り分け"], k) == getattr(f, k) for k in ("対象", "反映先", "何を", "値", "効く月"))]
-        範囲 = qa.確認範囲を読む(x.get("確認範囲"))
-        if not 範囲 or qa.確認範囲から引く(範囲, xs, 支給月=月):
-            raise ValueError("日の回答の期待値が現在採用する原本・範囲と合わない")
-        fs.append(f)
-        各範囲[id(f)] = 範囲
-    実物 = 実物を読む(口, p, fs, t.問いたち, 期待する勤怠=期待)
-    out = {}
-    for 行たち, 物 in 実物.values():
-        for f in 行たち:
-            if not qa.照らす(f, 物, 支給月=月):
-                raise ValueError("日の回答の実物と業務処理の期待勤怠が合わない")
-            for s in 各範囲[id(f)]:
-                g = replace(f, 適用する確認範囲=qa.確認範囲の字([s]))
-                v = {**_日の反映証(t, g, s, 物, 月, qa), "確認ID": 確認ID}
-                v["読戻しの証"] = 証.出す(_日の読戻しの用途, _日の証の字(v))
-                out[_反映の鍵(g, s)] = v
-    if not out:
-        raise ValueError("日の回答の読戻しの証拠が無い")
-    return out
-
-
-def 日の回答の根拠を照らす(口, p, 支給年月, 証拠):
-    """応答欠落時の小さい証拠を、現在の採用原本・範囲・実物と読み合わせる。"""
-    from dataclasses import replace
-    from 初期設定 import 質問と回答 as qa
-    from 出口 import 出す
-    if not isinstance(証拠, dict) or not 証拠:
-        raise ValueError("保存した日の回答の根拠が無い")
-    月 = f"{支給年月[:4]}-{支給年月[4:]}"
-    赤 = []
-    t = 出す._質問と回答を読む(口, p, 赤)
-    if t is None or 赤:
-        raise ValueError("日の回答の現在の受領原本を読めない")
-    import 月次
-    if 月次.答えの表の本か(t):
-        raise ValueError("2 タブの答えの表では日の回答の根拠をここで組まない（締めが 確定した勤怠に日の答えを重ねる で 11_調べの記録 の答えの行を直に読む）")
-    fs, 範囲 = [], {}
-    for a in qa.採用を解く(t, p["顧客ID"], 支給月=月)["採用"]:
-        f = replace(a["振り分け"], 顧客ID=p["顧客ID"], 適用する確認範囲=qa.確認範囲の字([a["範囲"]]))
-        if _日の回答か(f, qa) and _反映の鍵(f, a["範囲"]) in 証拠:
-            fs.append(f)
-            範囲[id(f)] = a["範囲"]
-    実物 = 実物を読む(口, p, fs, t.問いたち)
-    見た = set()
-    for 行たち, 物 in 実物.values():
-        for f in 行たち:
-            s = 範囲[id(f)]
-            k = _反映の鍵(f, s)
-            if not _日の証が合う(証拠[k], _日の反映証(t, f, s, 物, 月, qa)):
-                raise ValueError("保存した日の回答の根拠が現在の受領原本・範囲・実物と一致しない")
-            見た.add(k)
-    if 見た != set(証拠):
-        raise ValueError("保存した日の回答の原本・範囲が現在の採用に無い")
-    return 証拠
-
-
 def _今月に使う範囲(月次, s, 月, 入力):
     """その範囲の値を今月に読む人が居るか（居れば月の表の分母へ入れる）。
 
@@ -1312,9 +1154,7 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
     止まり = 月次.止まりを集める(t, p["顧客ID"], 月, **文脈)
     採用, 未解決, 開いた, 不明 = _現在の確認範囲(t, qa, p["顧客ID"], 月, qs, 止まり, 入力)
     対象, 合う, 問いの項目 = set(), set(), {}
-    fs, 対応, 範囲たち, 実施の版 = [], {}, {}, {}
-    日の証 = out.get("日の回答の反映根拠") or {}
-    日の未確認, 日の失効 = [], []
+    fs, 対応, 実施の版 = [], {}, {}
     for a in 採用:
         # 実物の会社辞書は置き場のIDを鍵にする。正規照合で採用した行も同じ字へそろえる。
         f = replace(a["振り分け"], 顧客ID=p["顧客ID"])
@@ -1324,7 +1164,6 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
         対象.add(k)
         問いの項目.setdefault(f.鍵, set()).add(k)
         対応[id(f)] = k
-        範囲たち[id(f)] = a.get("範囲")
         if a.get("反映不要"):
             # 正本が受領原本と訂正関係を解いて確認済みとした回答。書込み先の無い確認に済印を要求しない。
             合う.add(k)
@@ -1336,28 +1175,9 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
         for 行たち, 物たち in 実物.values():
             for f in 行たち:
                 # 済の印だけでも受領だけでも完了にしない。
-                k, s = 対応[id(f)], 範囲たち[id(f)]
-                if _日の回答か(f, qa):
-                    前証 = 日の証.get(k)
-                    if 前証 is None:
-                        if f.反映済み:
-                            日の未確認.append(f"問い {f.鍵}: 日の回答を実物と照らした保存根拠が未確認")
-                        if any(x.get("問いの鍵") == f.鍵 and x.get("対象") == f.対象
-                               and any(qa.確認範囲が重なる(a, s, 支給月=月) for a in x.get("確認範囲", []))
-                               for x in 日の証.values()):
-                            日の失効.append(f"問い {f.鍵}: 採用する原本・範囲が前の反映根拠と変わった")
-                        continue
-                    try:
-                        一致 = _日の証が合う(前証, _日の反映証(t, f, s, 物たち, 月, qa))
-                    except (ValueError, KeyError, TypeError) as ex:
-                        日の未確認.append(f"問い {f.鍵}: 日の回答の実物が未確認（{ex}）")
-                        continue
-                    if not 一致:
-                        日の失効.append(f"問い {f.鍵}: 受領原本・対象範囲・日または区間が変わったか、読戻しの証を確認できない")
-                    if f.反映済み and 一致:
-                        合う.add(k)
-                        実施の版[k] = 指紋(前証)
-                elif f.反映済み and qa.照らす(f, 物たち, 支給月=月):
+                k = 対応[id(f)]
+                # 日の回答の 済 は書く門（反映済みを照らして書く）が期待した勤怠と照らしてその場で書いた物＝照らし直さない。
+                if f.反映済み and (_日の回答か(f, qa) or qa.照らす(f, 物たち, 支給月=月)):
                     合う.add(k)
                     実施の版[k] = 指紋(asdict(f))
     未解決の問い = set()
@@ -1385,10 +1205,7 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
     qkeys = set(問いの項目)
     反映根拠 = ["質問と回答の当月の採用範囲と反映先の実物"] if qkeys else []
     前の反映 = 工程.get("回答・設定反映", {})
-    工程["回答・設定反映"] = _数の根拠(sorted(対象) if 対象 else None, 合う, "項目", 反映根拠,
-                                 再処理=bool(日の失効), 理由=[*日の失効, *日の未確認])
-    if 日の未確認:
-        工程["回答・設定反映"]["確認済み"] = False
+    工程["回答・設定反映"] = _数の根拠(sorted(対象) if 対象 else None, 合う, "項目", 反映根拠)
     工程["回答・設定反映"]["実施の版"] = 実施の版
     工程["回答・設定反映"] = _明示の再処理を保つ(前の反映, 工程["回答・設定反映"])
     継続 = {k for k in qkeys if qmap[k].月ごと == "一度" and _月(qmap[k].聞いた支給月)
@@ -1446,7 +1263,7 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
 
 # --- 振り分けを反映先の実物と照らし、合った行だけ 済 にする -----------------------------------------------------------------
 # どこまで書いたかの正本は 9 つの工程（`問いを読む` の 回答・設定反映）＝済の行を照らし直す写しは持たない。
-# 呼ぶのは 答えを書いた後の読戻しと、日の回答の根拠（下の 実物を読む）だけ。
+# 呼ぶのは 答えを書いた後の読戻し（下の 照らして当てる）だけ。
 
 ここ = Path(__file__).resolve().parent
 

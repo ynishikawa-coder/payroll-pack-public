@@ -287,7 +287,7 @@ def _事実を重ねる(証拠, 事実):
     for k, v in (事実 or {}).items():
         if k in ("工程", "出した物", "関連記録", "実行ID", "実施日時"):
             continue
-        if k in ("取り込んだ原本", "日の回答の反映根拠"):
+        if k == "取り込んだ原本":
             out[k] = {**out.get(k, {}), **deepcopy(v)}
         elif k == "旧版の整理":
             out[k] = list({x["url"]: deepcopy(x) for x in [*out.get(k, []), *v]}.values())
@@ -311,26 +311,18 @@ def _事実を重ねる(証拠, 事実):
             from 月次.月の根拠 import 鍵たち
             今済んだ = 鍵たち(f.get("完了の鍵"))
             前済んだ = 鍵たち(前.get("完了の鍵"))
-            前の版 = (前.get("完了の人の版") if "完了の人の版" in 前 else 前.get("人の版")) or {}
-            今の版 = f.get("人の版") or {}
             f["完了の鍵"] = sorted(set(前済んだ) | set(今済んだ))
             f["再処理の鍵"] = sorted(set(鍵たち(前.get("再処理の鍵"))) - set(今済んだ))
-            f["完了の人の版"] = {**前の版, **{n: 今の版[n] for n in 今済んだ if n in 今の版}}
             f["根拠"] = list(dict.fromkeys([*(前.get("根拠") or []), *(f.get("根拠") or [])]))
         工程[名] = {**前, **f}
     if (事実 or {}).get("出した物"):
-        保存時 = (事実.get("工程", {}).get("給与計算") or {}).get("人の版") or {}
         for x in 事実["出した物"]:
             old = out.get("成果物の根拠", {}).get(x["物"], {})
             if _版の番号(old.get("版")) > _版の番号(x["名"]):
                 continue
-            人の版 = x.get("人の版") or 保存時
             out.setdefault("成果物の根拠", {})[x["物"]] = {
                 "版": x["名"], "対象の鍵": x.get("対象の鍵"),
                 "必要対象の鍵": x.get("必要対象の鍵"),
-                "人の版": {n: 人の版[n] for n in (x.get("対象の鍵") or []) if n in 人の版},
-                "成果物の人の版": deepcopy(x.get("成果物の人の版") or {}),
-                "成果物の版": x.get("成果物の版", ""),
                 "保存した内容の版": x.get("保存した内容の版", ""),
                 "入力の指紋": x.get("入力の指紋", ""), "根拠": x["url"]}
     return out
@@ -447,7 +439,7 @@ def 状態を更新する(口, 置き場: dict, 支給年月の字, 回の字, *
                         "理由": fail.get("理由") or ["直近の処理が中断した"]}
                 済んだ.append(名)
             _旧版の整理を確かめる(口, e)
-            e = 根拠.保存済みを照らす(e, 入力)
+            e = 根拠.済んだ人を今の対象に当てる(e, 入力)
             try:
                 e = 根拠.原本を照らす(口, p, ym, e, 入力)
             except Exception as ex:
@@ -667,14 +659,6 @@ def 書込みの根拠(口, p, ym, kind, 入力) -> dict:
     """
     from 月次 import 月の根拠 as 根拠
     facts = {}
-    if kind == "月" and isinstance(入力, dict) and 入力.get("期待する勤怠"):
-        resume = 入力.get("日の回答の再開入力") or {}
-        proofs = 根拠.日の回答の根拠を組む(口, p, ym, 入力["期待する勤怠"], 確認ID=resume.get("実行ID"))
-        if proofs:
-            facts["日の回答の反映根拠"] = proofs
-            facts["成功した工程"] = ["業務の保存"]
-            if resume.get("実行ID"):
-                facts["実行ID"] = resume["実行ID"]
     月たち = _原本の行の名(入力)
     if ym not in 月たち:
         return facts
@@ -692,41 +676,6 @@ def 書込みの根拠(口, p, ym, kind, 入力) -> dict:
     return {**facts, "取り込んだ原本": {n: {"版": expected[n],
                                     "根拠": 口.リンク(byname[n]["id"])} for n in sorted(names)},
             "成功した工程": ["原本読取・台帳取込", "業務の保存"]}
-
-
-def 日の回答の再開入力(p, ym, kind, 期待, *, 実行ID=None):
-    """業務処理前に、正規生成された期待値だけを未照合の再開入力へ包む。通常履歴には保存しない。"""
-    from 月次 import 答えの書き戻し as 書
-    if not isinstance(期待, list) or not 期待:
-        raise 表.拒む("日の回答の期待勤怠を渡す")
-    月たち = {支給年月(x.get("効く月")) for x in 期待 if isinstance(x, dict)}
-    ym = 支給年月(ym) if ym else next(iter(月たち)) if len(月たち) == 1 else None
-    if kind != "月" or not ym or 月たち != {ym} or any(not 書.期待する勤怠の証が合う(x, p["顧客ID"], ym) for x in 期待):
-        raise 表.拒む("日の回答の原本・月・正規生成の証が合わない")
-    out = {"顧客ID": p["顧客ID"], "支給年月": ym, "回": kind,
-           "実行ID": 実行ID or uuid.uuid4().hex, "期待する勤怠": deepcopy(期待)}
-    _実行IDを確かめる(out)
-    return out
-
-
-def 日の回答の再開入力を読む(p, 入力, *, ym=None, kind="月"):
-    """外部JSONの対象と署名を検証する。実物の読取りも業務の書込みもしない。"""
-    x = 入力.get("保存した日の回答", 入力) if isinstance(入力, dict) else None
-    if (not isinstance(x, dict) or set(x) != {"顧客ID", "支給年月", "回", "実行ID", "期待する勤怠"}
-            or not 同じ会社か(x.get("顧客ID"), p.get("顧客ID"))
-            or not isinstance(x.get("支給年月"), str) or not re.fullmatch(r"\d{6}", x["支給年月"])
-            or (ym is not None and x.get("支給年月") != ym) or x.get("回") != kind):
-        raise 表.拒む("保存した日の回答の会社・月・回が復旧先と合わない")
-    _実行IDを確かめる(x)
-    return 日の回答の再開入力(p, ym or x["支給年月"], kind, x["期待する勤怠"], 実行ID=x["実行ID"])
-
-
-def 保存した日の回答を照らす(口, p, ym, kind, 入力):
-    """証拠生成前の読取中断を、同じ署名付き期待と保存済み実物の読合わせだけで再開する。"""
-    from 月次 import 月の根拠 as 根拠
-    x = 日の回答の再開入力を読む(p, 入力, ym=ym, kind=kind)
-    proofs = 根拠.日の回答の根拠を組む(口, p, ym, x["期待する勤怠"], 確認ID=x["実行ID"])
-    return {"日の回答の反映根拠": proofs, "成功した工程": ["業務の保存"], "実行ID": x["実行ID"]}
 
 
 締め直しの工程 = ("勤怠集計・確定", "給与計算", "成果物作成", "給与ソフト取込", "最終納品")
@@ -784,14 +733,10 @@ def 保存した根拠を照らす(口, p, ym, kind, 入力):
     if not isinstance(facts, dict) or not facts:
         raise 表.拒む("失敗した処理が返した保存した根拠のJSONを渡す")
     _実行IDを確かめる(facts)
-    if set(facts) - {"工程", "出した物", "取り込んだ原本", "日の回答の反映根拠", "成功した工程", "旧版の整理", "必要な成果物", "答えの跡", "実行ID"}:
+    if set(facts) - {"工程", "出した物", "取り込んだ原本", "成功した工程", "旧版の整理", "必要な成果物", "答えの跡", "実行ID"}:
         raise 表.拒む("この再開口は保存済みの成果物・勤怠確定・原本取込の根拠だけを受ける")
     inp = 入力の根拠(口, p, ym, kind)
     place = inp.get("置き場") or p
-    if facts.get("日の回答の反映根拠"):
-        if kind != "月":
-            raise 表.拒む("日の回答の反映根拠は月の勤怠だけに使う")
-        根拠.日の回答の根拠を照らす(口, place, ym, facts["日の回答の反映根拠"])
     files = []
     from 初期設定 import 型の口
     for parent in set(place.get(型の口.名(k)) for k in ("出す物", "履歴")) - {None, ""}:
@@ -809,9 +754,7 @@ def 保存した根拠を照らす(口, p, ym, kind, 入力):
             closed = {str(r.get("NO")) for r in inp.get("この月の台帳", {}).get("締まった勤怠", [])
                       if r.get("締めの状態") == "締めた"}
             done = set(根拠.鍵たち(f.get("完了の鍵")))
-            if not done <= closed or any(not (f.get("人の版") or {}).get(n) or
-                    not (inp.get("勤怠の版") or {}).get(n) or
-                    (f.get("人の版") or {}).get(n) != (inp.get("勤怠の版") or {}).get(n) for n in done):
+            if not done <= closed:
                 raise 表.拒む("保存した勤怠確定の根拠が現在の台帳と一致しない")
     if facts.get("取り込んだ原本"):
         current = 原本の版を読む(口, place, ym)
@@ -819,7 +762,7 @@ def 保存した根拠を照らす(口, p, ym, kind, 入力):
                    for r in inp.get("この月の台帳", {}).get(n, [])}
         if any(n not in sources or current.get(n) != f.get("版") for n, f in facts["取り込んだ原本"].items()):
             raise 表.拒む("保存した原本取込の根拠が現在の原本・台帳と一致しない")
-    if not facts.get("出した物") and not facts.get("取り込んだ原本") and not facts.get("日の回答の反映根拠") and not facts.get("工程", {}).get("勤怠集計・確定"):
+    if not facts.get("出した物") and not facts.get("取り込んだ原本") and not facts.get("工程", {}).get("勤怠集計・確定"):
         raise 表.拒む("再開できる保存済みの根拠が無い")
     return facts
 
@@ -834,7 +777,6 @@ def main(argv=None) -> int:
     復旧 = ap.add_mutually_exclusive_group()
     復旧.add_argument("--保存した根拠", action="store_true")
     復旧.add_argument("--保存した変更", action="store_true")
-    復旧.add_argument("--保存した日の回答", action="store_true")
     ap.add_argument("--会社", required=True)
     支給年月の引数(ap)
     ap.add_argument("--回", default="月")
@@ -842,7 +784,7 @@ def main(argv=None) -> int:
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名")
     a = ap.parse_args(argv)
-    facts = change = day_resume = None
+    facts = change = None
     try:
         ym, kind = 引数の支給年月(a.支給年月), 回(a.回)
         根 = a.根 or os.environ.get(drive口.根の変数名の既定)
@@ -850,16 +792,13 @@ def main(argv=None) -> int:
             raise 表.拒む("事務所の根を渡す")
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         p = 置.会社の置き場(口, 根, a.会社)
-        if (a.保存した根拠 or a.保存した変更 or a.保存した日の回答) and a.する != "同期":
-            raise 表.拒む("--保存した根拠・--保存した変更・--保存した日の回答 は同期でだけ使う")
+        if (a.保存した根拠 or a.保存した変更) and a.する != "同期":
+            raise 表.拒む("--保存した根拠・--保存した変更 は同期でだけ使う")
         if a.する == "原本の版":
             print(json.dumps({"原本の版": 原本の版を読む(口, p, ym)}, ensure_ascii=False, indent=1))
             return 0
         facts = (実施記録を組む(口, p, ym, kind, json.load(sys.stdin)) if a.する == "記録" else
                  保存した根拠を照らす(口, p, ym, kind, json.load(sys.stdin)) if a.保存した根拠 else None)
-        if a.保存した日の回答:
-            day_resume = json.load(sys.stdin)
-            facts = 保存した日の回答を照らす(口, p, ym, kind, day_resume)
         change = 保存した変更を照らす(口, p, ym, kind, json.load(sys.stdin)) if a.保存した変更 else None
         out = 状態を更新する(口, p, ym, kind, 事実=facts, 変更=change)
         print(json.dumps(out, ensure_ascii=False, indent=1))
@@ -869,11 +808,8 @@ def main(argv=None) -> int:
                "再開": "月次/月の表.py 同期（同じ会社・支給年月・回を指定）"}
         if change is not None:
             out.update({"保存した変更": change, "再開": out["再開"] + " --保存した変更（返したJSONを標準入力）"})
-        elif (a.保存した根拠 or a.保存した日の回答) and facts is not None:
+        elif a.保存した根拠 and facts is not None:
             out.update({"保存した根拠": facts, "再開": out["再開"] + " --保存した根拠（返したJSONを標準入力）"})
-        elif day_resume is not None:
-            out.update({"保存した日の回答": day_resume.get("保存した日の回答", day_resume) if isinstance(day_resume, dict) else day_resume,
-                        "再開": out["再開"] + " --保存した日の回答（返したJSONを標準入力）"})
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return 2
 
