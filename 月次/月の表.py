@@ -201,10 +201,20 @@ def _実行IDを確かめる(v):
         raise 表.拒む("再開する実行IDは保存時の32桁の識別子をそのまま渡す")
 
 
+def _変更の並び(変更) -> list[dict]:
+    """変更（月の状態.影響する工程 の形）は 1 つの辞書か辞書の並び（書いた口が種の違う変更を一度に返す時）。"""
+    if not 変更:
+        return []
+    cs = [変更] if isinstance(変更, dict) else 変更
+    if not isinstance(cs, list) or not all(isinstance(c, dict) for c in cs):
+        raise 表.拒む("変更は 月の状態.影響する工程 の形の辞書か、その並びで渡す")
+    return cs
+
+
 def _記録を置く(口, p, ym, kind, 事実, 変更, 失敗):
     # 新しい業務実行と、同じ実行の応答欠落後の再開を区別する。
     # 呼んだ側にも印を残すので、保存自体が失敗しても返却JSONから同じ印で再開できる。
-    for v in (事実, 変更, 失敗):
+    for v in (事実, *_変更の並び(変更), 失敗):
         if v:
             _実行IDを確かめる(v)
             v.setdefault("実行ID", uuid.uuid4().hex)
@@ -420,8 +430,8 @@ def 状態を更新する(口, 置き場: dict, 支給年月の字, 回の字, *
             e = _根拠を読む(前, 口=口, 置き場=p, 支給年月=ym, 回=kind)
             済んだ = list(e.get("反映した記録") or [])
             for 名, x in _未反映の記録(口, p, ym, kind, 済んだ):
-                if x.get("変更"):
-                    e = 状態.変更を反映する(e, x["変更"], ym)
+                for c in _変更の並び(x.get("変更")):
+                    e = 状態.変更を反映する(e, c, ym)
                 f = x.get("事実") or {}
                 _関連を登録する(口, p, ym, kind, f)
                 e = _事実を重ねる(e, f)
@@ -733,8 +743,14 @@ def 保存した根拠を照らす(口, p, ym, kind, 入力):
     if not isinstance(facts, dict) or not facts:
         raise 表.拒む("失敗した処理が返した保存した根拠のJSONを渡す")
     _実行IDを確かめる(facts)
-    if set(facts) - {"工程", "出した物", "取り込んだ原本", "成功した工程", "旧版の整理", "必要な成果物", "答えの跡", "実行ID"}:
-        raise 表.拒む("この再開口は保存済みの成果物・勤怠確定・原本取込の根拠だけを受ける")
+    if set(facts) - {"工程", "出した物", "取り込んだ原本", "成功した工程", "旧版の整理", "必要な成果物", "答えの跡", "実行ID", "変更"}:
+        raise 表.拒む("この再開口は保存済みの成果物・勤怠確定・原本取込の根拠と、書いた口の返した変更だけを受ける")
+    from 管理表 import 月の状態 as 状態
+    for c in _変更の並び(facts.get("変更")):   # 書いた口が返した変更（変えた人の工程を戻す）＝形だけ照らす（戻し過ぎは次の回で埋まる）
+        try:
+            状態.影響する工程(c, ym)
+        except 状態.根拠の誤り as e:
+            raise 表.拒む(f"保存した根拠の変更の形を確認できない（{e}）") from None
     inp = 入力の根拠(口, p, ym, kind)
     place = inp.get("置き場") or p
     files = []
@@ -762,7 +778,8 @@ def 保存した根拠を照らす(口, p, ym, kind, 入力):
                    for r in inp.get("この月の台帳", {}).get(n, [])}
         if any(n not in sources or current.get(n) != f.get("版") for n, f in facts["取り込んだ原本"].items()):
             raise 表.拒む("保存した原本取込の根拠が現在の原本・台帳と一致しない")
-    if not facts.get("出した物") and not facts.get("取り込んだ原本") and not facts.get("工程", {}).get("勤怠集計・確定"):
+    if not facts.get("出した物") and not facts.get("取り込んだ原本") and not facts.get("工程", {}).get("勤怠集計・確定") \
+            and not facts.get("変更"):
         raise 表.拒む("再開できる保存済みの根拠が無い")
     return facts
 
@@ -800,7 +817,9 @@ def main(argv=None) -> int:
         facts = (実施記録を組む(口, p, ym, kind, json.load(sys.stdin)) if a.する == "記録" else
                  保存した根拠を照らす(口, p, ym, kind, json.load(sys.stdin)) if a.保存した根拠 else None)
         change = 保存した変更を照らす(口, p, ym, kind, json.load(sys.stdin)) if a.保存した変更 else None
-        out = 状態を更新する(口, p, ym, kind, 事実=facts, 変更=change)
+        戻す = (facts or {}).get("変更")   # 書いた口が返した変更は 事実 と分けて渡す（変えた人の工程を戻す）
+        事実 = {k: v for k, v in (facts or {}).items() if k != "変更"}
+        out = 状態を更新する(口, p, ym, kind, 事実=事実 if set(事実) - {"実行ID"} else None, 変更=[*_変更の並び(change), *_変更の並び(戻す)] or None)
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return 0
     except (Exception, KeyboardInterrupt) as e:

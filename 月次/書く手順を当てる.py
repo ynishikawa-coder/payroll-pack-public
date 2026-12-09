@@ -428,7 +428,76 @@ def _受付で1つ選ぶ(写し: dict, 後: list, 足す: list, 落とした: li
     return 残す
 
 
-def _同期する月(口, 置き場: dict, 入力, 支給月, 回) -> list[tuple[str, str]]:
+def _マスタの変更(写し: dict) -> list[dict]:
+    """マスタ（とマスタの変更の記録）へ書いた表の 前 と 後 から、変えた人の工程を戻す変更（月の状態.影響する工程 の形）。
+
+    書いた口がその場で状態を書く: 前と後で違う行の NO を対象の鍵にする（NO の無い行＝会社の決まりが替わった時は対象を絞らない）。
+    種は 11_調べの記録（人の答え・調べた値）が 回答、ほかのマスタのタブは 給与設定（締めの段は戻さない＝締めた後に
+    決まり・マスタが替わっても締めを開かない）。支給年月は付けない（当てる が月の表のこの会社の途中の月へ＝_途中の月）。"""
+    import re
+    from collections import Counter
+    from 初期設定 import 型の口
+    本たち = {型の口.Driveの名("マスタ"), 型の口.名("マスタ")} | {t["本"] for t in 型の口.シートの型("マスタ")["タブ"] if t.get("本")}
+    out: dict[str, set] = {}
+    全部: set = set()
+    for x in 写し.values():
+        if x.get("名") not in 本たち:
+            continue
+        前, 後 = ([[_字(v) for v in r] for r in x.get(k) or []] for k in ("前", "後"))
+        頭 = (後 or 前 or [[]])[0]
+        違う = (Counter(map(tuple, 後[1:])) - Counter(map(tuple, 前[1:]))) + (Counter(map(tuple, 前[1:])) - Counter(map(tuple, 後[1:])))
+        行たち = [dict(zip(頭, r)) for r in 違う if any(r)]
+        if not 行たち:
+            continue
+        種 = "回答" if re.sub(r"^\d+_", "", _タブの字(x.get("タブ"))) == "調べの記録" else "給与設定"
+        if any(not r.get("NO") for r in 行たち):
+            全部.add(種)
+        else:
+            out.setdefault(種, set()).update(r["NO"] for r in 行たち)
+    return [{"種": 種, **({} if 種 in 全部 else {"対象の鍵": sorted(out[種])}),
+             "理由": "マスタの値が替わった" if 種 == "給与設定" else "調べの記録（答え・調べた値）が替わった"}
+            for 種 in sorted(set(out) | 全部)]
+
+
+def _変更たち(入力) -> list[dict]:
+    """口の返す物の `変更`（勤怠・マスタ・指示を書く口が、変えた人の工程を戻すために返す・月の状態.影響する工程 の形）の並び。
+    1 つの辞書か辞書の並び。無ければ空。"""
+    c = 入力.get("変更") if isinstance(入力, dict) else None
+    if not c:
+        return []
+    cs = [c] if isinstance(c, dict) else c
+    if not isinstance(cs, list) or not all(isinstance(x, dict) for x in cs):
+        raise ValueError("変更 は 月の状態.影響する工程 の形の辞書か、その並び")
+    return cs
+
+
+def _その月の変更(入力, 支給年月: str, 回: str, 途中: set) -> list[dict] | None:
+    """その月（と回）へ戻す変更。支給年月 の無い変更は 途中の月（_途中の月）にだけ渡す＝--支給年月 や手順の行の月でも、
+    済み切った月は開かない。無ければ None。"""
+    from 月次 import 月の表 as 月
+    cs = [c for c in _変更たち(入力)
+          if (月.支給年月(c["支給年月"]) == 支給年月 if c.get("支給年月") else (支給年月, 回) in 途中)
+          and (not c.get("回") or 月.回(c["回"]) == 回)]
+    return [{k: v for k, v in c.items() if k != "回"} for c in cs] or None
+
+
+def _途中の月(口, 置き場: dict, 変更: list[dict]) -> set[tuple[str, str]]:
+    """月を持たない変更（マスタ・答え）が戻す月＝月の表のこの会社の行で、9 工程が済み切っておらず、
+    その変更が戻す工程のどれかが 完了 の月（済み切った月は開かない＝締めた後に決まり・マスタが替わっても止めない）。"""
+    from 管理表 import 管理表 as 表, 月の状態 as 状態
+    from 月次 import 月の表 as 月
+    from 芯.字 import 同じ会社か
+    out = set()
+    for r in 表.行の辞書(表.月の表, 月._読む(口, 置き場)):
+        if not 同じ会社か(r.get(表.顧客ID), 置き場.get("顧客ID")) or not r.get("支給年月") or 表.今の段(r) is None:
+            continue
+        ym = 月.支給年月(r["支給年月"])
+        if any(r.get(n) == "完了" for c in 変更 for n in 状態.影響する工程(c, ym)):
+            out.add((ym, 月.回(r.get("回") or "月")))
+    return out
+
+
+def _同期する月(口, 置き場: dict, 入力, 支給月, 回, 途中: set = frozenset()) -> list[tuple[str, str]]:
     """明示した支給月と、手順・行に出る月（この会社の行だけ）を返す。
 
     管理表の 月の表 にある会社の全部の月は足さない（1 月ごとに同期が約 70 秒かかり、
@@ -443,6 +512,11 @@ def _同期する月(口, 置き場: dict, 入力, 支給月, 回) -> list[tuple
     if not 手順:
         return [(月.支給年月(支給月), 月.回(回 or "月"))] if 支給月 else []
     月たち = {(月.支給年月(支給月), 月.回(回 or "月"))} if 支給月 else set()
+    変更 = _変更たち(入力)
+    for c in 変更:   # 書いた口が返した変更（変えた人の工程を戻す月）
+        if c.get("支給年月"):
+            月たち.add((月.支給年月(c["支給年月"]), 月.回(c.get("回") or 回 or "月")))
+    月たち |= set(途中)   # 月を持たない変更（マスタ・答え）が戻す、この会社の途中の月の全部（_途中の月）
     for x in 手順:
         for r in x.get("値") if isinstance(x.get("値"), list) else []:
             if isinstance(r, dict) and r.get("支給年月") and 同じ会社か(r.get("顧客ID") or 置き場.get("顧客ID"), 置き場.get("顧客ID")):
@@ -533,15 +607,22 @@ def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = 
         code, out = _当てる(口, 会社の置き場, 入力, 支給月=支給月, 回=回)
     except (Exception, KeyboardInterrupt) as e:
         code, out = 2, {"当てた": [], "残りの手順": [], "赤": [f"処理を中断した: {type(e).__name__}: {e}"]}
+    if out.get("変更"):   # マスタへ書いた手順の 変えた人（_マスタの変更）も、書いた口の返した変更と同じ道で戻す
+        入力 = {**(入力 if isinstance(入力, dict) else {"手順": 入力}), "変更": _変更たち(入力) + out["変更"]}
     if code != 3 and not out.get("飛ばした"):
-        月たち, 同期, 根拠, 同期中 = [], [], None, None
+        月たち, 同期, 根拠, 同期中, 変更, 途中 = [], [], None, None, None, set()
         try:
-            月たち = _同期する月(口, 会社の置き場, 入力, 支給月, 回)
+            月なし = [c for c in _変更たち(入力) if not c.get("支給年月")]
+            途中 = _途中の月(口, 会社の置き場, 月なし) if 月なし else set()
+            月たち = _同期する月(口, 会社の置き場, 入力, 支給月, 回, 途中)
             for m, k in 月たち:
-                同期中, 根拠 = {"支給年月": m, "回": k}, None
+                同期中, 根拠, 変更 = {"支給年月": m, "回": k}, None, None
                 根拠 = 月.書込みの根拠(口, 会社の置き場, m, k, 入力) if code == 0 else None
+                # 書いた口がその場で、変えた人の工程を戻す（書けた・一部だけ・1 つも書けなかったに関わらず戻す＝
+                # 戻し過ぎは次の回で埋まる・戻し損ねは古い完了が残る。止まった後に残りの手順だけで打ち直しても変更は落ちない）
+                変更 = _その月の変更(入力, m, k, 途中)
                 結果 = 月.状態を更新する(口, 会社の置き場, m, k,
-                    事実=根拠,
+                    事実=根拠, 変更=変更,
                     失敗={"工程": "業務の保存", "理由": list(out.get("赤") or ["書込みを中断した"])} if code and 支給月 and 月.支給年月(支給月) == m else None)
                 同期.append({"支給年月": m, "回": k, **結果})
             if 月たち:
@@ -554,9 +635,16 @@ def 当てる(口, 会社の置き場: dict, 入力, *, 支給月: str | None = 
                 out["月の表"] = 同期
             if 同期中:
                 out["同期が止まった月"] = 同期中
-                out["未同期の月"] = [{"支給年月": m, "回": k} for m, k in 月たち[len(同期):]]
-            if 根拠:
-                out["保存した根拠"] = 根拠
+                # 同期できなかった月にも、その月へ戻す変更を残す（月の表.py 同期 --保存した根拠 に {"変更": …} を渡して戻す）
+                out["未同期の月"] = [{"支給年月": m, "回": k,
+                                     **({"保存した根拠": {"変更": v}} if (v := _その月の変更(入力, m, k, 途中)) else {})}
+                                    for m, k in 月たち[len(同期):]]
+            if not 月たち and _変更たち(入力):   # 同期する月を決める前に止まった（月の表を読めない等）＝変更を全部残す
+                out["月を決められなかった変更"] = {"保存した根拠": {"変更": _変更たち(入力)}}
+                out["再開"] += ("。月を決められなかった変更は、その 保存した根拠 を、変更の支給年月の月と、月の表でこの会社の"
+                               " 9 工程が済み切っていない月ごとに 同期 --保存した根拠 へ渡す（月の違う変更は 影響する工程 が除く）")
+            if 根拠 or 変更:
+                out["保存した根拠"] = {**(根拠 or {}), **({"変更": 変更} if 変更 else {})}
                 out["再開記録が未保存の場合"] = "同期に --保存した根拠 を付け、保存した根拠の JSON を標準入力に渡す"
             code = 2
     if out.get("赤"):
@@ -1355,8 +1443,12 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと�
             赤.append(f"書いた後の読み戻しも止まった: {type(e2).__name__}: {e2}")
         code, out = 止める(赤, 当てた, 残り())
         out["作った物"] = _作った物()
+        if 当てた and _マスタの変更(写し):   # 一部だけ書けた時も戻す（戻し過ぎは次の回で埋まる）
+            out["変更"] = _マスタの変更(写し)
         return code, out
-    return 0, {"当てた": 当てた, "残りの手順": [], "作った物": _作った物(), **({"知らせ": 知らせ, "知らせの問い": 知らせの問い} if 知らせ else {})}
+    変更 = _マスタの変更(写し)
+    return 0, {"当てた": 当てた, "残りの手順": [], "作った物": _作った物(), **({"変更": 変更} if 変更 else {}),
+               **({"知らせ": 知らせ, "知らせの問い": 知らせの問い} if 知らせ else {})}
 
 
 def main(argv: list[str] | None = None) -> int:
