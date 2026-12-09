@@ -46,6 +46,7 @@ def _読む(名: str, 場所: Path):
 形 = _読む("月次_台帳の形", _根 / "月次" / "台帳の形.py")
 from 芯.字 import 列の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
 
 シート, タブ = 形.マスタ, "社員"
 列たち = ("有給の始めの日", "有給の始めの残り", "有給の始めの繰越")
@@ -76,7 +77,7 @@ def 作る(会社: str, 支給月: str, 行たち) -> 進める値:
 
 
 def _字(v) -> str:
-    return "" if v is None else str(v).strip()
+    return _値の字(v).strip()   # 升の字の読みの正本は 台帳の形.値の字
 
 
 def _足りない(値: str) -> str:

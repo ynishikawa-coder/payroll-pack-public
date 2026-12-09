@@ -10,11 +10,11 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
+from 芯.字 import そろえる
 from 芯.集計.形 import 日の出勤の扱い, 日の出勤の扱いの項目
 
 
@@ -155,6 +155,18 @@ def 結べない字の理由(字: str) -> str:
     return f"行に結べない字「{' '.join(str(字).split())}」がある（日の行・人に結べない注・メモ）"
 
 
+class 外の値(str):
+    """選べる値の外の理由。止めず、項目・値・許す語を持ってその日の要確認へ入る（字は台帳の 1 行・読みの型 は項目ごとに 1 つ）。
+    呼ぶ側は 項目・値・許す語・訳の種類 を読む（字を作り直さない・字で照らさない）。"""
+    訳の種類 = "選べる値の外"
+
+    def __new__(cls, 項目: str, 値, 許す語):
+        許す語 = tuple(許す語)
+        self = super().__new__(cls, f"{項目}「{値}」が選べる値の外（許す語: {'・'.join(許す語)}）")
+        self.項目, self.値, self.許す語 = 項目, 値, 許す語
+        return self
+
+
 def 行の字(行) -> str:
     """1 行の空でない字を空白でつないだ物（結べない行を引用する字）。"""
     return " ".join(str(v).strip() for v in (行.values() if isinstance(行, dict) else 行) if str(v if v is not None else "").strip())
@@ -203,7 +215,7 @@ _時刻の答えの形 = re.compile(rf"{_時刻の一つ}(?:[、,と]{_時刻の
 
 def 時刻の答えを読む(答え: str) -> list[tuple[str, int]] | None:
     """答えの語（空白を除いた字）→ [(欄 か '', 分)]。「17:46 で数える」「退は 17:46」「出は 8:55、退は 17:46」の形でなければ None。"""
-    語 = "".join(unicodedata.normalize("NFKC", str(答え or "")).split())
+    語 = _語(答え)
     if not _時刻の答えの形.fullmatch(語):
         return None
     out = []
@@ -232,9 +244,9 @@ def 時刻の答えを読む(答え: str) -> list[tuple[str, int]] | None:
 
 def 区分の答えを読む(答え: str) -> dict | None:
     """答えの語 → 表 A の列（区分の答えの選択肢の語・その頭・既定の区分の語のうち 答えで置ける列 だけで言える語）か None。"""
-    語 = "".join(unicodedata.normalize("NFKC", str(答え or "")).split())
+    語 = _語(答え)
     for 選, 列 in 区分の答えの選択肢.items():
-        頭 = "".join(unicodedata.normalize("NFKC", 選).split())
+        頭 = _語(選)
         if 語 in (頭, 頭.split("(")[0]):   # 語そのものか頭だけ（「年休（半日）」のような別の中身の括弧は当てない）
             return dict(列)
     f = 既定の区分.get(語)
@@ -262,7 +274,7 @@ def 区分の答えを読む(答え: str) -> dict | None:
 
 
 def _語(答え) -> str:
-    return "".join(unicodedata.normalize("NFKC", str(答え or "")).split())
+    return そろえる(答え or "", 大小も=False)
 
 
 def 読んだの答えか(何: str, 答え: str) -> bool:
@@ -476,27 +488,6 @@ def 分(t) -> int | None:
     return None
 
 
-def 長さの分(t, 書き方: str = "分") -> int | None:
-    """時間の長さの字 → 分。`1:30`＝90 はどの書き方でも同じ。数だけの字は 書き方 で読む:
-    `分`＝分（`45`＝45 分・日の表の休憩）／`10進`＝時間（`1.5`＝90 分）／`60進`＝時間と分（`160.30`＝160 時間 30 分・`8`＝8 時間）。"""
-    if t is None or str(t).strip() == "":
-        return None
-    s = str(t).strip().replace("：", ":")
-    m = re.fullmatch(r"(\d+):(\d{2})(?::00)?", s)
-    if m:   # 分が 60 以上（`1:75`）は読み違いの見込み＝推さず読めない
-        return int(m.group(1)) * 60 + int(m.group(2)) if int(m.group(2)) < 60 else None
-    if 書き方 == "60進":
-        m = re.fullmatch(r"(\d+)(?:\.(\d{1,2}))?", s)
-        if not m or (m.group(2) and int(m.group(2).ljust(2, "0")) >= 60):
-            return None
-        return int(m.group(1)) * 60 + int((m.group(2) or "0").ljust(2, "0"))
-    try:
-        v = float(s)
-    except ValueError:
-        return None
-    return round(v * 60) if 書き方 == "10進" else (round(v) if v == int(v) else None)
-
-
 def 時刻(m: int | None) -> str:
     return "" if m is None else f"{m // 60}:{m % 60:02d}"
 
@@ -654,49 +645,11 @@ def NOを引く(材料: 日の材料, 文脈: 文脈) -> str:
     return f"仮:{材料.勤怠の表記}"
 
 
-# ---- 表 B の形の検査（勤怠の形.md 2 節・芯の入口でも同じ検査を回す） ----
-def 形の検査(a: dict, bs: list[dict], 理由=()) -> list[str]:
-    errs = []
-    if a["日の種類"] not in 日の種類たち and not (a["日の種類"] == "" and any(
-            行の組みの型 in r for r in (*理由, a.get("要確認の理由", "")))):
-        # 組が決まらない片方だけの打刻の日は勤務か欠勤かを決めない（行の組みの印で止まる。締めが出と退の時刻か区分で答えて決まる）
-        errs.append(f"日の種類「{a['日の種類']}」が選べる値の外")
-    労働 = sorted((分(b["始め"]), 分(b["終わり"])) for b in bs if b["区間の種別"] == "労働")
-    for b in bs:
-        s, e = 分(b["始め"]), 分(b["終わり"])
-        if s is None:
-            errs.append(f"区間 {b['区間の番号']} の始めが無い")
-        elif e is not None and not s < e:
-            errs.append(f"区間 {b['区間の番号']} の始めが終わりより後")
-        if b["区間の種別"] != "労働" and s is not None and e is not None:
-            if not any(x <= s and (y is None or e <= y) for x, y in 労働 if x is not None):
-                errs.append(f"区間 {b['区間の番号']}（{b['区間の種別']}）が労働の区間の外")
-    for (s1, e1), (s2, e2) in zip(労働, 労働[1:]):
-        if e1 is None or (s2 is not None and s2 < e1):
-            errs.append("労働の区間が重なる")
-    if a["時刻の無い休憩"] != "" and any(b["区間の種別"] == "休憩" for b in bs):
-        errs.append("時刻の無い休憩と休憩の区間が同じ日にある")
-    if a["時刻の無い労働時間"] != "" and 労働:
-        errs.append("時刻の無い労働時間と労働の区間が同じ日にある")
-    if (a["日の種類"] in ("勤務", "休日勤務") and not 労働 and a["時刻の無い労働時間"] == "" and a["働いた場所"] != "みなし"
-            and not (a["日の種類"] == "勤務" and "定時扱い" in a["印"].split("、"))):
-        # 定時扱いの勤務の日は時刻が無くてよい（芯/集計 が会社の所定の始業〜終業か日の所定から数える）
-        errs.append("勤務の日に労働の区間も時刻の無い労働時間も無い")
-    if a["日の種類"] not in ("勤務", "休日勤務") and 労働:
-        errs.append(f"日の種類「{a['日の種類']}」の日に労働の区間がある")
-    if a["休暇の種類"] and not a["休暇の単位"]:
-        errs.append("休暇の種類があるのに単位が無い")
-    if a["休暇の単位"] == "時間" and a["休暇の時間"] == "":
-        errs.append("時間の休暇に時間が無い")
-    if a["休暇の種類"] == "代休" and not a["代休の相手の日"]:
-        errs.append("代休の相手の日が無い")
-    return errs
-
-
 # ---- 材料 → 表 A・B ----
 def 仕上げる(材料たち: list[日の材料], 文脈: 文脈, 原本の種別: str) -> 結果:
     """材料を表 A・B にする。原本に在る日だけを置く（原本に無い日の行を作らず、事実も要確認も決めない＝その日が要るかは締めが決める）。"""
-    assert 原本の種別 in 原本の種別たち
+    # 原本の種別が型の外でも止めない＝読んだ日ごとに項目・値・許す語を名指す理由を置く（その人は止まった）
+    種別の外 = [] if 原本の種別 in 原本の種別たち else [外の値("原本の種別", 原本の種別, 原本の種別たち)]
     寄せ: dict = {}
     for m in 材料たち:
         no = NOを引く(m, 文脈)
@@ -752,6 +705,7 @@ def 仕上げる(材料たち: list[日の材料], 文脈: 文脈, 原本の種�
     広げない = _日付の無い列の答えで広がる物(読んだ日, 文脈)
     for no, d, m, a, bs, 理由 in 読んだ日:
         理由 = _日の答えを当てる(理由, a, bs, no, m.勤怠の表記, d, 文脈, 広げない)
+        理由 = [*種別の外, *理由]
         out.日.append(a)
         out.区間 += bs
         if no.startswith("仮:"):
@@ -782,12 +736,6 @@ def _行の組みが決まらない印(日たち: dict) -> None:
             m.理由.append(行の組みの理由(名, "退", 字))
             m.備考.append(f"{名}の退 {字}（組が決まらない）")
         m.片打刻 = []
-
-
-def _日またぎの線(勤務の型: str, 文脈: 文脈) -> int:
-    """その日の勤務の型の日またぎの長さの線（分）。型の線が無ければ 長すぎる日またぎ。"""
-    線 = 文脈.型の日またぎの線.get(勤務の型 or "") if isinstance(文脈.型の日またぎの線, dict) else None
-    return max(長すぎる日またぎ, 線) if isinstance(線, int) and not isinstance(線, bool) else 長すぎる日またぎ
 
 
 def _時刻の区間(bs: list, 欄: str) -> dict | None:
@@ -868,6 +816,7 @@ def _日の答えを当てる(理由: list, a: dict, bs: list, no: str, 表記: 
     - 列か時刻を置いた日は表 A・B の形の検査と日またぎの長さの線をもう一度当てる（答えと合わない日は要確認のまま）。
     - 理由がもうその日に無くても、問いの日に名指しで今の行と同じ値を答えた（か確かめた）日は値を変えず印だけ付ける（`_台帳のままと答えた`）。
     - 答えを当てた日は備考に問いの番号と答えを残す（口の出力＝殻が台帳へ書く物に答えの記録が載る。`当てなかった日の答え` が読む）。"""
+    from .決まった形 import 形の検査, 日またぎの照らし  # 照らしの正本（決まった形が口を読むので関数の中で読む）
     答えたち = 文脈.人の値(文脈.日の答え or {}, no, 表記) or []
     当てた, 置いた = [], False
     前の検査 = 形の検査(a, bs, 理由)
@@ -949,13 +898,11 @@ def _日の答えを当てる(理由: list, a: dict, bs: list, no: str, 表記: 
     if 置いた:
         後の検査 = 形の検査(a, bs, 理由)
         理由 = [r for r in 理由 if r not in 前の検査 or r in 後の検査] + [e for e in 後の検査 if e not in 理由]
-        線 = _日またぎの線(a.get("勤務の型", ""), 文脈)
-        for b in bs:
-            s_, e_ = 分(b["始め"]), 分(b["終わり"])
-            if b["区間の種別"] == "労働" and s_ is not None and e_ is not None and e_ > 1440 and e_ - s_ > 線:
-                r = f"出退を日またぎと読むと {時刻(e_ - s_)} になる（長すぎる・線 {時刻(線)}）"
-                if 読みの型(r) not in {読みの型(q) for q in 理由}:
-                    理由.append(r)
+        長さたち = [("出退", e_ - s_) for b in bs if b["区間の種別"] == "労働"
+                  for s_, e_ in [(分(b["始め"]), 分(b["終わり"]))] if s_ is not None and e_ is not None and e_ > 1440]
+        for r in 日またぎの照らし(長さたち, a.get("勤務の型", ""), 文脈):
+            if 読みの型(r) not in {読みの型(q) for q in 理由}:
+                理由.append(r)
     a["備考"] = "、".join(dict.fromkeys(w for w in [*a["備考"].split("、"), *当てた] if w))
     return 理由
 
@@ -988,6 +935,7 @@ def 当てなかった日の答え(文脈: 文脈, 日たち) -> list[str]:
 
 
 def _一日(m: 日の材料, no: str, d: str, 文脈: 文脈, 種別: str):
+    from .決まった形 import 形の検査, 日またぎの照らし  # 照らしの正本（決まった形が口を読むので関数の中で読む）
     f = dict(m.事実)
     印 = list(m.印)
     理由 = list(m.理由)
@@ -997,10 +945,7 @@ def _一日(m: 日の材料, no: str, d: str, 文脈: 文脈, 種別: str):
     型 = 文脈.人の値(文脈.人の型, no, m.勤怠の表記)
     if 型 and not f.get("勤務の型"):
         f["勤務の型"] = 型
-    線 = _日またぎの線(f.get("勤務の型") or "", 文脈)
-    for 名, 長さ in m.日またぎ:
-        if 長さ > 線:
-            理由.append(f"{名}を日またぎと読むと {時刻(長さ)} になる（長すぎる・線 {時刻(線)}）")
+    理由 += 日またぎの照らし(m.日またぎ, f.get("勤務の型") or "", 文脈)
     労働がある = any(z[0] == "労働" for z in m.区間) or f.get("時刻の無い労働時間", "") != ""
     シフト = 文脈.シフトか(f.get("勤務の型") or "", no, m.勤怠の表記) and not 所定が無い
     # 所定の無い人に休日勤務は無い。シフトの人は勤務した日が所定の日（働いた日は勤務・働かない日は休日）

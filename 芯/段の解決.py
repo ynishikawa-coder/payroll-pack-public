@@ -10,20 +10,17 @@ from __future__ import annotations
 段の狭い順 = ("人", "勤務の型", "会社", "事務所")   # 細かい方が勝つ（段で引く・段で重ねる＝`解く` の 決まり の重ね方の正本）
 
 
-def 空(v) -> bool:
-    return v is None or (isinstance(v, str) and not v.strip())
+from 芯.字 import 空   # 空の判定の正本（写しを持たない）
 
 
 def 人の型(書いた型, 型の名たち) -> str | None:
     """その人の勤務の型の名（型の決め方の正本＝解く・質問と回答 がここを呼ぶ）。社員の 勤務の型 に書いた名が
-    在ればそれ。空なら会社の型が 1 つだけの時その型・型の無い会社は ""。空で型が 2 つ以上なら決まらない＝None。"""
+    在ればそれ・型の無い会社は ""。空で会社に型が在れば決まらない＝None（型が 1 つだけでもその型と見当を付けない。
+    その人の型は 調べの記録 の行〔段＝人・項目＝社員.勤務の型〕で決める）。"""
     書いた = "" if 書いた型 is None else str(書いた型).strip()
     if 書いた:
         return 書いた
-    名たち = list(dict.fromkeys(型の名たち))
-    if len(名たち) == 1:
-        return 名たち[0]
-    return "" if not 名たち else None
+    return "" if not list(型の名たち) else None
 
 
 def 段で引く(名: str, 段の値: dict[str, dict], 辞書: dict | None = None) -> object | None:

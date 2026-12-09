@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -187,9 +186,10 @@ def main(argv: list[str] | None = None) -> int:
         return 止める("標準入力が JSON で読めない")
     if not isinstance(足す, dict):
         return 止める("標準入力は JSON の物（{…}）で渡す")
-    根 = a.根 or os.environ.get(drive口.根の変数名の既定)
-    if not 根:
-        return 止める(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+    try:
+        根 = 置.根を受け取る(a.根)
+    except 置.引けない as e:
+        return 止める(f"根: {e}")
     引数 = {"会社": a.会社, "組": a.組, "最初の支給月": a.最初の支給月}
     段 = "Drive を開く"
     try:

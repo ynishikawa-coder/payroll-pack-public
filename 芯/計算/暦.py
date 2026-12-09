@@ -40,6 +40,15 @@ def 月を足す(年: int, 月: int, n: int) -> tuple[int, int]:
     return k // 12, k % 12 + 1
 
 
+def 日に月を足す(d: date, n: int, 無い日は末: bool = True) -> date | None:
+    """d の n か月後の同じ日。その月にその日が無ければ 月末（無い日は末）か None。"""
+    y, m = 月を足す(d.year, d.month, n)
+    末 = calendar.monthrange(y, m)[1]
+    if d.day > 末 and not 無い日は末:
+        return None
+    return date(y, m, min(d.day, 末))
+
+
 def 日にする(年: int, 月: int, 日) -> date:
     末 = calendar.monthrange(年, 月)[1]
     if str(日).strip() == "末":

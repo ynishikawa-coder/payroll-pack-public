@@ -1,16 +1,10 @@
 """`休日.法定休日の決め方` を字だけ（`4週4休`）で書いても、項目の辞書の書き方（`4 週 4 休（起算日つき）`）と同じに読み、起算日を聞く。"""
-import importlib.util
-from pathlib import Path
-
-根 = Path(__file__).resolve().parents[2]
-_spec = importlib.util.spec_from_file_location("初期設定_始める_4週の起算日", 根 / "初期設定" / "始める.py")
-始める = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(始める)
+from 初期設定 import 決まりを集める as 集め
 
 
 def _起算日を聞くか(書き方):
     入力 = {"会社の値": {"休日.法定休日の決め方": 書き方}}
-    return any(q["項目"] == "休日.4週の起算日" for q in 始める.足りない値(入力))
+    return any(q["項目"] == "休日.4週の起算日" for q in 集め.網(入力)["欠け"])
 
 
 def test_どの書き方でも起算日を聞く():

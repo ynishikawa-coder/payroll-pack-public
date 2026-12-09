@@ -15,11 +15,12 @@
 from __future__ import annotations
 
 import re
-import unicodedata
+from 芯.字 import そろえる as _字をそろえる   # NFKC の字のそろえ方の正本（写しを持たない）
 
 形たち = ("殻", "比べる", "中", "置き場", "年月")
 _読める形 = re.compile(r"(\d{4})(?:(?:[./-]|年)(\d{1,2})月?(?:支給.*)?|(\d{2}))")
 _置き場の形 = re.compile(r"(\d{4})\.(\d{2})支給（(\d{1,2})月分）")
+_保険料の月の形 = re.compile(r"(\d{4})(?:[./-]|年)(\d{1,2})月?分")
 
 
 def 字にする(年: int, 月: int, 形: str = "中", 賞与: bool = False, 月分: int | None = None) -> str:
@@ -50,7 +51,7 @@ def 読む(v) -> tuple[int, int] | None:
     """支給月の字（上の読める字）→ (年, 月)。読めなければ None。"""
     if v is None:
         return None
-    m = _読める形.fullmatch("".join(unicodedata.normalize("NFKC", str(v)).split()))
+    m = _読める形.fullmatch(_字をそろえる(v, 大小も=False))
     月 = m and int(m[2] or m[3])
     if not m or not 1 <= 月 <= 12:
         return None
@@ -112,3 +113,14 @@ def 殻の字へ(v) -> str:
     """台帳・マスタの行へ書く字: 中の字 `YYYY-MM` なら殻の字 `YYYY.MM支給` に。ほかの字（もう殻の字・空）はそのまま。"""
     s = "" if v is None else str(v).strip()
     return そろえる(s, "殻") if その形か(s, "中") else s
+
+
+def 保険料の月を読む(v) -> tuple[int, int] | None:
+    """変更の記録の 適用支給月 に保険料の月で書いた字（`YYYY.MM分`・`YYYY年M月分`・全角も）→ (年, 月)。
+    印（分）の無い字・支給月の字（`YYYY.MM支給`）は None＝古い書き方か区別が無い（呼ぶ側が止めて問う）。"""
+    if v is None:
+        return None
+    m = _保険料の月の形.fullmatch(_字をそろえる(v, 大小も=False))
+    if not m or not 1 <= int(m[2]) <= 12:
+        return None
+    return int(m[1]), int(m[2])

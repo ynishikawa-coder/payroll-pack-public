@@ -7,7 +7,7 @@
 | 物 | 中身 | 窓に届く道 |
 |---|---|---|
 | `決まり.md` | 給与の窓が常に守る線 | `scripts/差し込む.py inject` を SessionStart の hook が呼んで差し込む（hook の登録は同じ plugin の hooks の dir に置く） |
-| `skills/payroll-steps/SKILL.md` | 毎月の手順（0 初期設定・1 材料をそろえる・2 給与計算の 3 段と 済み） | skill（呼び名 `payroll-agent:payroll-steps`） |
+| `skills/payroll-steps/SKILL.md` | 毎月の手順（月の進みは管理表の 9 工程だけが持つ。形の変わる版の後の「埋める」と、見出しの 0 初期設定・1 材料をそろえる・2 給与計算・済み、問いと確認ページの手順） | skill（呼び名 `payroll-agent:payroll-steps`） |
 | `口の一覧.md` | 各社の側が満たす口（名・渡す物・返す物・守る事） | 手順と決まりが口の名で指す |
 | `hooks/` | 起動時の差し込みの登録（SessionStart だけ） | hook |
 | `scripts/差し込む.py` | 決まりを差し込む口 | hook が呼ぶ |

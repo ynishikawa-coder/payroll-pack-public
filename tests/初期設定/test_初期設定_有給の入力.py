@@ -32,6 +32,13 @@ from 入口.口 import 文脈  # noqa: E402
 C = "C1"
 支給月 = "2027.02支給"
 
+def _種の形(x):
+    """問いの種の形: 何が無いか・確認範囲・根拠 が在り、質問（問いの文）は持たない（文は LLM が書く）。"""
+    s = x.get("種") or {}
+    return ("問い" not in x and "質問" not in s and s.get("何が無いか") and s.get("確認範囲")
+            and all({"資料", "場所", "原文"} <= set(g) for g in s.get("根拠") or [None]))
+
+
 
 def _タブ(社員=None):
     会社 = [{"会社": C, "項目": k, "今の値": v, "適用開始": ""} for k, v in
@@ -324,7 +331,7 @@ def test_有給の出す行は関所を通った物しか受けない(tmp_path):
 def test_読めない週の所定は段の解決が仮と問い_有給の問いと同じ字(tmp_path):
     r, y, 表, 通 = _関所まで(tmp_path, 型={"時間.週の所定": "18h"})
     段の仮 = [q for q in r["仮の値"] if q["項目"] == "時間.週の所定" and q["NO"] == "0002"]
-    assert len(段の仮) == 1 and "18h" in 段の仮[0]["問い"]   # 知らせだけで黙って通さない
+    assert len(段の仮) == 1 and _種の形(段の仮[0]) and "18h" in 段の仮[0]["種"]["何が無いか"]   # 知らせだけで黙って通さない
     assert any("時間.週の所定" in t and "18h" in t for t in r["知らせ"])
     assert "時間.週の所定" not in next(p for p in y["入力"]["人"] if p["NO"] == "0002")
     問い = [q for q in 表["問い"] if "NO 0002" in q["答えで変わる項目と人"]]

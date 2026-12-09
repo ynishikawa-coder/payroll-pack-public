@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def _仕():
-    s = importlib.util.spec_from_file_location("試_未決の仕分け_値で照らす", 根 / "初期設定" / "未決の仕分け.py")
+    s = importlib.util.spec_from_file_location("試_未決の仕分け_値で照らす", 根 / "初期設定" / "段の解決.py")
     m = importlib.util.module_from_spec(s)
     s.loader.exec_module(m)
     return m

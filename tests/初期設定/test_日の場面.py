@@ -1,7 +1,7 @@
 """発生時確認は、観測できた日だけで判断する（小さい作り物の勤怠）。"""
 import pytest
 
-from 初期設定 import 日の場面 as 場面
+from 初期設定 import 段の解決 as 場面   # 日の場面の節
 
 
 def _日(**kw):

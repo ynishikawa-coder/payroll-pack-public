@@ -13,7 +13,7 @@
 """
 from __future__ import annotations
 
-from 入口 import 口
+from 入口 import 口, 決まった形
 from 芯.字 import 会社の照らし字, 同じ会社か  # (会社の照らしの正本)
 
 移行 = "移行"   # 原本の種別の語（型.json の「原本の種別」の 種類 に在る。無ければ読み込みで止まる）
@@ -94,7 +94,7 @@ def 照らす(勤怠, 勤怠の区間) -> dict:
             continue
         区の日.setdefault(k, []).append(b)
     for k, r in 鍵たち.items():
-        for e in 口.形の検査(r, 区の日.get(k, [])):
+        for e in 決まった形.形の検査(r, 区の日.get(k, [])):
             誤り.append(f"NO {k[0]} {k[1]}: {e}")
     if 誤り:
         raise 移行の誤り(f"{会社} の {支給月} の移行の勤怠を受けない: " + "／".join(誤り))

@@ -5,12 +5,10 @@
   - 今の commit に印が付いている → その印 vX.Y.Z
   - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
   - 印が手元に無い（印を取らずに作った clone） → origin から印を 1 回取ってから読む（止めない）
-  - 版上げは Drive の版の印から後に変わった手順だけを当てる（形の版から変わった物）
   - git が無い・取っても印が読めない（git の無い写し・origin に届かない） → 空（版を読めないとして読む所が止める・CHANGELOG.md へは戻らない）
 
   python3 -m 出口.版の口 版                    # パックの版
   python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
-  python3 -m 出口.版の口 形の行 [--先 SHA]     # その中の「Drive の形が変わる」の行（初期設定/型の口.形が変わる印）
 """
 from __future__ import annotations
 
@@ -55,25 +53,6 @@ def _describe(*引数: str) -> str:
     return (_git("describe", *引数) or "").strip()
 
 
-def 形の版から変わった物(形の版: str, *置き場: str) -> set[str] | None:
-    """形の版 vX.Y を最初に出した印（vX.Y.* の一番前）から今の手元（書きかけ・まだ git に無い file も）までに、置き場（根からの道・いくつでも・無ければ repo の全部）
-    の下で変わった file の道。印が手元に無ければ origin から 1 回取って読む。形の版でない・印も git も読めなければ None
-    （呼ぶ側は全部を変わった物として読む）。版上げが Drive の版より後の手順だけを当てる元（道具/移しの点検.当てる段）。"""
-    if not re.fullmatch(r"v\d+\.\d+", str(形の版)):
-        return None
-    def 印():
-        t = [x for x in (_git("tag", "-l", f"{形の版}.*", "--sort=v:refname") or "").split() if _印の形.match(x)]
-        return t[0] if t else ""
-    基 = 印() or (_印を取る() and 印())
-    if not 基:
-        return None
-    差 = _git("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", 基, "--", *置き場)
-    新 = _git("-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", "--", *置き場)
-    if 差 is None or 新 is None:
-        return None
-    return {x for x in (差 + 新).splitlines() if x.strip()}
-
-
 def 前の版の印(先: str = "HEAD") -> str:
     """先（commit）から辿れる一番新しい版の印 vX.Y.Z。印が無い・git が読めない（浅い clone・公開の写し）は空。"""
     d = _describe("--tags", "--abbrev=0", "--match", _印を探す, 先)
@@ -114,7 +93,7 @@ def 足した断片の行(先: str = "HEAD", 基: str | None = None) -> list[tup
 
 
 def 足した形の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[str, str, str]]:
-    """足した断片の行のうち、頭が「Drive の形が変わる」の印（初期設定/型の口.形が変わる印）の行。"""
+    """つなぎ（初期設定/型の口 が呼ぶのを外すまで）: 足した断片の行のうち、頭が 初期設定/型の口.形が変わる印 の行。"""
     from 初期設定 import 型の口
     return [x for x in 足した断片の行(先, 基) if x[2].startswith(型の口.形が変わる印)]
 
@@ -122,13 +101,13 @@ def 足した形の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[
 def main(argv: list[str]) -> int:
     import 口の引数   # 使い方の誤りは終わりの値 64
     ap = 口の引数.引数の読み(prog="出口.版の口")
-    ap.add_argument("する", choices=("版", "足した行", "形の行"))
+    ap.add_argument("する", choices=("版", "足した行"))
     ap.add_argument("--先", default="HEAD")
     a = ap.parse_args(argv)
     if a.する == "版":
         print(パックの版())
         return 0
-    for x in (足した形の行 if a.する == "形の行" else 足した断片の行)(a.先):
+    for x in 足した断片の行(a.先):
         print("\t".join(x))
     return 0
 

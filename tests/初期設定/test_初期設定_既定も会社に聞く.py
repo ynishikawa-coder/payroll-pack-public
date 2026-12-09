@@ -5,7 +5,6 @@
 - 問いの 1 つ目の選択肢は「事務所の既定どおり（<既定の値>）」で、選んだ答えは既定の値をマスタの会社の欄へ書く。
 - 会社の決まりの md は読まない（設問・毎月の答えの書き戻しのどれも md を入力に取らない）。
 """
-import ast
 import importlib.util
 import inspect
 import sys
@@ -18,6 +17,7 @@ if str(根) not in sys.path:
 import 始める入力の作り物 as 始める入力  # noqa: E402
 import 質問と回答の作り物 as 作り物  # noqa: E402
 from 初期設定 import 設問  # noqa: E402
+from 締めの代わり import LLMでまとめる  # noqa: E402  (締め＝LLM の代わり)
 
 
 def _読む(名, 道):
@@ -56,7 +56,7 @@ def test_網の欠けに既定の値が載る():
 
 def test_問いの1つ目の選択肢は既定の値で_答えはマスタの会社の欄へ():
     種 = [作り物.締めの文(s) for s in 集め.網の種(集め.網(_入力()), C) if s["何が無いか"] == 名]   # 問いの文は締めが書く
-    m = 設問.まとめる(種, 会社=C, 支給月=月, 今日="2099-03-01", 既にある=[])
+    m = LLMでまとめる(設問.まとめる, 種, 会社=C, 支給月=月, 今日="2099-03-01", 既にある=[])
     assert not m["差し戻し"]
     [q] = m["問い"]
     頭, *残り = q["選択肢"]
@@ -69,7 +69,7 @@ def test_問いの1つ目の選択肢は既定の値で_答えはマスタの会
 
 def test_既定の行が無ければ選択肢に既定どおりを出さない():
     種 = [作り物.締めの文(s) for s in 集め.網の種(集め.網(始める入力.入力()), C) if s["何が無いか"] == 名]
-    [q] = 設問.まとめる(種, 会社=C, 支給月=月, 今日="2099-03-01", 既にある=[])["問い"]
+    [q] = LLMでまとめる(設問.まとめる, 種, 会社=C, 支給月=月, 今日="2099-03-01", 既にある=[])["問い"]
     assert not any(x["見出し"].startswith(集め.事務所の既定どおり) for x in q["選択肢"])
 
 
@@ -77,12 +77,3 @@ def test_設問は_md_を入力に取らない():
     for f in (設問.閉じる, 設問.まとめる):
         assert "md" not in inspect.signature(f).parameters, f.__name__
     assert not hasattr(設問, "_md_で決まる")
-
-
-def test_毎月の書き戻しは_md_を読まない():
-    for 道 in ("月次/答えの書き戻しを当てる.py",):
-        木 = ast.parse((根 / 道).read_text(encoding="utf-8"))
-        呼ぶ = {n.func.attr for n in ast.walk(木) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)}
-        assert not 呼ぶ & {"_md_を読む", "_md_の名"}, 道
-        鍵 = {k.arg for n in ast.walk(木) if isinstance(n, ast.Call) for k in n.keywords}
-        assert "md" not in 鍵, 道

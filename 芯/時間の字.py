@@ -13,9 +13,9 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from 芯.字 import そろえる   # NFKC の字のそろえ方の正本（写しを持たない）
 
 
 class 読めない時間の字(ValueError):
@@ -29,8 +29,7 @@ _語 = re.compile(r"(?:(\d+(?:\.\d+)?)時間)?(?:(\d+(?:\.\d+)?)分)?")
 _数 = re.compile(r"\d+(?:\.\d+)?|\.\d+")
 
 
-def 空か(v) -> bool:
-    return v is None or (isinstance(v, str) and not v.strip())
+from 芯.字 import 空 as 空か   # 空の判定の正本（写しを持たない）
 
 
 def 分(v) -> Fraction | None:
@@ -51,7 +50,7 @@ def 分(v) -> Fraction | None:
         if not v.is_finite() or v < 0:
             raise 読めない時間の字(f"有限の 0 以上の数でない: {v}")
         return Fraction(v) * 60
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split())
+    s = そろえる(v, 大小も=False)
     m = _時と分.fullmatch(s)
     if m:
         return Fraction(int(m.group(1)) * 60 + int(m.group(2)))
@@ -64,6 +63,20 @@ def 分(v) -> Fraction | None:
         except InvalidOperation:   # 正規表現で数の形だけを通すので起きない（念のため黙って通さない）
             pass
     raise 読めない時間の字(f"時間の字として読めない: {v!r}（{書き方}）")
+
+
+_時刻 = re.compile(r"(-?)(\d+):([0-5]\d)")
+
+
+def 時刻の分(v, 負も: bool = False) -> int:
+    """時刻・時間の `h:mm`（`22:00`・`29:00`・`161:20`。全角も）→ 0:00 からの分の整数。h:mm でなければ 読めない時間の字（ValueError）。
+    負も=True は頭の `-` を負の分に読む（委託の差し引きの欄）。h:mm の読みの正本（写しを持たない）。"""
+    s = そろえる(v, 大小も=False)
+    m = _時刻.fullmatch(s)
+    if not m or (m.group(1) and not 負も):
+        raise 読めない時間の字(f"時刻の形でない（h:mm）: {v!r}")
+    x = int(m.group(2)) * 60 + int(m.group(3))
+    return -x if m.group(1) else x
 
 
 def 時間(v) -> Fraction | None:
@@ -86,7 +99,7 @@ def 字にする(v) -> str:
     """セルの値の字（Sheets の数のセルの float は repr・Decimal は str・空白を落とし NFKC）。照らしの字をそろえる所はこれを通す。"""
     if isinstance(v, float):
         v = repr(v)
-    return "".join(unicodedata.normalize("NFKC", str(v if v is not None else "")).split())
+    return そろえる(v, 大小も=False)
 
 
 def 時と分の取り違え(v) -> tuple[int, int] | None:

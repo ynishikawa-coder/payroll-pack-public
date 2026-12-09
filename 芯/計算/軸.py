@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from .形 import 丸める, 数
+from .形 import 丸める, 数, 在れば
 
 日の種類たち = ("平日", "所定休日", "法定休日", "祝日")
 法の区分たち = ("所定内", "法定内", "法定外", "60時間超")
@@ -29,8 +29,8 @@ class 式が無い(Exception):
 # ---------------- 軸1 量の絞り込み ----------------
 
 def _分(s) -> int:
-    h, m = str(s).strip().replace("：", ":").split(":")
-    return int(h) * 60 + int(m)
+    from 芯 import 時間の字   # h:mm の読みの正本（写しを持たない）
+    return 時間の字.時刻の分(s)
 
 
 def 時間帯を読む(s: str) -> list[tuple[int, int]]:
@@ -178,7 +178,7 @@ def 単価を引く(名: str, 単価の表: dict, 値たち: dict, _道: tuple =
     x = r.式()
     if r._見る() is not None:
         raise 式が無い(f"単価:{名} の式「{e['式']}」が読めない")
-    return 丸める(x, e.get("丸め") or "しない")
+    return 丸める(x, 在れば(e, "丸め", "しない"))   # 単価の式の 丸め の空＝丸めない（項目.単価 の列の空の意味）
 
 
 def 日ごとに丸めて足す(単価: Decimal, 日ごとの時間: list, 率: Decimal, 丸め: str) -> Decimal:

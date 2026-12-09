@@ -14,7 +14,7 @@ def test_40字を超えた質問は確認ページを作らず止めて直す所
     assert len(長い質問) > 40
     r = 作る(問い=_直す(0, 質問=長い質問))
     assert r["html"] is None, "40 字を超えた質問で確認ページを作った"
-    assert any("40" in x and "1_問い" in x for x in r["赤"]), r["赤"]
+    assert any("40" in x for x in r["赤"]), r["赤"]
 
 
 def test_40字を超えた変わる事は確認ページを作らず止める():

@@ -183,7 +183,8 @@ def test_Driveの返りが遅く落ち着く秒を越え続ければ止まる():
 
 
 def test_札を置く根が環境に無ければ止まる(monkeypatch):
-    monkeypatch.delenv("PAYROLL_OFFICE_ROOT_ID", raising=False)
+    monkeypatch.delenv("PAYROLL_WRITE_LOCK_ROOT_ID", raising=False)
+    monkeypatch.setenv("PAYROLL_OFFICE_ROOT_ID", "事務所の根")   # 事務所の根が在っても札の置き場へ代えない
     with pytest.raises(札が取れない):
         環境の根()
 

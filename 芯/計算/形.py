@@ -8,11 +8,11 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from fractions import Fraction
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from 芯.字 import そろえる   # NFKC の字のそろえ方の正本（写しを持たない）
 
 確定 = "確定"
 確認済 = "確認済"
@@ -20,12 +20,63 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_DOWN, ROUND_HALF_UP, 
 
 
 class 形の誤り(ValueError):
-    """渡された値が形に合わない（呼ぶ側を直す）。"""
+    """渡された値が形に合わない（呼ぶ側を直す）。読めなかった値の名が分かる時は 名 に持つ（止めた人の足りない物の項目に出す）。"""
+
+    def __init__(self, *a, 名: str | None = None):
+        super().__init__(*a)
+        if 名 is not None:
+            self.名 = str(名)
+
+
+class 空の値(形の誤り):
+    """計算が読んだ値が空（無い・None・空の字）。既定・見当へ黙って倒さず、読んだ所でその人を止める（除いた人へ 名 を出す）。"""
+
+    def __init__(self, 名: str):
+        self.名 = str(名)
+        super().__init__(f"{名} が空（読んだ所で止めた・既定で埋めない）")
+
+
+class 空白だけの字(空の値):
+    """空白だけの字（全角の空白・改行だけを含む）。書き忘れか崩れか決まらない＝空と同じに止め、名で分けて問う。"""
+
+    def __init__(self, 名: str, 字: str):
+        形の誤り.__init__(self, f"{名} が空白だけの字（{字!r}）")
+        self.名 = str(名)
+
+
+from 芯.字 import 空 as 空の字か   # 空の判定の正本（在れば と 要る が同じ 1 つの決まりで見る）
+
+
+def 在れば(v, 名: str, 既=None):
+    """空が意味を持つ値（退職日が無い＝退職していない・その行に条件が無い など）だけの読み。空なら 既 を返し止めない。
+    空に意味の無い値は 要る で読む（既定で黙って進む道は、この関数の呼ぶ所に意味が書いてある所だけ）。"""
+    f = getattr(v, "在れば", None)
+    if callable(f):
+        return f(名, 既)
+    x = v.get(名) if isinstance(v, dict) else None
+    return 既 if 空の字か(x) else x
+
+
+def 月の数字(勤怠: dict, 語: str, 既=None):
+    """月の数字（勤怠の語 → (値, 状態, 問い)）の値だけの読み。語が無い・値が空なら 既。
+    行を出すか・知らせるか の分かれ道だけが読む（額に使う所は 支給控除.勤怠の数 が確定かを照らし、空・無い語で人を止める）。"""
+    x = 勤怠.get(語)
+    return 既 if not x or 空の字か(x[0]) else x[0]
+
+
+def 要る(v, 名: str):
+    """計算が値を読む口: 空なら 空の値、空白だけの字なら 空白だけの字 で止める（一人.計算 の口がその人を止め、名を除いた人へ）。"""
+    x = v.get(名) if isinstance(v, dict) else None
+    if isinstance(x, str) and x and not x.strip():
+        raise 空白だけの字(名, x)
+    if 空の字か(x):
+        raise 空の値(名)
+    return x
 
 
 def 数(v, 名: str = "値") -> Decimal | None:
     """Decimal・int・数の字を Decimal に。空は None。float と有限でない数（Infinity・NaN）は受けない。"""
-    if v is None or (isinstance(v, str) and not v.strip()):
+    if 空の字か(v):
         return None
     if isinstance(v, bool) or isinstance(v, float):
         raise 形の誤り(f"{名} は Decimal・int・字で渡す（{type(v).__name__} は受けない）: {v!r}")
@@ -81,7 +132,7 @@ def 日付にそろえる(v) -> str | None:
     """日付の字（`2025-08-01`・`2025/8/1`・全角）→ `YYYY-MM-DD`。読めない・無い日は None（芯/設定 の形 日付 の字の読み方の正本）。"""
     if isinstance(v, date):
         return v.isoformat()
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split())
+    s = そろえる(v, 大小も=False)
     m = re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
     if not m:
         return None
@@ -93,7 +144,7 @@ def 日付にそろえる(v) -> str | None:
 
 def 日数にそろえる(v, 整数: bool = False) -> str | None:
     """日数の字（`8`・`8日`・`8.5`・`3.0`）→ 数の字（`8`・`8.5`・`3`）。負・読めない・整数が要る所の端数は None（形 日数 の正本）。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split()).removesuffix("日")
+    s = そろえる(v, 大小も=False).removesuffix("日")
     if not re.fullmatch(r"\d+(\.\d+)?", s):
         return None
     x = Decimal(s)
@@ -173,7 +224,7 @@ def 区分を読む(v) -> frozenset | None:
     `＋` で並べた語は併せ持つ（今は `役員＋委託の併用` だけ）。
     空は空の組（既定の 社員 は 要る値 が埋める）。知らない語・併せ持てない組は None（読めない＝要る値 が足りない物にして止める・
     入口の文脈 が勤怠を取るか決めずに名指しで止める）。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v if v is not None else "")).split())
+    s = そろえる(v, 大小も=False)
     s = s.replace("+", "＋").replace("(", "（").replace(")", "）")
     if s.endswith("）") and "（" in s and not s.startswith("（"):
         s = s.split("（", 1)[0]
@@ -397,7 +448,11 @@ class 帳:
     項目: dict = field(default_factory=dict)
 
     def 置く(self, 名: str, v: Decimal | None, 出所: str = "", 理由たち=()):
-        self.項目[名] = 値(v, 出所, tuple(dict.fromkeys(理由たち)))
+        一つずつ = []   # 理由は足りない物（dict＝hash できない）も持つので並びのまま重ねずに
+        for r in 理由たち:
+            if r not in 一つずつ:
+                一つずつ.append(r)
+        self.項目[名] = 値(v, 出所, tuple(一つずつ))
         return self.項目[名]
 
     def 足し合わせ(self, 名: str, 元たち, 符号=None, 出所: str = ""):
