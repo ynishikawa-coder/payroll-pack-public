@@ -7,6 +7,7 @@
 """
 from 作る_計算 import 人, 決まり, 値たち, 置き場
 from 芯.計算 import 賞与を計算する
+from tests.conftest import 固定月給の判定の表  # noqa: E402
 
 k = ("C1", "0001")
 
@@ -16,7 +17,7 @@ def _賞与(tmp_path, 計算期間, 前月=None, 欄="甲", 額=2400000, 渡す=
     return 賞与を計算する([{"会社": "C1", "NO": "0001", "額": 額, "原本の名前": "作り物"}], 支給日="2027-02-26",
                        決まり={k: 決まり()}, 人={k: u},
                        前月の課税対象額={k: 前月}, 前の標準賞与額={k: 0},   # 前月の給与なしは値 None
-                       計算期間=({k: 計算期間} if 計算期間 is not None else {}) if 渡す else None, 置き場=置き場(tmp_path))
+                       計算期間=({k: 計算期間} if 計算期間 is not None else {}) if 渡す else None, 置き場=置き場(tmp_path), 固定月給の判定=固定月給の判定の表({k: 決まり()}, {k: u}))
 
 
 def _源泉(r):

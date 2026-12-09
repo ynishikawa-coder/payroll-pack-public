@@ -14,6 +14,7 @@ if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
 from 芯.計算 import 計算する  # noqa: E402
+from tests.conftest import 固定月給の判定の表  # noqa: E402
 
 # 並走の窓 W2 の 法の表/法の線.json と同じ形（1 行＝1 つの線・鍵 `線`）。`社保の年齢` は W2 の表にまだ無い（PR の「他の窓へ回す」）
 法の線の行 = {
@@ -117,7 +118,7 @@ def 回す(tmp, 支給月="2027-02", 決=None, 人の値=None, 上書き=None, �
     return 計算する(月の数字(支給月, 上書き=上書き, 状態=状態),
                    決まり={("C1", "0001"): 決 if 決 is not None else 決まり()},
                    人={("C1", "0001"): 人の値 if 人の値 is not None else 人()},
-                   入力=入力, 置き場=置き場(tmp))
+                   入力=入力, 置き場=置き場(tmp), 固定月給の判定=固定月給の判定の表({("C1", "0001"): 決 if 決 is not None else 決まり()}, {("C1", "0001"): 人の値 if 人の値 is not None else 人()}))
 
 
 def 値たち(結果):

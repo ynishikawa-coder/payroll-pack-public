@@ -28,6 +28,7 @@ if str(根) not in sys.path:
 
 from 芯 import 設定  # noqa: E402
 from 作る_ルール import 縦へ  # noqa: E402
+from tests.conftest import 一人の固定月給の判定  # noqa: E402
 
 
 def _読む(名, 道):
@@ -134,7 +135,7 @@ def test_芯の集計が読む名は空なら足りない(名):
 
 def test_空の標準のある名は空でも止めない():
     名 = "割増.月の残業の所定時間"
-    assert 設定.空の標準(名) and 名 not in 設定.足りない名({}, "集計")
+    assert 設定.空の標準(名) and 名 not in 設定.足りない名({}, "集計", 固定=一人の固定月給の判定({}))
 
 
 @pytest.mark.parametrize("名, どこ", _芯が欠けで止める名())

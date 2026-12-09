@@ -15,6 +15,7 @@ sys.path.insert(0, str(根))
 sys.path.insert(0, str(根 / "tests" / "計算"))
 sys.path.insert(0, str(ここ))
 import 作る_ルール  # noqa: E402
+from tests.conftest import 固定月給の判定の表  # noqa: E402
 _spec = importlib.util.spec_from_file_location("初期設定_段の解決_源泉の報酬", 根 / "初期設定" / "段の解決.py")
 段 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(段)
@@ -88,7 +89,7 @@ def test_段の解決から芯まで通して対象でないの委託だけの�
     決 = 作る_計算.決まり(**{k: v for k, v in r["決まり"][鍵].items() if k.startswith(("委託.", "源泉.", "端数."))})
     人 = 作る_計算.人(**{"人.区分": "委託", "委託.日給": "10000", "委託.時給": "1250"})
     out = 計算する(作る_計算.月の数字(上書き={"出勤日数": "3", "法定休日": "0", "所定休日": "0"}), 決まり={鍵: 決}, 人={鍵: 人},
-               置き場=_報酬の表(作る_計算.置き場(tmp_path)), 支給月="2027-02")
+               置き場=_報酬の表(作る_計算.置き場(tmp_path)), 支給月="2027-02", 固定月給の判定=固定月給の判定の表({鍵: 決}, {鍵: 人}))
     v = {x["項目"]: x["値"] for x in out["行"]}
     assert v["委託分の報酬"] == 30000 and v["委託分の源泉所得税"] == 0 and v["支払合計"] == 30000
     assert out["人の状態"][("2027-02", C, "0001")] == "確認済"

@@ -33,7 +33,7 @@ def _回す(tmp, 決=None, 人の値=None, 月=None, 入力=None, 表=True):
     return 計算する(月の数字() if 月 is None else 月,
                    決まり={鍵: 決 if 決 is not None else 決まり()},
                    人={鍵: 人の値 if 人の値 is not None else 人()},
-                   入力={鍵: 入力} if 入力 else None, 置き場=_報酬の表(置き場(tmp), 表), 支給月="2027-02")
+                   入力={鍵: 入力} if 入力 else None, 置き場=_報酬の表(置き場(tmp), 表), 支給月="2027-02", 固定月給の判定=固定月給の判定の表({鍵: 決 if 決 is not None else 決まり()}, {鍵: 人の値 if 人の値 is not None else 人()}))
 
 
 def _値(r):
@@ -565,6 +565,8 @@ def test_委託の併用の最低賃金は算入しない手当だけを除く(t
 # ---- 受け入れ 3: 区分の語と ＋ の組の全部で、勤怠の要否と役員の扱いが 1 つの関数（芯/形.py）と各所で揃う
 
 from 芯.形 import 区分の語, 勤怠が要るか, 役員の扱いか, 給与の部品  # noqa: E402
+from tests.conftest import 固定月給の判定の表  # noqa: E402
+from tests.conftest import 一人の固定月給の判定  # noqa: E402
 
 _全ての区分 = ["", "取締役", *区分の語, *[f"{a}＋{b}" for a in 区分の語 for b in 区分の語 if a != b]]
 
@@ -588,7 +590,7 @@ def test_区分の全部で勤怠の要否と役員の扱いが1つの関数と�
     from pathlib import Path
     決, 値 = _表の決まり(式), _表の人(区分)
     v = {**決, **値}
-    要る, 品 = 勤怠が要るか(v), 給与の部品(v)
+    要る, 品 = 勤怠が要るか(v, 一人の固定月給の判定(v)), 給与の部品(v)
     # 計算: 勤怠が来ない時に止める（値なしの仮）のは 勤怠が要るか が偽でない人だけ
     r = _回す(tmp_path / "a", 決, 値, 月=[])
     assert (r["行"] == []) == (要る is not False), (区分, 式, r["行"][:3])
