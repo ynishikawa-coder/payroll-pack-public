@@ -1,6 +1,6 @@
 """賞与の 1 回の元を年の台帳「賞与の支給一覧」から読み、`月次.賞与を回す` へ渡す形に直す口（読むだけ・Drive を開かない）。
 
-  o = 月次.賞与の元を読む(表, 会社名, 支給月)   # 表＝台帳_<支給年>「賞与の支給一覧」の get_values（1 行目が見出し）
+  o = 月次.賞与の元を読む(表, 会社名, 支給月)   # 支給月＝芯/支給月の字 が読める字（中 YYYY-MM で渡す）。表＝台帳_<支給年>「賞与の支給一覧」の get_values（1 行目が見出し）
   月次.賞与を回す(支給月, 会社名, タブ, o["支給一覧"], 支給日=o["支給日"], **o["賞与の引数"], …)
 
 列の名と並びは型の口（初期設定/型.json の 台帳_<支給年>「賞与の支給一覧」）から 月次/台帳の形.py を通して引く（ここに写さない）。
@@ -22,13 +22,14 @@ import re
 from datetime import date
 
 from . import 台帳の形 as 形   # 月次/__init__.py が先に読んだ同じ物（月次_台帳の形）
+from 芯 import 支給月の字   # 支給月の字の正本（読む・比べる・組む）
 from 芯.字 import 同じ会社か as _同社  # 会社の照らしの正本
 
 鍵 = "賞与の支給一覧"
 前月の給与なし = "前月の給与なし"
 _円 = re.compile(r"\d+")
 _日 = re.compile(r"\d{4}-\d{2}-\d{2}")
-_支給月 = re.compile(r"(\d{4})\.(\d{2})支給")
+_行の支給月 = re.compile(r"\d{4}\.\d{2}支給")   # 台帳の行の字の形の照らしだけ（月は 支給月の字 が読む）
 
 
 class 賞与の元の誤り(ValueError):
@@ -46,10 +47,9 @@ def _日付(v: str) -> date | None:
 
 def 読む(表, 会社名: str, 支給月: str) -> dict:
     """台帳「賞与の支給一覧」の get_values → 賞与を回す へ渡す元（形はこの file の頭）。欠け・形の違いは 賞与の元の誤り で止める。"""
-    m = _支給月.fullmatch(str(支給月 or "").strip())
-    if not m or not 1 <= int(m.group(2)) <= 12:
-        raise 賞与の元の誤り(f"支給月 {支給月!r} は `YYYY.MM支給`（賞与を回す に渡す字）で渡す")
-    年月 = f"{m.group(1)}-{m.group(2)}"
+    年月 = 支給月の字.そろえる(支給月, "中")
+    if 年月 is None:
+        raise 賞与の元の誤り(f"支給月 {支給月!r} が支給月の字として読めない（YYYY-MM で渡す）")
     xs = list(表 or ())
     if not xs or not isinstance(xs[0], (list, tuple)) or any(not isinstance(r, (list, tuple)) for r in xs):
         raise 賞与の元の誤り(f"{鍵}: 年の台帳の get_values の形（1 行目が見出しの 2 次元の並び）で渡す（見出しの無い表・dict の並びは読まない）")
@@ -62,10 +62,10 @@ def 読む(表, 会社名: str, 支給月: str) -> dict:
         r = {k: 形.値の字(v).strip() for k, v in r.items()}
         if not _同社(r.get("会社"), 会社名):
             continue
-        if not _支給月.fullmatch(r.get("支給月", "")):
+        if not _行の支給月.fullmatch(r.get("支給月", "")):
             誤り.append(f"{i} 行目: 支給月「{r.get('支給月', '')}」が `YYYY.MM支給` でない")
             continue
-        if r["支給月"] == f"{m.group(1)}.{m.group(2)}支給":
+        if 支給月の字.同じ月か(r["支給月"], 年月):
             行たち.append((i, r))
     if not 行たち and not 誤り:
         raise 賞与の元の誤り(f"{鍵}: 会社 {会社名} の {支給月} の行が無い（支給一覧を台帳に置いてから回す。無い賞与を黙って 0 人で回さない）")
