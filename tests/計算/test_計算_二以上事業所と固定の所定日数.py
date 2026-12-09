@@ -10,6 +10,7 @@ from pathlib import Path
 
 from 作る_計算 import 人, 回す, 決まり, 値たち, 置き場
 from 芯.計算 import 賞与を計算する
+from tests.conftest import 固定月給の判定の表  # noqa: E402
 
 
 def _率(d: Path, 名: str, 月: str, **鍵) -> Decimal:
@@ -78,7 +79,7 @@ def test_賞与は按分しない(tmp_path):
     def 賞与(sub, 人の値):
         return 値たち(賞与を計算する([{"会社": "C1", "NO": "0001", "額": 500000, "原本の名前": "作り物"}], 支給日="2027-02-26",
                                  決まり={k: 決まり()}, 人={k: 人の値}, 前月の課税対象額={k: 300000},
-                                 前の標準賞与額={k: 0}, 置き場=置き場(tmp_path / sub), 計算期間={k: 6}))
+                                 前の標準賞与額={k: 0}, 置き場=置き場(tmp_path / sub), 計算期間={k: 6}, 固定月給の判定=固定月給の判定の表({k: 決まり()}, {k: 人の値})))
 
     a, b = 賞与("a", 人()), 賞与("b", 人(**{"社保.二以上事業所の按分": "0.4"}))
     assert {n: a[n] for n in 社保} == {n: b[n] for n in 社保} and a["健康保険"] > 0

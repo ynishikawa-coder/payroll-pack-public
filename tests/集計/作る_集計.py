@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from 芯.集計 import 集計する  # noqa: E402
 from tests.conftest import 作り物の事務所の答え  # noqa: E402
+from tests.conftest import 固定月給の判定の表  # noqa: E402
 
 # 試験で渡す法の線（国が決めた値を引数として渡す。芯のコードには書かない）
 法の線 = {
@@ -53,7 +54,7 @@ def 月(始め=date(2026, 11, 1), 日数=30, 上書き=None):
 
 
 def 数える(A, B, 決まり=None, **他):
-    return 集計する(A, B, 決まり={("作り物の会社", "1"): 決まり or 既定の決まり()}, 法の線=法の線, **他)
+    return 集計する(A, B, 決まり={("作り物の会社", "1"): 決まり or 既定の決まり()}, 法の線=法の線, **他, 固定月給の判定=固定月給の判定の表({("作り物の会社", "1"): 決まり or 既定の決まり()}, None))
 
 
 def 既定の決まり(**足す):

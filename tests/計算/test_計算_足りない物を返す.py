@@ -22,14 +22,17 @@ from 作る_計算 import 月の数字, 決まり, 人, 置き場  # noqa: E402
 from 芯.計算 import 要る値  # noqa: E402
 from 芯.形 import 数  # noqa: E402
 from 芯.計算.支給控除 import 一人  # noqa: E402
+from tests.conftest import 一人の固定月給の判定  # noqa: E402
 
 pytestmark = pytest.mark.既定の答え無し
 
 
 def _計算(決=None, 人の値=None):
-    値たち, 事前 = 要る値.確かめる({**(決 if 決 is not None else 決まり()), **(人の値 or 人())})
+    v = {**(決 if 決 is not None else 決まり()), **(人の値 or 人())}
+    固定 = 一人の固定月給の判定(v)
+    値たち, 事前 = 要る値.確かめる(v, None, 固定)
     x = 一人("2027-02", 値たち, {r["項目"]: (数(r["値"]), "確定", "") for r in 月の数字()}, {},
-            置き場(Path(tempfile.mkdtemp())), 事前)
+            置き場(Path(tempfile.mkdtemp())), 事前, 固定月給=固定)
     return x, x.計算()
 
 
