@@ -5,7 +5,7 @@
   - 今の commit に印が付いている → その印 vX.Y.Z
   - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
   - 印が手元に無い（印を取らずに作った clone） → origin から印を 1 回取ってから読む（止めない）
-  - git が無い・取っても印が読めない（git の無い写し・origin に届かない） → 空（版を読めないとして読む所が止める・CHANGELOG.md へは戻らない）
+  - git が無い・取っても印が読めない（git の無い写し・origin に届かない） → 空（版を読めないとして読む所が止める・ほかの所から版を読み足さない）
 
   python3 -m 出口.版の口 版                    # パックの版
   python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 _根 = Path(__file__).resolve().parent.parent
-_印の形 = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
+版の印の形 = re.compile(r"v(\d+)\.(\d+)\.(\d+)")   # 版の字 vX.Y.Z の形の 1 か所（ほかの読む所はこれを呼ぶ・写さない）
 _印を探す = "v[0-9]*.[0-9]*.[0-9]*"   # git の --match の形（版の印 vX.Y.Z）
 
 
@@ -53,24 +53,40 @@ def _describe(*引数: str) -> str:
     return (_git("describe", *引数) or "").strip()
 
 
+def 出した版か(字) -> bool:
+    """字が出した版の印（vX.Y.Z だけ）か。`+未リリース` 付き・空・形の違う字は False。"""
+    return isinstance(字, str) and 版の印の形.fullmatch(字.strip()) is not None
+
+
+def 版の芯(字) -> str:
+    """字の頭の vX.Y.Z（`+未リリース` などの後ろを除く）。頭が版の形でなければ空。"""
+    m = 版の印の形.match(字) if isinstance(字, str) else None
+    return m.group(0) if m else ""
+
+
+def 版の順(字: str) -> tuple[int, int, int]:
+    """出した版の印 vX.Y.Z の並びの鍵（数で比べる）。"""
+    return tuple(int(x) for x in 版の印の形.fullmatch(字).groups())
+
+
 def 前の版の印(先: str = "HEAD") -> str:
     """先（commit）から辿れる一番新しい版の印 vX.Y.Z。印が無い・git が読めない（浅い clone・公開の写し）は空。"""
     d = _describe("--tags", "--abbrev=0", "--match", _印を探す, 先)
-    return d if _印の形.match(d) else ""
+    return d if 出した版か(d) else ""
 
 
 def パックの版() -> str:
     """パックの版（モジュールの頭の訳）。読めなければ空。"""
     d = _describe("--tags", "--long", "--match", _印を探す)
-    m = re.fullmatch(r"(v\d+\.\d+\.\d+)-(\d+)-g[0-9a-f]+", d)
-    if m:
+    m = re.fullmatch(r"(.+)-(\d+)-g[0-9a-f]+", d)
+    if m and 出した版か(m.group(1)):
         return m.group(1) + ("" if m.group(2) == "0" else "+未リリース")
     return ""
 
 
 def 足した断片の行(先: str = "HEAD", 基: str | None = None) -> list[tuple[str, str, str]]:
     """前の版の印（基・既定は 前の版の印(先)）から先までに CHANGELOG.d/ の断片（README.md の外）へ足した `- ` の行。
-    返す: [(足した commit, file, 行)]。消した行・CHANGELOG.md は数えない。足した commit は その file を範囲の中で最後に
+    返す: [(足した commit, file, 行)]。消した行は数えない。足した commit は その file を範囲の中で最後に
     触った commit（印を打つ口がその PR の札を引く）。印が無い・git が読めない時は今の断片の全部の行（commit は空）。"""
     基 = 前の版の印(先) if 基 is None else 基
     if not 基:

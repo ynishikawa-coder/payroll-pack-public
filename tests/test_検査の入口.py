@@ -105,10 +105,11 @@ _土台を読む所 = sorted((根 / ".github" / "workflows").glob("*.yml")) + [�
 def test_土台の版の印は1か所にだけ書く():
     import json
     import re
+    from 出口.版の口 import 出した版か
     版 = json.loads(_土台の版.read_text(encoding="utf-8"))
     印たち = {k: 版[k] for k in ("土台",)}
     for k, v in 印たち.items():
-        assert re.fullmatch(r"v\d+\.\d+\.\d+", v), f"土台の版.json の {k} が版の印の形でない: {v}"
+        assert 出した版か(v), f"土台の版.json の {k} が版の印の形でない: {v}"
     for f in _土台を読む所:
         字 = f.read_text(encoding="utf-8")
         for k, v in 印たち.items():

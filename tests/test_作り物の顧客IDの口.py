@@ -3,7 +3,6 @@
 原因の台帳「試験と事故の印に書く ID を、作り物の ID だけを出す口から取らず手で書くので、実の顧客ID が入る道が開いている」の直し。
 見るのは字の値（実か作り物か）でなく置き場所＝作り物の字でも、口の外に手で書けば落ちる。口の名に無い ID は引けないので、
 試験と印に入る顧客ID は口の作り物だけになる。
-CHANGELOG.md は版の束ねが CHANGELOG.d の断片から組む写し（断片はここで見る）なので見ない。
 """
 import re
 from pathlib import Path
@@ -14,13 +13,12 @@ import 作り物の顧客ID as 顧客
 口 = Path(顧客.__file__).resolve()
 形 = re.compile(r"(?<![0-9A-Za-z])C[0-9]{4}(?![0-9])")   # 顧客ID の形（法令番号の …AC0000… は前に英字が在るので当たらない）
 見る字 = {".py", ".md", ".txt", ".json", ".yml", ".yaml", ".sh", ".toml"}
-見ない = {根 / "CHANGELOG.md"}
 
 
 def _当たり(根: Path) -> list[str]:
     出 = []
     for p in sorted(根.rglob("*")):
-        if not p.is_file() or p.suffix not in 見る字 or p in 見ない or p.resolve() == 口:
+        if not p.is_file() or p.suffix not in 見る字 or p.resolve() == 口:
             continue
         if any(x.startswith(".") and x not in (".github", ".claude") or x == "__pycache__" for x in p.relative_to(根).parts):
             continue

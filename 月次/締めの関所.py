@@ -39,7 +39,9 @@ def _日か(x) -> bool:
 
 
 def _版か(x) -> bool:
-    return isinstance(x, str) and bool(re.fullmatch(r"v\d+\.\d+\.\d+([+-]\S+)?", x))
+    from 出口.版の口 import 版の芯
+    芯 = 版の芯(x)
+    return bool(芯) and bool(re.fullmatch(r"([+-]\S+)?", x[len(芯):]))
 
 
 def 締めの問いの宛て(q) -> str:

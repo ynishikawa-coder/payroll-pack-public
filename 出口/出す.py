@@ -1195,8 +1195,7 @@ def 出す置き場へ(口, 会社の置き場: dict, 支給月: str) -> tuple[d
 
 def _版の芯() -> str | None:
     """締めた時のパックの版（vX.Y.Z）。作業中の版（+未リリース）でも芯の版だけを記す。読めなければ None（締めない）。"""
-    m = re.match(r"v\d+\.\d+\.\d+", 版の口.パックの版() or "")
-    return m.group(0) if m else None
+    return 版の口.版の芯(版の口.パックの版()) or None
 
 
 def _台帳へ締めの行を足す(口, 置き場: dict, 見出し: list, 行たち: list[dict]) -> list[str]:

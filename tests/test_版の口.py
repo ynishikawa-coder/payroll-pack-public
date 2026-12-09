@@ -1,4 +1,4 @@
-"""パックの版を読む 1 つの口（出口/版の口.py）: 正本は git の版の印・印が読めなければ空（CHANGELOG へ戻らない）。
+"""パックの版を読む 1 つの口（出口/版の口.py）: 正本は git の版の印・印が読めなければ空（ほかの所から版を読み足さない）。
 
 作り物の小さな git の repo を tmp に作り、口の根をそこへ向けて回す（本物の repo の印に頼らない）。
 読む所（drive口・出す・型の口）が版の字を写さず口を通る事も見る。
@@ -53,8 +53,7 @@ def test_印より先へ進めば未リリースの印を付けて読む(repo):
     assert 版の口.パックの版() == "v0.1.1"
 
 
-def test_印が無ければ空でCHANGELOGへ戻らない(tmp_path, monkeypatch):
-    (tmp_path / "CHANGELOG.md").write_text("## [v9.9.9] - 作り物\n- 作り物\n", encoding="utf-8")
+def test_印が無ければ空でほかから読み足さない(tmp_path, monkeypatch):
     monkeypatch.setattr(版の口, "_根", tmp_path)                # .git の無い所（git の無い写し・浅い取り出し）
     assert 版の口.前の版の印() == ""
     assert 版の口.パックの版() == ""
@@ -83,10 +82,10 @@ def test_前の印から足した行と形の行を読む(repo):
 
 
 def test_読む所は口を通り版の字を写さない():
-    """読む所は 版の口 を通り、CHANGELOG の版を読む 名と版.パックの版（どこからも呼ばない古い道）を呼ばない。"""
+    """読む所は 版の口 を通る。版を読む口は 版の口 の 1 つ＝出口/名と版.py は版の関数を持たない（古い道 パックの版 は畳んだ）。"""
     読む所 = ["drive口/__init__.py", "drive口/置き場.py", "出口/出す.py", "初期設定/型の口.py",
             "月次/段の関所.py"]
     for 名 in 読む所:
         字 = (根 / 名).read_text(encoding="utf-8")
-        assert not re.search(r"名と版\.パックの版|from 出口\.名と版 import パックの版", 字), f"{名} が CHANGELOG の版を直に読む"
-        assert "CHANGELOG.md の版の節" not in 字, f"{名} が版の正本を CHANGELOG と言う"
+        assert not re.search(r"名と版\.パックの版|from 出口\.名と版 import パックの版", 字), f"{名} が 版の口 の外で版を読む"
+    assert not re.search(r"^def \w*版\w*\(", (根 / "出口" / "名と版.py").read_text(encoding="utf-8"), re.M), "名と版.py に版の関数が在る"

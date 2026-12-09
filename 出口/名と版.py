@@ -54,25 +54,6 @@ def _型の口():
 回たち = ("月", "賞与")
 
 
-def パックの版() -> str:
-    """CHANGELOG の一番上の版の節（`## [vX.Y.Z]`）。未リリースの記録の断片（`CHANGELOG.d/` の README の外の file）か
-    「未リリース」の行があれば `+未リリース` を付ける（版の印の中身でない。版を出す PR が断片を版の節にして消す＝
-    CHANGELOG.d/README.md）。読めなければ空。"""
-    try:
-        t = (_根 / "CHANGELOG.md").read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    m = re.search(r"^## \[(v\d+\.\d+\.\d+)\]", t, re.M)
-    if not m:
-        return ""
-    頭 = t[: m.start()]
-    未 = re.search(r"^## 未リリース\s*$(.*)", 頭, re.M | re.S)
-    断片 = _根 / "CHANGELOG.d"
-    断片がある = 断片.is_dir() and any(f.name != "README.md" for f in 断片.iterdir())
-    行がある = bool(未 and re.search(r"^\s*-\s+\S", 未.group(1), re.M))
-    return m.group(1) + ("+未リリース" if 断片がある or 行がある else "")
-
-
 def _支給月の字():
     """支給月の字の正本（芯/支給月の字.py）。使う時に読む＝出す物の置き場などは芯の無い写しからも読める（形.py の 出す語 と同じ）。"""
     from 芯 import 支給月の字

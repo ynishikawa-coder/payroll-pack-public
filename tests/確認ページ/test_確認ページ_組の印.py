@@ -14,7 +14,7 @@ import pytest
 根 = Path(__file__).resolve().parents[2]
 見る物 = [p for g in ("docs/**/*.md", "*/README.md", "初期設定/*.md", "確認ページ/*.py", "出口/*.py", "道具/**/*.py",
                     "plugins/payroll-agent/**/*.py", "plugins/payroll-agent/**/*.md")
-         for p in 根.glob(g) if "CHANGELOG" not in p.name]
+         for p in 根.glob(g)]
 _根の印 = re.compile(r"10_会社/(<[^>/]+>)")
 _名の印 = re.compile(r"確認ページ_(<[^>_]+>)_")
 
