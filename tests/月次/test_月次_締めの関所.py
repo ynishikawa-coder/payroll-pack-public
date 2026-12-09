@@ -10,8 +10,7 @@ from pathlib import Path
 根 = Path(__file__).resolve().parent.parent.parent
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
-口 = 根 / "月次" / "締めの関所.py"
-_s = importlib.util.spec_from_file_location("締めの関所_試験", 口)
+_s = importlib.util.spec_from_file_location("締めの関所_試験", 根 / "月次" / "締めの関所.py")
 関 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(関)
 

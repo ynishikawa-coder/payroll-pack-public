@@ -691,8 +691,7 @@ def _指示の変更(前, 後) -> list[dict]:
     違う = (Counter(map(tuple, 後[1:])) - Counter(map(tuple, 前[1:]))) + (Counter(map(tuple, 前[1:])) - Counter(map(tuple, 後[1:])))
     月ごと: dict[str, set | None] = {}
     for r in (dict(zip(頭, r)) for r in 違う if any(r)):
-        ym = 支給月の字.読む(r.get("支給月"))
-        k = f"{ym[0]:04d}{ym[1]:02d}" if ym else ""   # 支給月の読めない行は月を付けない（当てる が途中の月へ戻す）
+        k = 支給月の字.そろえる(r.get("支給月"), "年月") or ""   # 支給月の読めない行は月を付けない（当てる が途中の月へ戻す）
         if not r.get("NO") or 月ごと.get(k, set()) is None:
             月ごと[k] = None
         else:

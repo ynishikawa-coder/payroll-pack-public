@@ -49,11 +49,6 @@ def 鍵たち(値) -> list[str]:
     return sorted(set(filter(None, re.split(r"[、,・\s]+", str(値).strip()))))
 
 
-def _月(v) -> str:
-    x = 支給月の字.読む(v)
-    return 支給月の字.字にする(*x, "年月") if x else ""
-
-
 def _行(格子) -> list[dict]:
     if not 格子:
         return []
@@ -69,7 +64,7 @@ def 置き場をそろえる(口, 置き場: dict, 支給年月: str) -> dict:
     p.setdefault("事務所", p.get(型の口.Driveの名("管理表")))
     if 型の口.名("月ごと") in p or 型の口.名("決まり") in p:
         from 出口 import 出す
-        月の置き場, _ = 出す.出す置き場へ(口, p, f"{支給年月[:4]}-{支給年月[4:]}")
+        月の置き場, _ = 出す.出す置き場へ(口, p, 支給月の字.そろえる(支給年月, "中"))
         p.update(月の置き場)
     return p
 
@@ -216,7 +211,7 @@ def _前の境界(規則, 始め):
 def _前の勤怠の元(会社, no, 月, 規則, 始め, 年を読む):
     """月次._前の期間の行 と同じ元を選び、当月へ届く境界の日に限る。"""
     import 月次
-    前月 = 月次._前の支給月の字(月)
+    前月 = 支給月の字.ずらす(月, -1)
     下 = _前の境界(規則, 始め)
     # 当年に無い前の年の台帳は「空の行」ではない。入社前なら参照そのものが不要。
     入社 = 規則.get("人.入社日")
@@ -248,7 +243,7 @@ def _フレックスの元(会社, no, 月, 規則, 始め, 線, 年を読む, �
         return []
     out, 前 = [], 月
     for _ in range(int(上限) - 1):
-        前 = 月次._前の支給月の字(前)
+        前 = 支給月の字.ずらす(前, -1)
         決, 前線, _, a, b = 月を解く(前)
         if b < 起:
             break
@@ -258,7 +253,7 @@ def _フレックスの元(会社, no, 月, 規則, 始め, 線, 年を読む, �
         if not d or not 月次._フレックスの長い清算か((会社, no), d, 会社):
             raise ValueError(f"{前}: フレックスの当時の決まりを確定できない")
         台 = 年を読む(前)
-        rows = {k: [_意味の行(x) for x in 台.get(k, []) if str(x.get("NO", "")) == no and _月(x.get("支給月")) == _月(前)]
+        rows = {k: [_意味の行(x) for x in 台.get(k, []) if str(x.get("NO", "")) == no and 支給月の字.同じ月か(x.get("支給月"), 前)]
                 for k in ("確定した勤怠", "確定した勤怠の区間", "締まった勤怠")}
         if not rows["確定した勤怠"] or not any(x.get("締めの状態") == "締めた" for x in rows["締まった勤怠"]):
             raise ValueError(f"{前}: 清算に必要な確定した勤怠・締めの記録が未確認")
@@ -301,11 +296,11 @@ def _平均賃金の元(会社, no, 月, 規則, 年を読む, 月を解く):
     out, 前 = [], 月
     入社 = _日(規則["人.入社日"]) if 規則.get("人.入社日") else None
     for _ in range(月次._平均賃金の月の数):
-        前 = 月次._前の支給月の字(前)
+        前 = 支給月の字.ずらす(前, -1)
         台 = 年を読む(前)
         if "平均賃金の元" not in 台:
             raise ValueError(f"{前}: 平均賃金の元のタブが未確認")
-        rows = [x for x in 台["平均賃金の元"] if str(x.get("NO", "")) == no and _月(x.get("支給月")) == _月(前)]
+        rows = [x for x in 台["平均賃金の元"] if str(x.get("NO", "")) == no and 支給月の字.同じ月か(x.get("支給月"), 前)]
         if not rows and 入社 and 入社 > 月を解く(前)[4]:
             continue
         if len(rows) != 1:
@@ -319,7 +314,7 @@ def _平均賃金の元(会社, no, 月, 規則, 年を読む, 月を解く):
             raise ValueError(f"{前}: 平均賃金の元に読めない数がある") from e
         if not all(x.is_finite() and x >= 0 for x in 値):
             raise ValueError(f"{前}: 平均賃金の元に有限の0以上でない数がある")
-        締め = [x for x in 台.get("締まった勤怠", []) if str(x.get("NO", "")) == no and _月(x.get("支給月")) == _月(前)]
+        締め = [x for x in 台.get("締まった勤怠", []) if str(x.get("NO", "")) == no and 支給月の字.同じ月か(x.get("支給月"), 前)]
         if row.get("記録の元") == "計算" and not any(x.get("締めの状態") == "締めた" for x in 締め):
             raise ValueError(f"{前}: 平均賃金の元を保存した月の締めが未確認")
         out.append({"支給月": 前, "元": _意味の行(row),
@@ -354,9 +349,9 @@ def _給与の法の元(規則, 月, 終わり, 支給日, *, 賞与=False, 始�
     if 規則.get("雇保.加入") == "加入" and not 区分か(規則, "役員") and set(品) != {"委託"} and 規則.get("雇保.本人負担率") in (None, ""):
         読む("雇保の率", 支給日 if 賞与 else 終わり, 事業の種類=規則.get("雇保.事業の種類"))
     if 規則.get("社保.加入") == "加入" and set(品) != {"委託"}:
-        y, m = map(int, 月.split("-"))
+        y, m = 支給月の字.読む(月)
         ym = (y, m) if 賞与 else 保険料の月(y, m, 規則.get("社保.徴収の月"))
-        基準 = f"{ym[0]:04d}-{ym[1]:02d}"
+        基準 = 支給月の字.字にする(*ym, "中")
         免除, 不明 = 産休育休の免除(規則, ym, 賞与)
         if 不明:
             raise ValueError("社会保険の免除期間を確定できない")
@@ -542,7 +537,7 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
     out = {"対象の鍵": None, "勤怠対象の鍵": None, "版": "",
            "読めない": [], "人の読めない": {}, "勤怠の読めない": {},
            "置き場": p, "台帳": {}, "マスタ": {}, "文脈": {}}
-    月 = f"{支給年月[:4]}-{支給年月[4:]}"
+    月 = 支給月の字.そろえる(支給年月, "中")
     try:
         if 回 not in ("月", "賞与"):
             raise ValueError("月の回が月・賞与のどちらか未確認")
@@ -582,14 +577,14 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
         台帳 = 年の格子[支給年月[:4]]
         out["台帳"] = 台帳
         段へ = {**マスタ, **{k: v for k, v in 台帳.items() if k == "その月だけの指示"}}
-        この月 = {k: [a for a in rows if _月(a.get("支給月")) == 支給年月] for k, rows in 全.items()}
+        この月 = {k: [a for a in rows if 支給月の字.同じ月か(a.get("支給月"), 支給年月)] for k, rows in 全.items()}
         out["この月の台帳"] = この月
         始め = 終わり = None
         外, 文脈, b = {}, {}, {}
         if 回 == "賞与":
             if "賞与の支給一覧" not in 台帳:
                 raise ValueError("賞与の対象を確定する支給一覧が無い")
-            b = 月次.賞与の元を読む(台帳["賞与の支給一覧"], 会社, f"{月[:4]}.{月[5:]}支給")
+            b = 月次.賞与の元を読む(台帳["賞与の支給一覧"], 会社, 月)
             対象 = sorted({str(a.get("NO", "")) for a in b["支給一覧"]} - {""})
             out.update({"対象の鍵": 対象, "勤怠対象の鍵": [], "支給日": b["支給日"]})
             段のタブ, _ = 月次._タブと対応表(月次._台帳のタブを段へ(段へ))
@@ -687,7 +682,7 @@ def _管理の行(口, p, 名, 支給年月, 回=None):
     本 = p.get(型の口.Driveの名("管理表")) or p.get("事務所")
     格子 = 口.表を読む(本, drive口.範囲(表.Driveのタブ(名)))
     return [r for r in 表.行の辞書(名, 格子) if 同じ会社か(r.get("顧客ID"), p.get("顧客ID"))
-            and _月(r.get("支給年月")) == 支給年月 and (回 is None or str(r.get("回", "")) == 回)]
+            and 支給月の字.同じ月か(r.get("支給年月"), 支給年月) and (回 is None or str(r.get("回", "")) == 回)]
 
 
 def _数の根拠(対象, 完了, 単位, 根拠, **足す):
@@ -1026,7 +1021,7 @@ def 現在の確認ページ(頁):
         dated = []
         for r in rows:
             try:
-                day = 表.日(r["載せた日"], "載せた日") if r.get("載せた日") else (_月(r.get("支給年月")) + "00")
+                day = 表.日(r["載せた日"], "載せた日") if r.get("載せた日") else ((支給月の字.そろえる(r.get("支給年月"), "年月") or "") + "00")
             except (ValueError, 表.拒む):
                 day = ""
             dated.append((day, r))
@@ -1078,11 +1073,11 @@ def _現在の確認範囲(t, qa, 顧客ID, 月, qs, 止まり, 入力):
     for f in t.振り分けたち:
         if not 同じ会社か(f.顧客ID, 顧客ID) or f.鍵 not in qmap or f.選択肢:
             continue
-        月の字 = _月(f.効く月)
+        月の字 = 支給月の字.そろえる(f.効く月, "年月") or ""
         if f.効く月 and not 月の字:
             不明.add(f.鍵)
             continue
-        if 月の字 and 月の字 > 月.replace("-", ""):
+        if 月の字 and 月の字 > 支給月の字.そろえる(月, "年月"):
             continue
         行.append({"問いの鍵": f.鍵, "振り分け": f})
     return 行, [], 開いた, 不明
@@ -1129,7 +1124,7 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
         for 名 in ("確認事項の送付", "回答・設定反映"):
             工程[名] = {"対象": None, "確認済み": False, "理由": 赤 or ["質問と回答を読めない"]}
         return out
-    月 = f"{支給年月[:4]}-{支給年月[4:]}"
+    月 = 支給月の字.そろえる(支給年月, "中")
     if 月次.答えの表の本か(t):
         return _答えの表の待ちと止まり(out, t, p, 月, 入力)
     qs = []
@@ -1200,7 +1195,8 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
         if q.鍵 in 問いの項目 or q.鍵 in 不明 or q.状態 in qa.開いた状態:
             continue
         if not any(f.鍵 == q.鍵 for f in t.振り分けたち):
-            if not _月(q.聞いた支給月) or _月(q.聞いた支給月) <= 支給年月:
+            聞いた = 支給月の字.そろえる(q.聞いた支給月, "年月")
+            if not 聞いた or 聞いた <= 支給年月:
                 不明.add(q.鍵)
     qkeys = set(問いの項目)
     反映根拠 = ["質問と回答の当月の採用範囲と反映先の実物"] if qkeys else []
@@ -1208,8 +1204,8 @@ def 問いを読む(口, p, 支給年月, 証拠, 入力=None):
     工程["回答・設定反映"] = _数の根拠(sorted(対象) if 対象 else None, 合う, "項目", 反映根拠)
     工程["回答・設定反映"]["実施の版"] = 実施の版
     工程["回答・設定反映"] = _明示の再処理を保つ(前の反映, 工程["回答・設定反映"])
-    継続 = {k for k in qkeys if qmap[k].月ごと == "一度" and _月(qmap[k].聞いた支給月)
-            and _月(qmap[k].聞いた支給月) < 支給年月 and qmap[k].状態 == qa.答えた
+    継続 = {k for k in qkeys if qmap[k].月ごと == "一度" and 支給月の字.そろえる(qmap[k].聞いた支給月, "年月")
+            and 支給月の字.そろえる(qmap[k].聞いた支給月, "年月") < 支給年月 and qmap[k].状態 == qa.答えた
             and k not in 未解決の問い and 問いの項目[k] <= 合う}
     送付対象 = qkeys - 継続
     頁 = _問いの送付記録(口, p)
@@ -1411,13 +1407,13 @@ def 照らして当てる(口, 置き場: dict, 今日: str, *, 期待する勤�
             if 支給月:
                 return 書戻し.反映する行を選ぶ(t, 顧客ID, 支給月, 読戻し=True, 確認範囲=確認範囲)
             聞いた = {q.鍵: q.聞いた支給月 for q in t.問いたち if _社字(q.顧客ID) == _社字(顧客ID)}
-            月たち = {書戻し.月の字(f.効く月 or 聞いた.get(f.鍵, "")) for f in t.振り分けたち
+            月たち = {(支給月の字.そろえる(f.効く月 or 聞いた.get(f.鍵, ""), "中") or "") for f in t.振り分けたち
                     if _社字(f.顧客ID) == _社字(顧客ID) and not f.反映済み}
             out = {"振り分け": [], "未解決": []}
             for m in sorted(月たち or {""}):
                 r = 書戻し.反映する行を選ぶ(t, 顧客ID, m, 読戻し=True, 確認範囲=確認範囲)
                 for f in r["振り分け"]:
-                    if 書戻し.月の字(f.効く月 or 聞いた.get(f.鍵, "")) == m and f not in out["振り分け"]:
+                    if (支給月の字.そろえる(f.効く月 or 聞いた.get(f.鍵, ""), "中") or "") == m and f not in out["振り分け"]:
                         out["振り分け"].append(f)
                 for u in r["未解決"]:
                     if u not in out["未解決"]:
