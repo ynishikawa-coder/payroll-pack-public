@@ -748,14 +748,26 @@ def 原本の版を付ける(口, p, 入力, 支給月=None):
     return {**入力, "原本の版": current} if isinstance(入力, dict) else {"書く手順": 入力, "原本の版": current}
 
 
+def _確認ページを足した月(p, 入力) -> set[str]:
+    """書く手順のうち、管理表「確認ページ」へこの会社の行を足した手順の支給年月（全社の決まりの空の月は持たない）。
+    手順の `タブ` は役の名（確認ページ）でも Drive の名でもよい（書く口が結ぶ前の手順を渡すため両方を見る）。"""
+    plans = 入力 if isinstance(入力, list) else next((入力[k] for k in ("書く手順", "手順", "残りの手順")
+                                                  if isinstance(入力, dict) and isinstance(入力.get(k), list)), [])
+    tabs = {"確認ページ", 表.Driveのタブ("確認ページ")}
+    return {支給年月(r["支給年月"]) for x in plans if isinstance(x, dict) and x.get("する") == "行を足す" and x.get("タブ") in tabs
+            for r in (x.get("値") if isinstance(x.get("値"), list) else [])
+            if isinstance(r, dict) and str(r.get("支給年月") or "").strip() and 同じ会社か(r.get("顧客ID"), p.get("顧客ID"))}
+
+
 def 書込みの根拠(口, p, ym, kind, 入力) -> dict:
     """標準の台帳書込が成功した後、原本名と指紋だけを再開記録へ残す。
 
     書込みの手順の数値・原文を管理表や履歴へ重ねて保存しない。別月の候補を同期する
-    場合はその月の原本を書いた手順だけを見る。共通の状態更新は、ここで成功した工程の欄だけをその工程の読む口で組み直す。
+    場合はその月の原本を書いた手順だけを見る。管理表「確認ページ」へその月の行を足した書込みは
+    確認事項の送付を書いた工程にする（新しい確認ページで前の完了を組み直す）。共通の状態更新は、ここで成功した工程の欄だけをその工程の読む口で組み直す。
     """
     from 月次 import 月の根拠 as 根拠
-    facts = {}
+    facts = {"書いた工程": ["確認事項の送付"]} if ym in _確認ページを足した月(p, 入力) else {}
     月たち = _原本の行の名(入力)
     if ym not in 月たち:
         return facts
