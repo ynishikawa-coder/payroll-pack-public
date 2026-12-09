@@ -48,3 +48,9 @@ def 段で重ねる(段の値: dict[str, dict]) -> dict:
     for d in reversed(段の狭い順):
         out.update(段の値.get(d) or {})
     return out
+
+
+def 人の値を重ねた値(決まり: dict, 人: dict, 鍵) -> dict:
+    """その人（鍵＝(会社, NO)）の 決まり に 人 の値を重ねた 1 つの値（人が勝つ）。`解く` が出す 決まり・人 を
+    受けて読む所（芯/計算・固定月給の判定の表・試験）はこの 1 つで重ねる（重ね方を写さない）。"""
+    return {**(決まり.get(鍵) or {}), **(人.get(鍵) or {})}

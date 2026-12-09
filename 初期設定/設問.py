@@ -1416,8 +1416,9 @@ def _後回しの効く月(x: dict, 支給月: str) -> dict:
     if str(x.get("反映先") or "").strip() == 問答.反映しない:
         return dict(x)
     今月 = 問答.月の形(支給月)
-    年, 月_ = (int(v) for v in 今月.split("-"))
-    来月 = f"{年 + 月_ // 12:04d}-{月_ % 12 + 1:02d}"
+    来月 = 問答.口.支給月の字.ずらす(今月, 1, "中")
+    if 来月 is None:
+        raise ValueError(f"支給月「{支給月}」が月と読めない")
     効く = 問答.月の形(x.get("効く月"))
     return dict(x) if re.fullmatch(r"\d{4}-\d{2}", 効く) and 効く > 今月 else {**x, "効く月": 来月}
 
