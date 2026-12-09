@@ -77,6 +77,12 @@ def 数え方(名: str) -> dict:
     return {}
 
 
+def 委託の式(語: str) -> dict | None:
+    """初期設定/項目.json の `委託の式`＝委託.式 の語 → 委託分の項目ごとの行（芯/計算/委託.py の評価器が回す）。行の無い語は None。"""
+    x = (_項目の辞書().get("委託の式") or {}).get(語)
+    return None if 語.startswith("_") or x is None else dict(x)
+
+
 def 量の数え方(頭: str) -> dict:
     """初期設定/項目.json の `量の数え方`＝月の数字の語の頭 → 芯/軸.量を絞る の条件（芯/集計 が日の時間をこれで絞る）。無ければ {}。"""
     return dict((_項目の辞書().get("量の数え方") or {}).get(頭) or {})
