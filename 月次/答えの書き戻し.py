@@ -75,9 +75,6 @@ def _確認範囲の日か(s, r, 月: str) -> bool:
     return bool(v) and p.get("開始", "") <= v <= p.get("終了", "9999-99-99")
 
 
-_期待勤怠の用途 = "月次/正規に組んだ期待勤怠/v1"
-
-
 def _期待勤怠の字(v):
     return [json.dumps(v, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)]
 
@@ -93,14 +90,6 @@ def 日の回答の受領版(答えの行たち, f):
     if len(versions) != 1:
         raise ValueError("日の回答の受領原本が一意に決まらない")
     return next(iter(versions))
-
-
-def 期待する勤怠の証が合う(x, 顧客ID, 支給月):
-    from 初期設定 import _書く口の証 as 証
-    if not isinstance(x, dict) or _社字(x.get("顧客ID")) != _社字(顧客ID) or 月の字(x.get("効く月")) != 月の字(支給月):
-        return False
-    body = {k: v for k, v in x.items() if k != "期待勤怠の証"}
-    return bool(x.get("受領の版")) and 証.合う([x.get("期待勤怠の証")], _期待勤怠の用途, _期待勤怠の字(body))
 
 
 def 期待する勤怠を作る(振り分けたち, 問いたち, 確定した勤怠, 支給月: str, *, 採用=None, 答えの行たち=None) -> list[dict]:
@@ -142,9 +131,7 @@ def 期待する勤怠を作る(振り分けたち, 問いたち, 確定した�
                     "反映先": f.反映先, "何を": f.何を, "値": f.値, "確認範囲": 範囲,
                     "適用する確認範囲": f.適用する確認範囲, "型付きの答え": 型付き, "日": ds, "区間": bs}
         if 答えの行たち is not None:
-            from 初期設定 import _書く口の証 as 証
             item.update({"顧客ID": f.顧客ID, "受領の版": 日の回答の受領版(答えの行たち, f)})
-            item["期待勤怠の証"] = 証.出す(_期待勤怠の用途, _期待勤怠の字(item))
         out.append(item)
     return out
 
