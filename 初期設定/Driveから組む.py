@@ -4,7 +4,7 @@
 
 使い方:
   python3 初期設定/Driveから組む.py {始める|集める} --会社 <呼び名か顧客ID> --組 <組> --最初の支給月 <YYYY.MM支給>
-      [--担当の組 <組>] [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]  < 足す.json
+      [--担当の組 <組>] [--当てる --印 <印>] [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]  < 足す.json
 
 - 標準入力の JSON（無ければ {}）は 決まりを集める.入力たち の 要る=任意 の物だけ（会社の値・人・勤務の型 など。
   書類から読んだ値は窓が渡す）。必ず の物と知らない名は渡さない（渡せば止める＝必ず はここが Drive の正本から組む）。
@@ -21,9 +21,14 @@
   既にある はほかの組の問いを鍵だけの空の行・答えは自分の組だけの鍵の物・振り分けは自分の組の物）＝答えと止めた訳に
   ほかの組の会社の名と回答が出る道が無い。読む所で止まった時（部品が無い・管理表のタブが無い など）は「合わない」と
   言わず、段と赤の型だけ（`drive口.訳`。中身＝名前・値は出さない）を言って exit 2（3 は組が合わない時だけ）。
+- 始める の答えが 0 で --担当の組 が無い時は、答えに 当てる案（顧客ID・印・足す物の数と名。id は出さない）を添える
+  （作り方の正本は 初期設定/始めた会社を当てる.py）。--当てる --印 <その印> で事務所の根へ当て（会社の一覧の行・置き場の
+  フォルダ・台帳・決まりの md・管理表の置き場）、答えに 当てた（数）を添える。印が無いか違う・当てられない時は書かずに exit 2。
+  --当てる は 始める だけ・--担当の組 と一緒に渡せない（使い方の誤り）。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。訳から id の形は伏せる。
-- 標準出力は 始める・集める の答えの JSON（必ず の欠けは {"止める": true, "止めた訳": [...]}）。Drive へは書かない。
-exit: 64＝使い方の誤り／0＝答えた／2＝止めた（必ず の欠け・答えが 止める・読めない）／3＝担当の組と合わない（答えを出さない）。
+- 標準出力は 始める・集める の答えの JSON（必ず の欠けは {"止める": true, "止めた訳": [...]}）。Drive へ書くのは --当てる の時だけ。
+exit: 64＝使い方の誤り／0＝答えた（--当てる なら当てた）／2＝止めた（必ず の欠け・答えが 止める・読めない・当てない）／
+3＝担当の組と合わない（答えを出さない）。
 """
 from __future__ import annotations
 
@@ -44,6 +49,7 @@ from 初期設定 import 型の口  # noqa: E402
 from 初期設定 import 質問と回答 as 問答  # noqa: E402
 from 芯.字 import 会社の照らし字 as j, 同じ会社か  # noqa: E402
 from 出口.出す import 伏せる  # noqa: E402  訳から id を伏せる正本
+from 初期設定 import 始めた会社を当てる as 当てる口  # noqa: E402
 
 口たち = ("始める", "集める")
 # ここが Drive の正本から組む 必ず の名（何を必ずとするかの正本は 決まりを集める.入力たち。そこにここに無い 必ず の名が
@@ -165,10 +171,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--組", required=True)
     ap.add_argument("--最初の支給月", required=True)
     ap.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（ほかの組の物を数と鍵だけにし、合わなければ exit 3）")
+    ap.add_argument("--当てる", action="store_true", help="始める の答えを事務所の根へ当てる（--印 に乾いた回しの印を渡す）")
+    ap.add_argument("--印", help="乾いた回しの答えの 当てる案.印")
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     a = ap.parse_args(argv)
+    if a.当てる and (a.口 != "始める" or a.担当の組 is not None):
+        ap.error("--当てる は 始める だけ・--担当の組 と一緒に渡せない")
+    if a.印 is not None and not a.当てる:
+        ap.error("--印 は --当てる と一緒に渡す")
 
     def 出す(code, out):
         print(json.dumps(out, ensure_ascii=False, default=str))
@@ -205,7 +217,23 @@ def main(argv: list[str] | None = None) -> int:
         if 担当 is not None:
             return 止める(f"{段} で止まった: {drive口.訳(e)}")
         return 止める(f"Drive を読む所で止まった: {type(e).__name__}: {e}")
-    return 出す(*答える(a.口, 入力))
+    code, out = 答える(a.口, 入力)
+    if code != 0 or a.口 != "始める" or 担当 is not None:
+        return 出す(code, out)
+    try:
+        案 = 当てる口.案を組む(口, 根, out)
+        out["当てる案"] = 当てる口.見せる(案)
+        if a.当てる:
+            out["当てた"] = 当てる口.当てる(口, 根, out, a.印)
+    except 当てる口.止める as e:
+        訳 = 伏せる([f"当てない: {e}"])
+        if not a.当てる:   # 乾いた回しは答えを返し、当てられない訳を添える
+            out["当てる案"] = {"当てない訳": 訳}
+            return 出す(code, out)
+        return 出す(2, {**out, "止める": True, "止めた訳": 訳})
+    except Exception as e:  # noqa: BLE001  当てる途中の Drive の誤り＝済んだにしない
+        return 出す(2, {**out, "止める": True, "止めた訳": 伏せる([f"当てる所で止まった: {type(e).__name__}: {e}"])})
+    return 出す(code, out)
 
 
 if __name__ == "__main__":
