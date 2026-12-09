@@ -87,6 +87,12 @@ def そろえる(v, 形: str = "中") -> str | None:
     return None if x is None else 字にする(*x, 形)
 
 
+def 同じ月か(a, b) -> bool:
+    """2 つの支給月の字が同じ支給月か（字の形は問わない・どちらかが読めなければ False）。行を月で引く所はみなこれを呼ぶ。"""
+    x = 読む(a)
+    return x is not None and x == 読む(b)
+
+
 def ずらす(v, 月数: int, 形: str = "中") -> str | None:
     """支給月の字を 月数 だけ前後へ（-1＝前の支給月・1＝次の支給月）。読めなければ None。"""
     x = 読む(v)

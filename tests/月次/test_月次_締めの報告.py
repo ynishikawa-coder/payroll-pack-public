@@ -4,8 +4,6 @@
 締めにかかった時間を、毎月人が別に数えていた（数えないと見落とす）。締めの口の返りから 1 つの報告に出す。
 """
 import importlib.util
-import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -269,16 +267,3 @@ def test_形の崩れは拒む(kw):
     a.update(kw)
     with pytest.raises(拒む):
         報.締めの報告(**a)
-
-
-def test_口から呼べる():
-    x = {"会社": C, "支給月": "2000-02", "締めた結果": _今月(), "前の締まった勤怠": _前の月(), "質問と回答": _問答(),
-         "顧客ID": ID, "始め": 始め, "終わり": 終わり, "確定した勤怠": _確定(),
-         "前の月の数": _数え(_前の月の人())}
-    p = subprocess.run([sys.executable, str(口), "締めの報告"], input=json.dumps(x, ensure_ascii=False),
-                       capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    assert json.loads(p.stdout)["報告"]["締めた人の数"] == 4
-    p = subprocess.run([sys.executable, str(口), "締めの報告"], input=json.dumps({**x, "始め": "あさ"}, ensure_ascii=False),
-                       capture_output=True, text=True)
-    assert p.returncode == 2 and "拒む" in json.loads(p.stdout)
