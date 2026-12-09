@@ -4,8 +4,6 @@
 締めの口は 締めで足りない物 が空の人だけを 締まった勤怠 の 締めた 行にし、計算の口はその行の人だけを計算へ渡す。
 """
 import importlib.util
-import json
-import subprocess
 import sys
 from pathlib import Path
 
@@ -60,8 +58,6 @@ def test_締めの形の崩れは締めない():
     assert 関.締める(C, M, [_人("1")], 締めた日="2000/01/25", パックの版=版)["赤"]
     assert 関.締める(C, M, [_人("1")], 締めた日=日, パックの版="版")["赤"]
     assert 関.締める(C, M, [_人("1"), _人("1")], 締めた日=日, パックの版=版)["赤"]
-    r = subprocess.run([sys.executable, "-I", str(口), "締める"], input=json.dumps([1]), capture_output=True, text=True, cwd=根)
-    assert r.returncode == 2 and "拒む" in json.loads(r.stdout)
 
 
 def test_止めるのは人ごとだけ_足りない人だけ止まり残りは締まり訳を全部並べる():

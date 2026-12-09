@@ -168,9 +168,9 @@ def test_空白だけの支給月は全部の月を数えず会社の問いに�
     止まり, (問い, z) = _見張りで締める(元, 確定, 空)
     [s] = [s for s in 止まり if s.get("見張りを数えられない")]
     assert "支給月" in s["何が"] and z["止めた人"] == [] and any("支給月" in q["何が"] for q in z["会社の問い"])
-    from 出口 import 出す as 出
-    with pytest.raises(ValueError):   # 出す の命令の支給月も空白だけなら 形 の赤で exit 2（月次._回す へ渡さない）
-        出.月次の支給月(空 or "  ")
+    from 芯 import 支給月の字
+    # 出す の命令の支給月も空白だけなら読めない＝形 の赤で exit 2（月次._回す へ渡さない）
+    assert 支給月の字.そろえる(空 or "  ", "殻") is None
 
 
 def test_会社の問いは締めの返りでも誰も止めない():
