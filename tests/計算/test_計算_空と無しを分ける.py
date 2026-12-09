@@ -11,7 +11,7 @@ import pytest
 
 from 作る_計算 import 人, 回す, 決まり, 値たち, 置き場, 固定残業, 固定残業の人
 from 芯.計算 import 賞与を計算する
-from 芯.計算.形 import 名の数
+from 芯.形 import 名の数
 
 鍵 = ("C1", "0001")
 空たち = ("", "  ", None, "abc", "-1")

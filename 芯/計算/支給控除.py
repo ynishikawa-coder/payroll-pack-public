@@ -15,20 +15,20 @@ from fractions import Fraction
 
 from 芯 import 設定 as _設定表
 from 芯 import 支給月の字
-from . import 暦
+from 芯 import 暦
 from . import 委託
 from . import 要る値
-from . import 法の線の読み方 as 線の読み
-from . import 引く口 as 口
-from . import 軸
-from . import 払う休み
+from 芯 import 法の線の読み方 as 線の読み
+from 芯 import 引く口 as 口
+from 芯 import 軸
+from 芯 import 払う休み
 from . import 平均賃金 as 平均賃金の元を出す
-from .軸 import 式が無い  # noqa: F401  式の無い所で止める口は 軸.式が無い の 1 つ（ここは同じ物を渡すだけ）
-from . import 形 as _形
-from .形 import 要る, 在れば, 空の字か
-from .形 import 丸める, 丸めの語か, 分数を小数に, 区分か, 区分だけか, 名の数, 帳, 数, 時間 as 時間の値, 日付, 形の誤り
-from .形 import 固定月給で勤怠を使わないか, 固定月給の勤怠の名
-from .形 import 行の丸めを読む  # noqa: F401  読み方の正本は 形（委託.py も同じ読みで丸める）
+from 芯.軸 import 式が無い  # noqa: F401  式の無い所で止める口は 軸.式が無い の 1 つ（ここは同じ物を渡すだけ）
+from 芯 import 形 as _形
+from 芯.形 import 要る, 在れば, 空の字か
+from 芯.形 import 丸める, 丸めの語か, 分数を小数に, 区分か, 区分だけか, 名の数, 帳, 数, 時間 as 時間の値, 日付, 形の誤り
+from 芯.形 import 固定月給で勤怠を使わないか, 固定月給の勤怠の名
+from 芯.形 import 行の丸めを読む  # noqa: F401  読み方の正本は 形（委託.py も同じ読みで丸める）
 
 # 帳の決まった項目（部品の行の名とぶつけない）
 割増の項目 = ("法定内残業手当", "時間外手当", "60時間超手当", "休日手当", "深夜手当")

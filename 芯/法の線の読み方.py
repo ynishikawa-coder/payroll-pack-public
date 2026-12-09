@@ -47,7 +47,7 @@ def _法の線からの名() -> frozenset:
     """初期設定/項目.json で `法の線から` を持つ名（上の段が全部空なら法の線の値で計算する名の正本）。"""
     import json
     from pathlib import Path
-    d = json.loads((Path(__file__).resolve().parents[2] / "初期設定" / "項目.json").read_text(encoding="utf-8"))
+    d = json.loads((Path(__file__).resolve().parents[1] / "初期設定" / "項目.json").read_text(encoding="utf-8"))
     return frozenset(it["項目"] for it in d["項目"] if it.get("法の線から"))
 
 

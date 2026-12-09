@@ -18,9 +18,10 @@ from __future__ import annotations
 from datetime import date
 from decimal import ROUND_FLOOR, Decimal
 
-from .形 import 区分だけか, 形の誤り, 数, 日付, 空の値
+from 芯.形 import 区分だけか, 形の誤り, 数, 日付, 空の値
 from .支給控除 import 一人, 式が無い, 月額表の税額, 社保の項目, _一つずつ, 計算で足りない
-from . import 要る値, 暦
+from . import 要る値
+from 芯 import 暦
 from .. import 設定
 
 社保の計 = 社保の項目 + ("雇用保険",)

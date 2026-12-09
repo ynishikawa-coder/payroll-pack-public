@@ -16,7 +16,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-既定の置き場 = Path(__file__).resolve().parents[2] / "法の表"
+既定の置き場 = Path(__file__).resolve().parents[1] / "法の表"
 基準たち = ("月分", "支払日", "締め日", "年分", "労働した日")
 
 

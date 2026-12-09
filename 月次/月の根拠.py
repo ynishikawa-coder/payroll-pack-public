@@ -98,7 +98,7 @@ def _その人(d, 会社, no):
 
 
 def _日(v):
-    from 芯.計算.形 import 日付にそろえる
+    from 芯.形 import 日付にそろえる
     from datetime import date
     s = 日付にそろえる(v)
     if s is None:
@@ -116,7 +116,7 @@ def _日の範囲(v, 始め, 終わり):
 def _暦の参照期間(規則, 始め, 終わり, 用途, 名):
     """給与の正本が年の暦を読む設定だけ年内を含め、会社の暦の複製は当月に限る。"""
     from datetime import date
-    from 芯.計算.形 import 区分か, 給与の部品
+    from 芯.形 import 区分か, 給与の部品
     from 芯.計算.支給控除 import 時間の値
     if 始め is None or 用途 != "給与" or 名 != "時間.暦":
         return 始め, 終わり
@@ -273,7 +273,7 @@ def _フレックスの元(会社, no, 月, 規則, 始め, 線, 年を読む, �
 
 def _平均賃金を参照する(規則, 人, 入力, 日の行):
     """日額の明答はそこで終える。休業・年休の実在、部品の単価の元を読む。"""
-    from 芯.計算.形 import 固定月給で勤怠を使わないか
+    from 芯.形 import 固定月給で勤怠を使わないか
     if "平均賃金.日額" in 入力:
         return False
     if 固定月給で勤怠を使わないか({**規則, **人}) is True:
@@ -329,8 +329,8 @@ def _平均賃金の元(会社, no, 月, 規則, 年を読む, 月を解く):
 
 def _給与の法の元(規則, 月, 終わり, 支給日, *, 賞与=False, 始め=None):
     """式を回さず、該当日・該当する保険/部品の表だけを正本から引く。"""
-    from 芯.計算 import 引く口, 法の線の読み方
-    from 芯.計算.形 import 給与の部品, 区分か
+    from 芯 import 引く口, 法の線の読み方
+    from 芯.形 import 給与の部品, 区分か
     from 芯.計算.支給控除 import 保険料の月, 産休育休の免除
     品 = 給与の部品(規則)
     if 品 is None:
@@ -376,7 +376,7 @@ def _給与の法の元(規則, 月, 終わり, 支給日, *, 賞与=False, 始�
         if n in 規則 and (not 賞与 or n.startswith("年齢.")):
             読む("法の線", 終わり, 線=線)
     if not 賞与 and 始め is not None:
-        from 芯.計算 import 暦
+        from 芯 import 暦
         from 芯.計算.支給控除 import 皆勤の数え方, 皆勤の線
         for 名 in ("時間.暦", "時間.会社の暦"):
             v = 規則.get(名)
@@ -536,7 +536,7 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
     import 月次
     from drive口 import 置き場 as 置
     from 出口 import 出す
-    from 芯.計算 import 暦
+    from 芯 import 暦
     from 芯.集計.法の線の橋 import 法の線を引く
     p = 置き場をそろえる(口, 置き場, 支給年月)
     out = {"対象の鍵": None, "勤怠対象の鍵": None, "版": "",

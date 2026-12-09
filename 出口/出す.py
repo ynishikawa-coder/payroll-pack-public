@@ -53,7 +53,7 @@ import drive口  # noqa: E402
 from 出口 import 名と版, 版の口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
-from 芯.計算.形 import 止まった as _止まった  # noqa: E402  (状態の語の正本)
+from 芯.形 import 止まった as _止まった  # noqa: E402  (状態の語の正本)
 from drive口 import 置き場 as 置き場の口  # noqa: E402
 # 伏せる（止める訳から id の形を伏せる）と 名を伏せる（会社の名を顧客ID に替える）の正本は drive口/根を伏せる.py（ここは呼ぶ側へ同じ名で渡す）
 from drive口.根を伏せる import idの形を伏せる as 伏せる, 名を伏せる  # noqa: E402,F401

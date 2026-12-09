@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from 芯 import 設定
-from 芯.計算 import 法の線の読み方 as 法の読み
+from 芯 import 法の線の読み方 as 法の読み
 
 曜日 = "月火水木金土日"  # date.weekday() の順
 
@@ -77,7 +77,7 @@ def 日の所定の時刻(行: dict, 決, 名: str) -> int | None:
     ("60 時間超（会社の数え方）", "分"),
 )
 # 遅刻早退の頭打ちの月の所定の語（`欠勤.頭打ちの月の所定`＝割増.月の残業の所定時間 の人だけ 月.py が 会社の残業.月の所定 で出す。
-# 芯/計算 が（総労働＋年休の時間）と比べる）
+# 計算の層 が（総労働＋年休の時間）と比べる）
 頭打ちの語: tuple[tuple[str, str], ...] = (
     ("月の残業の所定", "分"),
 )
@@ -199,13 +199,13 @@ class 決まり:
         return None if 空(v) else v
 
     def 在れば(self, 名: str, 既=None, 型: str | None = None):
-        """空に意味がある名（既定が 会社の決まり.md に書いてある・別の所に書いてよい）だけの読み。空なら 既（芯.計算.形.在れば と同じ口）。"""
+        """空に意味がある名（既定が 会社の決まり.md に書いてある・別の所に書いてよい）だけの読み。空なら 既（芯.形.在れば と同じ口）。"""
         v = self.引く(名, 型)
         return 既 if v is None else v
 
     def 要る(self, 名: str, 型: str | None = None):
-        """空を既定で埋めずに読む口（空なら 芯.計算.形.空の値 を上げ、一人を集計する がその名を足りない物にしてその人を止める）。"""
-        from 芯.計算.形 import 要る as _要る
+        """空を既定で埋めずに読む口（空なら 芯.形.空の値 を上げ、一人を集計する がその名を足りない物にしてその人を止める）。"""
+        from 芯.形 import 要る as _要る
         return _要る({名: self.引く(名, 型)}, 名)
 
     def 曜日の値(self, 名: str, d: date, 型: str | None = None):

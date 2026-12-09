@@ -51,9 +51,9 @@ import re
 from decimal import ROUND_FLOOR, Decimal
 
 from 芯 import 設定, 時間の字
-from . import 払う休み
-from . import 形 as _形
-from .形 import (空の字か, 月の数字, 丸める, 行の丸めを読む, 区分か, 名の数, 形の誤り, 数, 語をそろえる, 給与の部品, 委託の払い方, 決まった額)
+from 芯 import 払う休み
+from 芯 import 形 as _形
+from 芯.形 import (空の字か, 月の数字, 丸める, 行の丸めを読む, 区分か, 名の数, 形の誤り, 数, 語をそろえる, 給与の部品, 委託の払い方, 決まった額)
 
 前 = "委託分の"
 項目たち = tuple(前 + n for n in ("報酬", "残業", "深夜", "休日", "出張", "通勤費", "欠勤控除", "課税計", "源泉所得税", "差引支給額"))

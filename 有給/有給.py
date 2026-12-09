@@ -20,8 +20,9 @@ from 芯 import 字  # noqa: E402  (字のそろえ方の正本)
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
 from 芯 import 時間の字  # noqa: E402  (時間の字の読みの正本)
 from 芯 import 設定 as 芯の設定  # noqa: E402  (項目の選べる値の正本＝芯/設定の表.json を種で読む口)
-from 芯.計算 import 引く口, 暦, 要る値  # noqa: E402  (法の表を引く口は 1 つ)
-from 芯.計算.形 import 給与の部品  # noqa: E402  (区分→部品の正本)
+from 芯.計算 import 要る値  # noqa: E402  (法の表を引く口は 1 つ)
+from 芯 import 引く口, 暦
+from 芯.形 import 給与の部品  # noqa: E402  (区分→部品の正本)
 
 import importlib.util  # noqa: E402
 

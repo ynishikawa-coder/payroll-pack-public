@@ -4,7 +4,7 @@
 - 所得税法 第204条第1項・第205条第1号（10%・100 万円を超えた分は 20%）
 - 復興財確法 第28条（2013〜2037 年の徴収に 2.1%・2027 年からは 1.1%）・防衛財確法 第5条の26（2027 年からの徴収に 1%）
 - 国税庁 タックスアンサー No.2795 の設例（150 万円の原稿料 → 204,200 円）
-引く口は 芯/計算/引く口.py の 1 つを使う。
+引く口は 芯/引く口.py の 1 つを使う。
 """
 import json
 import sys
@@ -17,7 +17,7 @@ import pytest
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
-from 芯.計算.引く口 import 欠け, 引く  # noqa: E402
+from 芯.引く口 import 欠け, 引く  # noqa: E402
 
 表 = json.loads((根 / "法の表" / "源泉_報酬.json").read_text(encoding="utf-8"), parse_float=Decimal)
 

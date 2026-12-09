@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from 作る_計算 import 人, 回す, 決まり, 値たち, 置き場
 from 芯.計算 import 引く, 月額表の税額
-from 芯.計算.形 import 丸める
+from 芯.形 import 丸める
 
 
 # ---- 国税庁「源泉徴収税額表 令和9年分」19〜22 頁の「税額表の使い方」の設例

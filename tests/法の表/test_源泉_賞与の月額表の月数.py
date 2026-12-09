@@ -5,7 +5,7 @@
 - 国税庁 タックスアンサー No.2523 の設例（令和 8 年分の月額表・計算期間 6 か月）:
   前月の 10 倍を超える賞与: 前月 166,531 円・賞与 1,668,062 円・扶養 1 人 → 87,540 円
   前月に給与の支払がない: 賞与 769,300 円・扶養 0 人 → 7,800 円
-引く口は 芯/計算/引く口.py の 1 つを使う。
+引く口は 芯/引く口.py の 1 つを使う。
 """
 import json
 import sys
@@ -17,7 +17,7 @@ if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
 from 芯.計算 import 月額表の税額  # noqa: E402
-from 芯.計算.引く口 import 引く  # noqa: E402
+from 芯.引く口 import 引く  # noqa: E402
 
 表 = json.loads((根 / "法の表" / "源泉_賞与の月額表の月数.json").read_text(encoding="utf-8"), parse_float=Decimal)
 

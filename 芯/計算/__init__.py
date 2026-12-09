@@ -10,10 +10,11 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from 芯 import 支給月の字, 設定
 from 芯.字 import 会社と番号の表, 会社の照らし字
 
-from . import 要る値, 暦
-from .引く口 import 欠け, 引く, 引いた, 表の誤り
-from .形 import 分数を小数に, 形の誤り, 空の値, 確定, 確認済, 止まった, 円, 勤怠が要るか, 名の数, 数, 理由, 月の数字 as 勤怠の値
-from .形 import 固定月給で勤怠を使わないか, 固定月給の勤怠の名, 固定月給の勤怠の誤り, 固定月給と0日の理由の誤り
+from . import 要る値
+from 芯 import 暦
+from 芯.引く口 import 欠け, 引く, 引いた, 表の誤り
+from 芯.形 import 分数を小数に, 形の誤り, 空の値, 確定, 確認済, 止まった, 円, 勤怠が要るか, 名の数, 数, 理由, 月の数字 as 勤怠の値
+from 芯.形 import 固定月給で勤怠を使わないか, 固定月給の勤怠の名, 固定月給の勤怠の誤り, 固定月給と0日の理由の誤り
 from .支給控除 import 一人, 式が無い, 月額表の税額, 曜日の時間の語, 答え方の例
 from .賞与 import 賞与の一人
 

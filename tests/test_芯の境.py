@@ -108,3 +108,30 @@ def test_外へのimportを見つける(tmp_path):
         "芯/計算/悪い.py:8: <字でない import の名＝照らせない>",
         "芯/計算/悪い.py:10: 月次",
     ]
+
+
+def 集計から計算へのimport(根: Path) -> list[str]:
+    """芯/集計 の .py から計算の層（芯.計算）への import を `path:行: 名` で返す。
+    層の向き: 芯の根（形・払う休み・暦 など両方が使う物）の上に 計算 と 集計 が並ぶ。集計は計算を読まない（計算が集計の出力を読む）。"""
+    return [f"{where}:{行}: {x}" for where, 行, x in 読んだimport(根)
+            if where.startswith(f"{芯の名}/集計/") and (x == f"{芯の名}.計算" or x.startswith(f"{芯の名}.計算."))]
+
+
+def test_集計は計算をimportしない():
+    assert 集計から計算へのimport(根) == []
+
+
+def test_注入_集計から計算へのimportを見つける(tmp_path):
+    # 注入の試験: 集計からの 3 つの形（絶対・相対・字で渡す）とも赤。芯の根と計算の中は数えない
+    集 = tmp_path / 芯の名 / "集計"
+    集.mkdir(parents=True)
+    (tmp_path / 芯の名 / "計算").mkdir()
+    (集 / "悪い.py").write_text(
+        "from 芯.計算 import 軸\nfrom ..計算.軸 import 数\nimport importlib\nm = importlib.import_module('芯.計算.式の語')\n"
+        "from 芯.形 import 数\nfrom 芯.計算たち import x\n", encoding="utf-8")
+    (tmp_path / 芯の名 / "計算" / "良い.py").write_text("from 芯.計算 import 軸\n", encoding="utf-8")
+    assert 集計から計算へのimport(tmp_path) == [
+        "芯/集計/悪い.py:1: 芯.計算",
+        "芯/集計/悪い.py:2: 芯.計算.軸",
+        "芯/集計/悪い.py:4: 芯.計算.式の語",
+    ]

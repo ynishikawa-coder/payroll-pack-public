@@ -2,7 +2,7 @@
 
 答えは全部、国税庁「令和8年分 源泉徴収税額表」に書いてある数字。
 https://www.nta.go.jp/publication/pamph/gensen/zeigakuhyo2026/01.htm
-引く口は 芯/計算/引く口.py の 1 つを使う（test_国の例.py と同じ）。
+引く口は 芯/引く口.py の 1 つを使う（test_国の例.py と同じ）。
 """
 import json
 import re
@@ -16,7 +16,7 @@ import pytest
 if str(根) not in sys.path:
     sys.path.insert(0, str(根))
 
-from 芯.計算.引く口 import 引く as _引く  # noqa: E402
+from 芯.引く口 import 引く as _引く  # noqa: E402
 
 法の表 = 根 / "法の表"
 源泉の表 = ["源泉_月額表", "源泉_日額表", "源泉_賞与の算出率", "源泉_電算機の特例"]
