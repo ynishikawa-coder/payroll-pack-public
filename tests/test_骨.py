@@ -81,7 +81,7 @@ def 文書が指す無いpath(根_: Path = 根) -> set[tuple[str, str]]:
 
 
 # 公開の写し（scripts/public_mirror.py の持っていかない物を除いた木）では照らさない: 文書は持っていかない物（tag.yml など）も
-# 指すまま運ばれる。中身は元の repo の同じ印の木そのもので、そこで照らし済み（docs/版の出し方.md「公開版へ出す」の 取り残し と同じ）。
+# 指すまま運ばれる。中身は元の repo の同じ印の木そのもので、そこで照らし済み（docs/版の出し方.md「公開版へ出す」）。
 _公開の写し = not (根 / "scripts" / "public_mirror.py").is_file()
 
 
