@@ -107,6 +107,8 @@ def 計算する(月の数字, *, 決まり: dict | None = None, 人: dict | Non
         人たち.setdefault(k, {})
         if "払う休みの時間" in p and k[1:] not in 固定の人:   # 固定月給の管理用勤怠は給与へ入れない
             人たち[k]["払う休みの時間"] = (数(p["払う休みの時間"]), "確定", "")
+        if k[1:] not in 固定の人:   # 回数（量の数え方 の 回数:<名>）も同じ道で渡す（月の語にしない）
+            人たち[k].update({名: (数(n), "確定", "") for 名, n in (p.get("回数") or {}).items()})
     無い人 = {k for k, p in 集計の人.items() if p.get("表Aの行が無い")}
     来た = {k[1:] for k in 人たち}
     外の人 = sorted({tuple(map(str, k)) for k in (*決まり, *人の値)} - 来た)
