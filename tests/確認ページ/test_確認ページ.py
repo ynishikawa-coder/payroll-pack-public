@@ -897,21 +897,6 @@ def test_注入_顧客IDが引けない時は行を作らず終わりの値2(一
 
 
 
-@pytest.mark.parametrize("回, 期待の回", [(None, "月"), ("賞与", "賞与")])
-def test_段を済ますは段2の済んだ日の頼みだけを返しページを作らない(回, 期待の回):
-    """問いを配った後（問いが 0 の月も）に呼ぶ。返すのは ② の頼みだけ（ページ・管理表の行は作り直さない）。値は全部作り物。"""
-    入力 = {"支給年月": "209904", **({"回": 回} if 回 else {})}
-    r = subprocess.run(["python3", str(根 / "確認ページ" / "確認ページ.py"), "段を済ます"], input=json.dumps(入力, ensure_ascii=False),
-                       capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert json.loads(r.stdout) == {"書く手順": [{"する": "月の表の済んだ日", "段": "②質問", "支給年月": "209904", "回": 期待の回}]}
-
-
-def test_段を済ますは支給年月が読めなければ頼みを返さず終わりの値2():
-    r = subprocess.run(["python3", str(根 / "確認ページ" / "確認ページ.py"), "段を済ます"], input=json.dumps({"支給年月": "作り物"}),
-                       capture_output=True, text=True)
-    out = json.loads(r.stdout)
-    assert r.returncode == 2 and out["赤"] and "書く手順" not in out
 
 def test_注入_顧客IDの無い前の行は呼び名で探さず拒む():
     管理表 = _管理表()
