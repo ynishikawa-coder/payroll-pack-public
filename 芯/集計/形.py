@@ -82,7 +82,7 @@ def 日の所定の時刻(行: dict, 決, 名: str) -> int | None:
     ("月の残業の所定", "分"),
 )
 # 芯/集計 が出しうる月の数字の語の全部（台帳「人ごと」の型の列はこの順＝初期設定/型.json。語を足したら型を変える＝断片に互換が切れるの行）
-# 曜日の法定内残業（v0.59.0 で足した語）は台帳の列の右の端に置く（今ある年の台帳へ移しが列を右の端に足すだけで型の並びと合う）
+# 曜日の法定内残業（v0.59.0 で足した語）は台帳の列の右の端に置く（今ある年の台帳の列を右の端に足すだけで型の並びと合う）
 出す語: tuple[tuple[str, str], ...] = (*((k, u) for k, u in 月の語 if k not in 曜日の法定内残業の語), *会社の語, *頭打ちの語,
                                      *((k, "分") for k in 曜日の法定内残業の語))
 単位 = dict(月の語)
@@ -94,8 +94,7 @@ class 形の誤り(ValueError):
     """表 A・B・決まり・法の線の値が形に合わない。"""
 
 
-def 空(v) -> bool:
-    return v is None or (isinstance(v, str) and not v.strip())
+from 芯.字 import 空   # 空の判定の正本（写しを持たない）
 
 
 def 分(v) -> int | None:
@@ -104,11 +103,11 @@ def 分(v) -> int | None:
         return None
     if isinstance(v, int):
         return v
-    s = str(v).strip()
-    h, _, m = s.partition(":")
-    if not (h.isdigit() and len(m) == 2 and m.isdigit() and int(m) < 60):
-        raise 形の誤り(f"時刻の形でない: {s}")
-    return int(h) * 60 + int(m)
+    from 芯 import 時間の字   # h:mm の読みの正本（写しを持たない）
+    try:
+        return 時間の字.時刻の分(v)
+    except 時間の字.読めない時間の字 as e:
+        raise 形の誤り(str(e)) from None
 
 
 def 整数(v) -> int | None:
@@ -198,6 +197,16 @@ class 決まり:
                 return v
         v = self.値たち.get(名)
         return None if 空(v) else v
+
+    def 在れば(self, 名: str, 既=None, 型: str | None = None):
+        """空に意味がある名（既定が 会社の決まり.md に書いてある・別の所に書いてよい）だけの読み。空なら 既（芯.計算.形.在れば と同じ口）。"""
+        v = self.引く(名, 型)
+        return 既 if v is None else v
+
+    def 要る(self, 名: str, 型: str | None = None):
+        """空を既定で埋めずに読む口（空なら 芯.計算.形.空の値 を上げ、一人を集計する がその名を足りない物にしてその人を止める）。"""
+        from 芯.計算.形 import 要る as _要る
+        return _要る({名: self.引く(名, 型)}, 名)
 
     def 曜日の値(self, 名: str, d: date, 型: str | None = None):
         """曜日ごとに置ける値（{曜日: 値} の形）は日付の曜日で引く。"""

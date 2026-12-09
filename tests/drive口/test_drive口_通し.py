@@ -7,7 +7,7 @@ from drive口 import 置き場 as 置
 from drive口.作り物 import 作り物のDrive
 from 初期設定 import 型の口
 import 作り物の顧客ID as 顧客  # noqa: E402
-from 作り物のDriveの版 import 版を置く  # noqa: E402
+from 作り物の写しの印 import 写しの印を置く  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("管理表_試験_通し", Path(__file__).resolve().parents[2] / "管理表" / "管理表.py")
 管理表 = importlib.util.module_from_spec(_spec)
@@ -42,7 +42,7 @@ def _実の形のDrive():
                  _行(置頭, 顧客ID=cid, 会社=名, 組="作り物の組", 物="台帳_2099", ID=台帳)]
     タ = lambda t: 型の口.タブの名(設, t)  # noqa: E731
     d.物[設定]["タブ"] = {タ("既定"): [], タ("会社"): [一頭, *一覧], タ("置き場"): [置頭, *置き場]}
-    版を置く(d, 設定)   # パックと同じ版の Drive（版が違えば 事務所の物 が止める）
+    写しの印を置く(d, 設定)   # 作り物の事務所は写し（作業中のパックは写しの印の無い Drive で止まる・台帳 U1）
     社員の頭 = 型の口.Driveの見出し(マ, "社員")
     社員 = [社員の頭] + [_行(社員の頭, 顧客ID=c, 社員ID=n, 氏名=f"作り物の人{n}") for c, n in
                        ((顧客.自社, "1"), (顧客.他社, "1"), (顧客.自社, "2"))]

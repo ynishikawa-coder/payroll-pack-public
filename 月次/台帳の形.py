@@ -555,13 +555,13 @@ def _見出しを照らす(鍵: str, 表) -> None:
     if xs and isinstance(xs[0], (list, tuple)):
         h = [str(c).strip() for c in xs[0]]
         if h != 型:
-            raise 台帳の形の誤り(f"{鍵}: 見出しが型と違う（{h} ≠ {型}）。Drive の版をそろえてから読む")
+            raise 台帳の形の誤り(f"{鍵}: 見出しが型と違う（{h} ≠ {型}）。手順「埋める」で型の形へそろえてから読む")
         return
     for i, r in enumerate(xs, 1):
         h = {str(c).strip() for c in r if not str(c).startswith("_")}
         if h != set(型):
             無い, 外 = [c for c in 型 if c not in h], sorted(h - set(型))
-            raise 台帳の形の誤り(f"{鍵}: {i} 行目の見出しが型と違う（型に在って無い列 {無い}・型に無い列 {外}）。Drive の版をそろえてから読む")
+            raise 台帳の形の誤り(f"{鍵}: {i} 行目の見出しが型と違う（型に在って無い列 {無い}・型に無い列 {外}）。手順「埋める」で型の形へそろえてから読む")
 
 
 def _確定の行(鍵: str, r: dict, 整数の列: tuple) -> dict:

@@ -8,8 +8,8 @@ HTML は qa-html の 1 つの型（土台 docs-kit の skill qa-html の型。re
 """
 from __future__ import annotations
 
+from html.parser import HTMLParser
 import datetime as _dt
-from dataclasses import replace
 import functools
 import hashlib
 import importlib.util
@@ -19,7 +19,6 @@ import re
 import shutil
 import subprocess
 import sys
-from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,8 +48,8 @@ from 管理表 import 管理表 as _表  # noqa: E402  (管理表の書く口・
 qa = _読み込む("確認ページ_質問と回答", 根 / "初期設定" / "質問と回答.py")   # 質問と回答（3 タブ）と 答えの原本 を書く口の正本
 
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
-from 入口.口 import 読んだ時刻の確認か  # noqa: E402  (読んだ時刻の確認の問いの見分けは入口の 1 か所・K19)
 from 芯.計算 import 暦  # noqa: E402  (締めた期間の式を 1 か所に)
+from 初期設定 import 設問  # noqa: E402  (まだ起きていない場面の問いの読み＝設問.まだ起きていないか の 1 か所)
 
 
 
@@ -148,8 +147,6 @@ def 雛形を読む() -> str:
 # 会社の決まり＝まとまり rule・原本＝person と once（並びは qa-html の rule → person → once のまま 2 部に分かれる）
 種類たち = ("会社の決まり", "原本")
 _種類のまとまり = {"会社の決まり": ("rule", "later"), "原本": ("person", "once", "later")}
-# まだ起きていない場面の問い（今月の原本で当たる人がいない決まり）の 何について の「いつ」（初期設定/設問.py の 後でのいつ と同じ字）
-後でのいつ = "当たる人が出た時"
 _道具の都合の字 = re.compile(r"文字の種類|文字コード|エンコード|番号の付け方|採番|置き場|フォルダ|ファイルの名|ファイル名|列の並び|CSV の形|CSVの形|シートの形")
 _前の問いの字 = re.compile(r"前の問い|上の問い|前の答え|ほかの問いの答え|別の問いの答え")
 見当のとおり = "見当のとおり"   # 前の版の行の語（問いの行の 見当 の列は畳んだ＝見込みの別枠は出ない・選択肢にあれば赤）
@@ -159,7 +156,6 @@ _前の問いの字 = re.compile(r"前の問い|上の問い|前の答え|ほか
 # 受付番号の形の正本（qa-html の型: R<YYMMDD>-<英数 4 字>）
 受付番号の形 = re.compile(r"R\d{6}-[A-Z0-9]{4}")
 分からない = "__unknown__"
-分からないの字 = "分からない・確かめてから答える"   # 型の字のまま（検査が見る）
 分からないの語 = "分からない"   # 質問と回答の 回答 に書く語
 当てはまらない = "当てはまらない"
 # 形ごとに道具が後ろへ足す選択肢（ひとことに書かせる選択肢がもうあれば足さない）。fact は「当てはまらない」
@@ -200,26 +196,8 @@ _前の問いの字 = re.compile(r"前の問い|上の問い|前の答え|ほか
 # Drive の物の名（質問と回答・マスタ・台帳・決まり）は 型.json の 木 から読む（写さない）
 既定の内部の言葉 = ("立ち上げ", "照合", "逆算", "道具", "部品",
                  型.名("質問と回答"), 型.名("マスタ"), 型.台帳の名().split("<", 1)[0], 型.名("決まり"), ".md")
-# header と受付の既定の字（窓が管理表「既定」から渡せば勝つ）
-既定の色 = "#0f6e66"
 # qa-html の check.mjs の limits（evidence・where_chars・quote_chars・reading_line_chars・estimate_chars・basis_chars）と同じ数
 根拠の上限 = {"数": 3, "場所": 60, "原文": 80, "読みの行": 80, "見込み": 40, "拠り所": 60}
-既定の答えるまでの扱い = "答えが届くまで、この点は確定せずにお待ちします。"
-既定のまとまりの1行 = {"rule": "前半・会社の決まり: 資料で決めきれない所と法律と違う所です",
-                   "person": "後半・原本の確かめ: 人ごとの事で資料に書いていなかった所です",
-                   "once": "今回だけの事を確かめます",
-                   "later": "今月の計算には関係しません。起きた時の決め方を先に伺います。"}   # later は qa-html の決まった文（check.mjs の later_lead）
-# 読んだ時刻の確認（K19）の問いが在るまとまりの 1 行（毎月の節の頭・手書き・直しの時刻を名指す）
-読んだ時刻の確認の1行 = {"person": "後半・原本の確かめ: 手書き・直しの時刻の読みと、人ごとの事です",
-                  "once": "手書き・直しの時刻の読みと、今回だけの事を確かめます"}
-既定の後半の頭 = "後半・原本の確かめ: "   # 後半（原本）の最初のまとまりの 1 行の頭（person が無く once から始まる時）
-既定のまとまりの見出し = {"person": "原本・人ごとの事", "once": "原本・今回だけの事", "later": "先に決めておきたい事"}   # data-glabel（毎月の once は「原本・M 月分だけの事」）
-既定の宛名 = "ご担当者様"
-# 型から外した欄（2026-11-14 オーナー決定・qa-html の型が宛先で変えるのは宛名と会社の色だけ）
-外した欄 = ("差出人", "連絡先")
-既定の期限の字 = "分かる所からお答えください。"
-既定のこの後_毎月 = "いただいた答えで給与を計算し、結果をお送りします。"
-既定のこの後_立ち上げ = "いただいた答えで給与計算の設定を決め、最初の月の結果をお送りします。"
 
 
 # ── 名と置き場 ─────────────────────────────────────────────
@@ -675,17 +653,7 @@ def _くわしく(行: dict) -> list[str]:
     return _字の並び(行.get("くわしく"), r"\n")
 
 
-前回のお答えの欄 = "前回のお答え"   # 出し直す問いに 2_答え から付ける欄（1_問い の前提には持たない・くわしく の後ろに出す）
-
-
-def _前回のお答え(行: dict) -> list[str]:
-    """出し直す問いに届いていた決まらない答え（`前回のお答えを付ける`）を くわしく の後ろに出す字。
-    「前の答え」とは書かない（qa-html の型がほかの問いに頼る字として止める）。"""
-    out = []
-    for a in 行.get(前回のお答えの欄) or ():
-        日 = str(a.get("回答日") or "").strip()
-        out.append(f"前回のお答え{f'（{日}）' if 日 else ''}: {str(a.get('回答') or '').strip()}")
-    return out
+前回のお答えの欄 = "前回のお答え"   # 出し直す問いに 調べの記録の答えの行から付ける欄（1_問い の前提には持たない・くわしく の後ろに出す）
 
 
 def 読点で分ける(字) -> list[str]:
@@ -743,8 +711,8 @@ def _まとまり(行: dict) -> str:
     （型の口.決まりの段か＝会社・勤務の型・事務所だけに置ける＝rule・人だけ〔事務所の既定を持つ人の項目も〕＝person）で、項目でない物（原本の名など）は once・何が無いか が空は rule。"""
     if 行.get("まとまり"):
         return str(行["まとまり"])
-    if 後でのいつ in _字の並び(行.get("対象")):
-        return "later"   # まだ起きていない場面の問い＝先に決めておきたい事（いつも最後）
+    if 設問.まだ起きていないか(行):   # まだ起きていない場面の問い＝先に決めておきたい事（いつも最後）。読みの正本は設問の 1 か所
+        return "later"
     箱 = _問いの箱(行)
     if 箱 == その月だけの物:
         return "once"
@@ -838,7 +806,7 @@ def _選択肢(行: dict) -> list[dict]:
                     "添え書き": その月だけの物の当てはまらない if 箱 == その月だけの物 else "", "推奨": False})
     elif not ひとこと型:
         語 = 足す選択肢[形]
-        out.append({"鍵": "other", "語": 語, "見出し": 語, "変わる事": "", "添え書き": "下のひとことに書いてください", "推奨": False})
+        out.append({"鍵": "other", "語": 語, "見出し": 語, "変わる事": "", "添え書き": "", "推奨": False})   # ページの字は LLM が書く（ここは鍵と 要る だけ）
     for o in out:
         o["要る"] = o.get("要る") or o["鍵"] == "other" or o["見出し"] in 足す選択肢.values() or _ひとことを頼む(o)
     return out
@@ -1011,17 +979,6 @@ def 問いの検査(行たち: list[dict], 内部の言葉: list[str] | tuple = 
 
 # ── HTML ──────────────────────────────────────────────────
 
-def _月の数(支給月: str, 支給の月=None) -> str:
-    return re.search(r"（(\d+)月分）", 支給月の名(支給月, 支給の月)).group(1)
-
-
-def _見出し(用: str, 支給月: str, 支給の月=None) -> tuple[str, str]:
-    if 用 == "立ち上げ":
-        return "給与計算の設定のご確認", "答えていただいた内容で、給与計算の設定を決めます。"
-    月 = _月の数(支給月, 支給の月)
-    return f"{月} 月分 給与計算のご確認", f"答えていただいた内容で、{月} 月分の給与を計算します。"
-
-
 def 版の字(支給月: str, 版: int, 支給の月=None) -> str:
     """答えに付く版（`__版__`・半角英数字と . _ -）。その組×支給月の配った版の番号と同じ: `2099.04-v2`。
     （前に分けて配った枚の答えは `2099.04-v2-1` の形で戻る＝`版の字の形` が読む）"""
@@ -1134,97 +1091,65 @@ def _切り抜きの元の検査(資料: list[dict], 行たち: list[dict], 組:
     return 赤
 
 
-def _資料の字(d: dict) -> str:
-    """読んだ資料の一覧の 1 行 `li[data-doc][data-url]`（qa-html の型・リンクは li の中の同じ URL の <a href>。別のタブで
-    開くのは型の JS）。リンクが無い資料は data-url="" と data-no-url="訳"（「リンクなし: 訳」は型の CSS が出す）。"""
-    if d.get("url"):
-        u = escape(d["url"], True)
-        return f'<li data-doc="{d["鍵"]}" data-url="{u}"><a href="{u}">{escape(d["字"])}</a></li>'
-    return f'<li data-doc="{d["鍵"]}" data-url="" data-no-url="{escape(d.get("no_url") or "", True)}">{escape(d["字"])}</li>'
+class _属性を集める(HTMLParser):
+    """html の全ての要素の属性（名は小文字・引用符と = の前後の空白は parser が読む＝書き方の揺れで漏れない）。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.要素: list[tuple[str, dict]] = []
+
+    def handle_starttag(self, tag, attrs):
+        self.要素.append((tag, {k: (v or "").strip() for k, v in attrs}))
+
+    handle_startendtag = handle_starttag
 
 
+def _htmlのリンクの検査(html: str, 資料: list[dict]) -> list[str]:
+    """LLM が書いた html のリンクを、作る が照らした資料（`_リンクの検査` を通った url）だけに限る。
+    属性は HTMLParser で読む（大文字の名・一重引用符・= の前後の空白も同じに拾う）。どの属性でも外を指す値
+    （http:・https:・// で始まる）は照らした資料の url のどれかと同じ／切り抜き・根拠・見つけた事が指す資料の鍵
+    （data-doc・data-docs）は資料の一覧（li の data-doc と data-url を持つ物）の鍵のどれか。"""
+    p = _属性を集める()
+    p.feed(html)
+    p.close()
+    許す = {d["url"] for d in 資料 if d.get("url")}
+    外 = sorted({v for _, a in p.要素 for v in a.values()
+                if re.match(r"(?i)(https?:|//)", v) and v not in 許す})
+    赤 = []
+    if 外:
+        赤.append(f"html に照らした読んだ資料に無いリンクが在る: {外}（読んだ資料 の url だけを書く）")
+    一覧 = {a["data-doc"] for t, a in p.要素 if t == "li" and "data-doc" in a and "data-url" in a}
+    指す = {k for _, a in p.要素 for n in ("data-doc", "data-docs") for k in a.get(n, "").split()} - 一覧
+    if 指す:
+        赤.append(f"html の data-doc・data-docs が資料の一覧（.docs の li[data-doc][data-url]）に無い鍵を指す: {sorted(指す)}")
+    return 赤
 
-def _選択肢の行(鍵: str, o: dict, 最初: bool) -> str:
-    印 = ""   # おすすめの印は出さない（2026-11-17 オーナー: 見込みを前提にさせない）
-    小 = (f'<small class="chg">{escape(o["変わる事"])}</small>' if o["変わる事"] else "") + \
-        (f"<small>{escape(o['添え書き'])}</small>" if o["添え書き"] else "")
-    req = " required" if 最初 else ""
-    印2 = ' data-supp="need"' if o.get("要る") else ""
-    return (f'<label class="opt"><input type="radio" name="{鍵}" value="{o["鍵"]}"{req}{印2}>'
-            f"<span><b>{escape(o['見出し'])}{印}</b>{小}</span></label>")
 
-
-def _箱(行: dict, glabel: str | None, glead: str | None, 資料の鍵: dict) -> str:
-    """問いの箱 1 つ。glabel＝まとまりの見出し（data-glabel・無ければ型の既定の見出し）・glead＝まとまりの最初の問いの 1 行。"""
-    鍵 = _鍵(str(行["問いの鍵"]).strip())
-    形 = _形(行)
-    問い = str(行["質問"]).strip()
-    選 = _選択肢(行)
-    分かる = _分かっている事(行)
-    見出し = str(行.get("見出し", "")).strip() or 問い
-    まとまり = _まとまり(行)
-    理由 = _理由(行)
-    札, 人 = _対象(行)
-    gl = f' data-glabel="{escape(glabel, True)}"' if glabel else ""
-    表 = 行.get("表") or []
-    表の字 = ""
-    if 表:
-        表の字 = "\n<table>" + "".join(
-            "<tr>" + "".join(f"<{t}>{escape(str(c))}</{t}>" for c in r) + "</tr>"
-            for k, r in enumerate(表) for t in ["th" if k == 0 else "td"]) + "</table>"
-    docs = " ".join(資料の鍵[n] for n in _資料の名たち(行))
-    切 = []
-    for c in 行.get("切り抜き") or []:
-        写る = " ".join(_字の並び(c.get("写っている人"), r"[、,\n]"))
-        切.append(f'<figure class="clip" data-doc="{資料の鍵.get(str(c.get("資料", "")).strip(), "")}" data-shows="{escape(写る, True)}">'
-                 f'<img src="{escape(str(c["画像"]), True)}" alt="{escape(str(c.get("写っている事", "")), True)}">'
-                 f'<figcaption>{escape(str(c.get("場所", "")))}</figcaption></figure>')
-    根 = []   # qa-html の型: li[data-doc][data-where]＝<b>資料名</b>・場所＋原文の引用 .quote（括弧は型が付ける）
-    for e in _根拠(行):
-        根.append(f'<li data-doc="{資料の鍵.get(e["資料"], "")}" data-where="{escape(e["場所"], True)}">'
-                 f'<b>{escape(e["資料"])}</b>・{escape(e["場所"])}'
-                 + (f'<span class="quote">{escape(e["原文"])}</span>' if e["原文"] else "") + "</li>")
-    読み = "<br>".join(escape(x) for x in _字の並び(行.get("AIの読み"), r"\n"))
-    原文 = str(行.get("原文", "")).strip()
-    くわ = "<br>".join(escape(x) for x in [*_くわしく(行), *_前回のお答え(行)]) + (f'<div class="orig">{escape(原文)}</div>' if 原文 else "")
-    return "\n".join(x for x in [
-        f'<fieldset class="q" data-qkey="{鍵}" data-qlabel="{escape(見出し, True)}" data-kind="{形}" data-group="{まとまり}"{gl}>',
-        f'<p class="glead">{escape(glead)}</p>' if glead else "",
-        '<p class="about">' + "".join(f'<span class="who">{escape(x)}</span>' if x in 人 else f"<span>{escape(x)}</span>" for x in 札) + "</p>",
-        f"<legend>{escape(問い)}</legend>",
-        f'<p class="why" data-why="{理由}">{理由の文[理由]}</p>',
-        f'<p class="reading">{読み}</p>' if 読み else "",   # 頭の「AI の読み: 」は型の CSS が付ける
-        f'<div class="known" data-docs="{docs}">{"<br>".join(escape(x) for x in 分かる)}{表の字}</div>',
-        f'<ul class="evidence">{"".join(根)}</ul>' if 根 else "",
-        f'<div class="clips">{"".join(切)}</div>' if 切 else "",
-        f'<details class="more"><summary>くわしく</summary>{くわ}</details>',
-        '<div class="opts">',
-        *(_選択肢の行(鍵, o, j == 0) for j, o in enumerate(選)),
-        '<p class="or">または</p>',
-        f'<label class="opt"><input type="radio" name="{鍵}" value="{分からない}"><span><b>{分からないの字}</b></span></label>',
-        "</div>",
-        f'<div class="supp"><label for="supp_{鍵}">ひとこと（なくても大丈夫です）</label>'
-        f'<textarea id="supp_{鍵}" name="supp_{鍵}" rows="2"></textarea></div>',
-        "</fieldset>",
-    ] if x)
+_作るの鍵 = frozenset({"組", "支給月", "用", "問い", "今ある名", "履歴にある名", "支給の月", "宛先", "読んだ資料",
+                      "原本の箱のid", "内部の言葉", "html", "表", "顧客ID"})
 
 
 def 作る(入力: dict) -> dict:
-    """確認ページを 1 枚起こす（qa-html の 1 つの型・前提の 3 段・答えの形 qa-html/2）。
+    """確認ページ 1 枚を照らして版と名を出す（字を書くのは LLM・道具は照らすだけ）。
+
+    2 段で呼ぶ:
+      1) html 無しで呼ぶ → 載せる問い（`問い`）・版・版の字・名を返し、`足りない` に「確認ページの html」を挙げて止まる
+         （何も組まない）。LLM はこの `問い` の行ごとに qa-html の型で 1 枚を書き、`__版__` に 版の字 を入れる。
+      2) LLM が書いた html を入力 `html` に入れて呼ぶ → 照らして通れば html をそのまま返す。
+    照らす事: 問いの検査・リンクと切り抜きの元・毎月の最初の版の「その月だけの物」の問い（html の前に照らす）、
+      qa-html の型の検査（check.mjs）・問いの鍵ごとの data-qkey（足りない鍵も余った鍵も赤）・hidden `__版__` が 版の字 と同じ・
+      html の href・data-url が照らした読んだ資料の url だけで、data-doc・data-docs が資料の一覧の鍵を指す（`_htmlのリンクの検査`）。
+    知らない鍵（畳んだ 差出人・連絡先 ほか）は赤にする。
 
     入力: 組・支給月・用（立ち上げ／毎月）・問い（質問と回答の行の list）・今ある名（置き場の名の並び）・履歴にある名
           （前の版の置き場 9_履歴/ の名の並び）＝2 つは必ず渡す（前の版が無ければ []・無いと止まる＝版は前の版の最大の次）・
-          支給の月（会社の `支払.支給の月`・任意・無ければ既定の翌月で知らせ）・宛先（渡すなら artifact だけ・copy は畳んだ）・
-          読んだ資料（字か {名, 期間, 受け取った日, url, 置き場, 親, no_url} の list・url は受け取った原本の箱の物だけ）・
-          原本の箱のid（受け取った原本の箱のフォルダの Drive の id・url の資料か切り抜きがあれば要る）・答えるまでの扱い・まとまりの1行（{rule|person|once: 1 行}）・
-          宛名・期限・この後のこと・会社の色（#rrggbb）・内部の言葉（どれも任意）。差出人・連絡先の欄は型から外した
-          （名乗りと問い合わせ先は配る人の送る文に書く）＝渡されても使わず知らせる。
-          表（質問と回答の格子たち）・顧客ID＝2 つそろうと、その会社のまだ答えの無い問い（決まらない答えで開いたままの問いを
-          含む）を前に自動で載せ、返す物に 出し直した鍵・新しい鍵・寄せた鍵 を足す（`_載せる問い`）。片方だけは赤。
-          出し直し→ で閉じた問いは載せない・開いた問いと確認範囲の重なる新しい問いは 2 問を名指しして赤（まとめた問いは 1 問で見せる）・前回のお答えは くわしく に出す。
-    並べ方: 1 枚の中で前半＝会社の決まり（rule）・後半＝原本（person → once）の 2 部（オーナーの決定 2026-11-16）。
-    返す物: 赤（空でなければ HTML を返さない）・知らせ・版・版の字・名・下書きの名・置き場・前の版・前の版たち・問いの数・
-    部（{会社の決まり: 問いの数, 原本: 問いの数}）・html。1 回に配る問いは数にかかわらず 1 枚にまとめる（枚に分けない）。"""
+          支給の月（会社の `支払.支給の月`・任意・無ければ既定の翌月で知らせ）・宛先（渡すなら artifact だけ）・
+          読んだ資料（字か {名, 期間, 受け取った日, url, 置き場, 親, no_url} の list）・原本の箱のid・内部の言葉・html（どれも任意）。
+          表（質問と回答の格子たち）・顧客ID＝2 つそろうと、その会社のまだ答えの無い問いを前に自動で載せる（`_載せる問い`）。
+    返す物: 赤（空でなければ html は None）・足りない（html が無い時だけ）・知らせ・版・版の字・名・下書きの名・置き場・前の版・
+    前の版たち・問いの数・問い（載せる行たち）・部（{会社の決まり: 問いの数, 原本: 問いの数}）・html。"""
+    if 知らない := sorted(set(入力) - _作るの鍵):
+        raise ValueError(f"確認ページ.作る が知らない鍵: {知らない}（文はページの html に LLM が書く。使える鍵は {'・'.join(sorted(_作るの鍵))}）")
     組, 支給月, 用 = 入力["組"], 入力["支給月"], 入力["用"]
     支給の月 = 入力.get("支給の月")
     知らせ = 支給月の名と知らせ(支給月, 支給の月)[1]
@@ -1232,9 +1157,6 @@ def 作る(入力: dict) -> dict:
         raise ValueError(f"用 {用!r} は {'・'.join(用たち)} のどれか")
     if 入力.get("宛先", 宛先) != 宛先:
         raise ValueError(f"宛先 {入力.get('宛先')!r} は {宛先} だけ（写す〔copy〕の置き先は畳んだ＝答えは確認のページの 1 本で戻る）")
-    色 = 入力.get("会社の色") or 既定の色
-    if not re.fullmatch(r"#[0-9a-fA-F]{6}", 色):
-        raise ValueError(f"会社の色 {色!r} は #rrggbb の 1 色")
     行たち, 載せた = _載せる問い(入力)
     if 載せた.get("赤"):
         return {"赤": 載せた["赤"], "知らせ": 知らせ, "html": None}
@@ -1243,49 +1165,34 @@ def 作る(入力: dict) -> dict:
         知らせ.append(f"{版['置き場']} に前の名 {版['移す前の名']!r} が在る（版は数えた）。{_片付け方(組)}")
     版の = 版の字(支給月, 版["版"], 支給の月)
     赤 = 問いの検査(行たち, 入力.get("内部の言葉", ()))
-    資料, 箱のid = _読んだ資料(入力, 行たち)[0], _箱のid(入力)
+    資料, 資料の知らせ = _読んだ資料(入力, 行たち)
+    知らせ += 資料の知らせ
+    箱のid = _箱のid(入力)
     赤 += _リンクの検査(資料, 行たち, 組, 箱のid)
     赤 += [x for x in _切り抜きの元の検査(資料, 行たち, 組, 箱のid) if x not in 赤]
     # 同じ月の次の版（配り直し）は前の版がその月だけの物の問いを持っている＝最初の版にだけ当てる
     if 用 == "毎月" and 版["版"] == 1 and not any(_問いの箱(行) == その月だけの物 for 行 in 行たち):
         赤.append(f"毎月の確認ページに「{その月だけの物}」の問いが無い（初期設定/設問.py の その月だけの物の問い で起こして足す）")
-    返す = {"知らせ": 知らせ, **版, "版の字": 版の, "問いの数": len(行たち), **載せた}
+    返す = {"知らせ": 知らせ, **版, "版の字": 版の, "問いの数": len(行たち), "問い": 行たち, **載せた}
     if 赤:
         return {"赤": 赤, **返す, "html": None}
-    for k in 外した欄:
-        if k in 入力:
-            知らせ.append(f"{k} は確認ページの型から外した欄（使わない）。名乗りと問い合わせ先は配る人の送る文に書く（呼ぶ側から {k} を外す）")
-    資料, k = _読んだ資料(入力, 行たち)
-    知らせ += k
-    資料の鍵 = {d["名"]: d["鍵"] for d in 資料}
-    題, 前書き = _見出し(用, 支給月, 支給の月)
-    期限 = str(入力.get("期限") or "").strip()
-    次 = str(入力.get("この後のこと") or "").strip() or (既定のこの後_立ち上げ if 用 == "立ち上げ" else 既定のこの後_毎月)
-    月 = None if 用 == "立ち上げ" else _月の数(支給月, 支給の月)
-    glabels = {**既定のまとまりの見出し, **({"once": f"原本・{月} 月分だけの事"} if 月 else {})}
-    渡した1行 = {str(k): str(v) for k, v in (入力.get("まとまりの1行") or {}).items()}
-    gleads = {"rule": 既定のまとまりの1行["rule"], "person": 既定のまとまりの1行["person"],
-              "once": f"{月} 月分だけの事を確かめます" if 月 else 既定のまとまりの1行["once"],
-              "later": 既定のまとまりの1行["later"]}
-    # 1 枚の中で前半＝会社の決まり（rule）・後半＝原本（person → once）。並びは qa-html の rule → person → once のまま。
-    # 読んだ時刻の確認（手書き・直しの時刻・K19）は、そのまとまりの頭に並べ、まとまりの 1 行で名指す（毎月の節）
-    並び = sorted(行たち, key=lambda r: (まとまりたち.index(_まとまり(r)), not 読んだ時刻の確認か(r.get("質問"))))
-    for g in {_まとまり(r) for r in 行たち if 読んだ時刻の確認か(r.get("質問"))} - set(渡した1行):
-        gleads[g] = 読んだ時刻の確認の1行.get(g, "") or gleads[g]
-    g1 = dict(gleads)
-    if not any(_まとまり(r) == "person" for r in 並び):
-        g1["once"] = 既定の後半の頭 + g1["once"]   # 後半が今回だけの事から始まる
-    g1.update(渡した1行)
-    箱たち, 見た = [], set()
-    for 行 in 並び:
-        g = _まとまり(行)
-        箱たち.append(_箱(行, glabels.get(g), g1[g] if g not in 見た else None, 資料の鍵))
-        見た.add(g)
-    html = _一枚の_html(入力, 題, 前書き, 色, 資料, 期限, 次, 版の, 箱たち, 並び)
-    # 作ったページを土台の検査に当てる（問いの字数・選択肢の字数ほかの上限は型の正本が持つ）＝赤が 1 つでも在れば HTML を返さない
-    赤 = [f"{t}（土台の qa-html の検査。"
-         "この行が言う欄を問いの元の行〔質問と回答の 1_問い〕で直す。字数の上限を超えた問いは短くし、長い所は くわしく へ移す）"
+    html = 入力.get("html")
+    if not isinstance(html, str) or not html.strip():
+        return {"赤": [f"確認ページの html が無い（LLM が qa-html の型で 問い の行ごとに書き、__版__ に {版の} を入れて html で渡す）"],
+                "足りない": ["確認ページの html（LLM が qa-html の型で書く）"], **返す, "html": None}
+    # LLM が書いた 1 枚を土台の検査に当てる（問いの字数・選択肢の字数ほかの上限は型の正本が持つ）
+    赤 = [f"{t}（土台の qa-html の検査。この行が言う欄を html で直す。字数の上限を超えた問いは短くし、長い所は くわしく へ移す）"
          for t in 型の検査([html])[0]]
+    要る鍵 = {_鍵(str(行["問いの鍵"]).strip()) for 行 in 行たち}
+    在る鍵 = set(re.findall(r'<fieldset class="q" data-qkey="([^"]*)"', html))
+    if 要る鍵 - 在る鍵:
+        赤.append(f"html に問いの鍵の箱（data-qkey）が無い: {sorted(要る鍵 - 在る鍵)}（問い の行ごとに 1 箱書く）")
+    if 在る鍵 - 要る鍵:
+        赤.append(f"html に問いに無い鍵の箱（data-qkey）が在る: {sorted(在る鍵 - 要る鍵)}（問い の行だけを書く）")
+    赤 += _htmlのリンクの検査(html, 資料)
+    m = _版の項目の形.findall(html)
+    if m != [版の]:
+        赤.append(f"html の __版__ {m!r} が版の字 {版の!r} と違う（hidden の __版__ に {版の} を 1 つ入れる）")
     if 赤:
         return {"赤": 赤, **返す, "html": None}
     部 = {k: sum(1 for r in 行たち if _種類(r) == k) for k in 種類たち}
@@ -1310,41 +1217,6 @@ def _載せる問い(入力: dict) -> tuple[list[dict], dict]:
     except ValueError as e:   # 前提の正本が無い問い・新しい問いの鍵が既に 1_問い に在る＝名指しして止める
         return [], {"赤": [str(e)]}
     return ま["問い"], {"出し直した鍵": ま["出し直した鍵"], "新しい鍵": ま["新しい鍵"], "寄せた鍵": ま["寄せた鍵"]}
-
-
-def _一枚の_html(入力: dict, 題: str, 前書き: str, 色: str, 資料: list[dict], 期限: str, 次: str, 版の: str,
-              箱たち: list[str], 束: list[dict] = ()) -> str:
-    t = 雛形を読む()
-    # 型の頭のコメントを外す
-    t, k = re.subn(r"^<!doctype html>\n<!--.*?-->\n", "<!doctype html>\n", t, count=1, flags=re.S)
-    if k != 1:
-        raise ValueError("雛形の頭のコメントを外せない（土台の qa-html の型の頭が変わった＝この道具を型に合わせて直す）")
-    t = re.sub(r"<title>\{\{[^}]*\}\}</title>", lambda _: f"<title>{escape(題)}</title>", t, count=1)
-    t = re.sub(r'<body data-dest="\{\{[^}]*\}\}" style="--brand:#[0-9a-fA-F]{6}">',
-               lambda _: f'<body data-dest="{宛先}" style="--brand:{色}">', t, count=1)
-    頭 = "\n".join([
-        '<header class="top">',
-        f'  <p class="to">{escape(入力.get("宛名") or 既定の宛名)}</p>',
-        f"  <h1>{escape(題)}</h1>",
-        f'  <p class="lead">{escape(前書き)}</p>',
-        '  <div class="docs"><h2>読んだ資料（この中から聞いています）</h2>',
-        "  <ul>" + "".join(_資料の字(d) for d in 資料) + "</ul>",
-        "  <p>リンクは新しいタブで開きます。開けない時も、各問いに資料の切り抜きか原文を載せています。"
-        "ほかに新しい資料がある時は、最後の「ほかに伝えたい事」で教えてください。</p></div>",
-        f'  <p class="hold">{escape(str(入力.get("答えるまでの扱い") or "").strip() or 既定の答えるまでの扱い)}</p>',
-        f'  <div class="box">{escape(f"{期限} までにお願いします。" if 期限 else 既定の期限の字)}</div>',
-        "</header>",
-    ])
-    t = re.sub(r'<header class="top">.*?</header>', lambda _: 頭, t, count=1, flags=re.S)
-    t = re.sub(r'(<input type="hidden" name="__版__" value=")\{\{[^}]*\}\}(">)', lambda m: m.group(1) + 版の + m.group(2), t, count=1)
-    印 = '<input type="hidden" name="__受付番号__" value="">\n'
-    前, 後 = t.split(印, 1)
-    後 = 後[後.index('<fieldset class="q free"'):]
-    t = 前 + 印 + "\n" + "\n\n".join(箱たち) + "\n\n" + 後
-    t = re.sub(r'(<p class="next">)\{\{[^}]*\}\}(</p>)', lambda m: m.group(1) + escape(次) + m.group(2), t, count=1)
-    if "{{" in t:
-        raise ValueError(f"雛形の差し込みが残った: {re.findall(r'{{[^}]*}}', t)[:3]}（土台の qa-html の型の差し込みが変わった＝この道具を型に合わせて直す）")
-    return t
 
 
 # ── 貼り戻し（qa-html/2 の答え → 質問と回答の行） ───────────────
@@ -1540,71 +1412,23 @@ def 選択肢の振り分け(行: dict, 顧客ID: str) -> dict:
     return _問いの振り分け(行, SimpleNamespace(鍵=鍵, 顧客ID=str(顧客ID or "").strip()))
 
 
-# ── 2_答え（答えの表）を読む ─────────────────────────────────
-# 2_答え の 1 行＝1 つの書き先（docs/設計/答えの表.md §1）。読みと 採る行 の正本は 初期設定/答えの表.py（`答えの行を読む`・`採る行`）。
-答えの列 = ("答えの番号", "問いの鍵", "顧客ID", "対象", "書き先", "何を", "値", "効く月", "答えの原文", "答えの原本へのリンク",
-          "回答日", "年度", "訂正する番号")
-未決 = "未決"   # 書き先 未決＝別の問いへ移した答え（値＝新しい問いの鍵）
-
-
-def _答えの表():
-    """初期設定/答えの表.py（2_答え の読み・採る行・答えを書く の正本）。まだ無い枝では None（その時はこの file の同じ読みで読む）。"""
-    p = 根 / "初期設定" / "答えの表.py"
-    return _読み込む("確認ページ_答えの表", p) if p.exists() else None
-
-
-def _答えの行(a) -> dict:
-    """2_答え の 1 行（dict でも行の物でも）→ 答えの列 の dict。前の形の行（鍵・回答・原本リンク）も同じ列へ読む。"""
-    def 取る(*名):
-        for n in 名:
-            v = a.get(n) if isinstance(a, dict) else getattr(a, n, None)
-            if v not in (None, ""):
-                return str(v)
-        return ""
-    r = {k: 取る(k) for k in 答えの列}
-    r["問いの鍵"] = r["問いの鍵"] or 取る("鍵")
-    r["答えの原文"] = r["答えの原文"] or 取る("回答")
-    r["答えの原本へのリンク"] = r["答えの原本へのリンク"] or 取る("原本リンク")
-    if not r["書き先"] and r["答えの原文"].startswith(前.出し直し):   # 前の形の閉じた印 `出し直し→<新しい番号>`
-        r["書き先"], r["値"] = 未決, r["答えの原文"][len(前.出し直し):].strip()
-    return r
-
-
-def _答えの格子を読む(格子たち: dict) -> list[dict]:
-    """答えの表 がまだ無い枝の読み: 2_答え の格子（1 行目が見出し）→ [{見出し: 値}]。前の形の列（鍵・回答・原本リンク）もそのまま渡す。"""
-    g = next((格子たち[n] for n in ("2_答え", "答え") if n in 格子たち), None) or []
-    if not g:
-        return []
-    if all(isinstance(r, dict) for r in g):
-        return [dict(r) for r in g]
-    頭 = [str(c or "").strip() for c in g[0]]
-    return [{c: ("" if i >= len(r) or r[i] is None else str(r[i])) for i, c in enumerate(頭) if c}
-            for r in g[1:] if any(str(v or "").strip() for v in (r or []))]
+# ── 人の答え（調べの記録の 方法＝答え の行）を読む ─────────────────
+# 人の答えは本 マスタの変更の記録 の 11_調べの記録 の行（方法＝答え・出所.場所＝問いの鍵・出所.原文＝答えの原文・出所.資料＝答えの
+# 原本へのリンク・日付＝回答日・資料の版＝受付番号）。読みは `質問と回答.答えの行たち` の 1 か所（芯の行の並び）。
 
 
 def 答えの行たち(今の表) -> list[dict]:
-    """質問と回答の今の表 → 2_答え の全部の行（答えの列 の dict）。"""
-    m = _答えの表()
-    if isinstance(今の表, dict):   # 格子たち {タブの名: 格子}＝答えの表 の 本 と同じ形
-        行たち = m.答えの行を読む(今の表) if m is not None else _答えの格子を読む(今の表)
-    else:   # 質問と回答.読む の返した表
-        行たち = getattr(今の表, "答えたち", [])
-    return [_答えの行(a) for a in 行たち]
+    """質問と回答の今の表（格子たち か 質問と回答.読む の表）→ 人の答えの行（芯の行・方法＝答え）。"""
+    return qa.答えの行たち(_読んだ表(今の表))
 
 
-def 採る行(行たち: list[dict]) -> list[dict]:
-    """2_答え の行たち → 採る行（同じ 顧客ID・対象・書き先・何を・効く月 の中で、ほかの行の 訂正する番号 に指されていない行）。
-    正本は `答えの表.採る行`。"""
-    m = _答えの表()
-    if m is not None:
-        return [_答えの行(a) for a in m.採る行(行たち)]   # 同じ書き先に 2 つ残れば ValueError（答えの表 の決まり）
-    指された = {r["訂正する番号"] for r in 行たち if r.get("訂正する番号")}
-    return [r for r in 行たち if not (r.get("答えの番号") and r["答えの番号"] in 指された)]
+def _答えた問いの鍵(行: dict) -> str:
+    return str((行.get("出所") or {}).get("場所") or "").strip()
 
 
-def 取り下げか(q) -> bool:
-    """1_問い の 取り下げ（空か「YYYY-MM-DD 訳」）が在る問いか。前の形の 状態=取り下げ も同じに読む。"""
-    return bool(str(getattr(q, "取り下げ", "") or "").strip()) or getattr(q, "状態", None) == getattr(qa, "取り下げ", object())
+def _閉じた印か(行: dict) -> bool:
+    """別の問いへ移して閉じた答え（原文が `出し直し→<新しい問いの鍵>`）か。"""
+    return str((行.get("出所") or {}).get("原文") or "").strip().startswith(f"{前.出し直し}→")
 
 
 def 問いの候補(q) -> dict:
@@ -1619,7 +1443,7 @@ def 問いの候補(q) -> dict:
 
 def _開いた問いたち(今の表, 顧客ID: str) -> list:
     """顧客ID の会社の取り下げていない問い（出し直す元）。今の表＝質問と回答.読む の表か、格子たち {タブの名: 格子}。"""
-    return [q for q in qa.出し直す問いたち(_読んだ表(今の表), 顧客ID) if not 取り下げか(q)]
+    return [q for q in qa.出し直す問いたち(_読んだ表(今の表), 顧客ID) if not qa.取り下げか(q)]
 
 
 def _読んだ表(今の表):
@@ -1630,23 +1454,23 @@ def _読んだ表(今の表):
 def _答えを待つ問いの鍵(今の表, 顧客ID: str) -> set[str]:
     """顧客ID の会社の取り下げていない問いの鍵（状態 まだ聞いていない・聞いている・答えた＝取り下げ だけを外す）。"""
     return {q.鍵 for q in _読んだ表(今の表).問いたち
-            if q.状態 != qa.取り下げ and not 取り下げか(q) and qa._社字(q.顧客ID) == qa._社字(顧客ID)}
+            if not qa.取り下げか(q) and qa._社字(q.顧客ID) == qa._社字(顧客ID)}
 
 
 def 答え済みの鍵(今の表, 顧客ID: str) -> set[str]:
-    """顧客ID の会社の開いた問いのうち、2_答え の採る行が 1 つでも在る問いの鍵（書き先 未決＝別の問いへ移した行は `閉じた鍵`）。
-    原本だけ届いて答えの行の無い問い（その他・分からない など）は入らない＝出し直す。問いの確認範囲ごとの細かい読みは
-    `答えの表.開いている問い` が正本（ここはページに出し直すかだけを決める）。2 タブの本では 状態 を答えの行から計算する
-    （答えの行が在れば 答えた）ので、状態 で絞らず取り下げていない問いから引く（`_答えを待つ問いの鍵`）。"""
-    開 = _答えを待つ問いの鍵(今の表, 顧客ID)
-    return {r["問いの鍵"] for r in 採る行(答えの行たち(今の表)) if r["問いの鍵"] in 開 and r["書き先"] != 未決}
+    """顧客ID の会社の開いた問いのうち、答えで閉じた問いの鍵（`質問と回答.答えた鍵たち`＝方法＝答え の行の 出所.場所 と振り分けの鍵）。
+    別の問いへ移して閉じた答え（`閉じた鍵`）は入らない。原本だけ届いて答えの行の無い問い（その他・分からない など）は入らない
+    ＝出し直す。状態 で絞らず取り下げていない問いから引く（`_答えを待つ問いの鍵`）。"""
+    t = _読んだ表(今の表)
+    return (qa.答えた鍵たち(t) & _答えを待つ問いの鍵(t, 顧客ID)) - 閉じた鍵(t, 顧客ID)
 
 
 def 閉じた鍵(今の表, 顧客ID: str) -> set[str]:
-    """顧客ID の会社の開いた問いのうち、2_答え に 書き先 未決（値＝新しい問いの鍵）の採る行が在る問いの鍵（別の問いへ移して閉じた問い）。
+    """顧客ID の会社の開いた問いのうち、答えの行の原文が `出し直し→<新しい問いの鍵>` の問いの鍵（別の問いへ移して閉じた問い）。
     閉じた問いは確認ページに出さない。"""
-    開 = _答えを待つ問いの鍵(今の表, 顧客ID)
-    return {r["問いの鍵"] for r in 採る行(答えの行たち(今の表)) if r["問いの鍵"] in 開 and r["書き先"] == 未決}
+    t = _読んだ表(今の表)
+    開 = _答えを待つ問いの鍵(t, 顧客ID)
+    return {k for r in 答えの行たち(t) if (k := _答えた問いの鍵(r)) in 開 and _閉じた印か(r)}
 
 
 def _出し直す行(q) -> tuple[dict | None, list[str]]:
@@ -1686,14 +1510,14 @@ def _出し直す行(q) -> tuple[dict | None, list[str]]:
 
 
 def 前回のお答えを付ける(今の表, 鍵: str) -> list[dict]:
-    """出し直す問い 1 つに届いていた答え（2_答え の採る行の 答えの原文・閉じた印の行は除く）→ [{回答, 回答日}]（古い順・同じ字は 1 つ）。"""
+    """出し直す問い 1 つに届いていた答え（方法＝答え の行の 出所.原文・閉じた印の行は除く）→ [{回答, 回答日}]（古い順・同じ字は 1 つ）。"""
     out, 見た = [], set()
-    for r in 採る行(答えの行たち(今の表)):
-        字 = r["答えの原文"].strip()
-        if r["問いの鍵"] != 鍵 or not 字 or r["書き先"] == 未決 or 字 in 見た:
+    for r in sorted(答えの行たち(今の表), key=lambda r: r["日付"]):
+        字 = str(r["出所"].get("原文") or "").strip()
+        if _答えた問いの鍵(r) != 鍵 or not 字 or _閉じた印か(r) or 字 in 見た:
             continue
         見た.add(字)
-        out.append({"回答": 字, "回答日": r["回答日"].strip()})
+        out.append({"回答": 字, "回答日": str(r["日付"]).strip()})
     return out
 
 
@@ -1761,7 +1585,7 @@ def 出し直しと新しい問い(今の表, 顧客ID: str, 新しい行たち:
     新 = [r for r in 新 if str(r.get("問いの鍵", "")).strip() not in 寄せた]
     if 組 := [(a, b) for a, b in 重なる問い(出す + 新) if (a in 出す字) != (b in 出す字)]:   # 開いた問いと新しい問いの組だけ（同じ側どうしは設問の持ち分）
         raise ValueError("同じ事を 2 問で聞く（まとめた問いは 1 問で見せる）: " + "／".join(f"{a} と {b}" for a, b in 組)
-                         + "＝まとめた問いへ移した開いた問いは 2_答え に 出し直し→<新しい番号> を書いて閉じるか、設問で 1 問にまとめ直す")
+                         + "＝まとめた問いへ移した開いた問いは答えの行（原文 出し直し→<新しい番号>）で閉じるか、設問で 1 問にまとめ直す")
     return {"問い": 出す + 新, "出し直した鍵": [r["問いの鍵"] for r in 出す],
             "新しい鍵": [str(r.get("問いの鍵", "")).strip() for r in 新], "寄せた鍵": 寄せた}
 
@@ -1769,7 +1593,7 @@ def 出し直しと新しい問い(今の表, 顧客ID: str, 新しい行たち:
 def 振り分けの候補(行: dict, 顧客ID: str = "") -> dict:
     """問いの JSON の 1 行 → 1_問い の 前提 に持つ 振り分けの候補 {選択肢の見出し: [{対象, 書き先, 何を, 値, 効く月}]}
     （`答えの表.答えを書く` が 選んだ見出し で引く正本・docs/設計/答えの表.md §3）。ページの選択肢の 振り分け の 反映先 は
-    2_答え の 書き先 の字で持つ。振り分けの形が崩れた行（`振り分けの崩れ`）は ValueError＝崩れた候補を前提に書かない。"""
+    調べの記録の答えの行の 項目 の字で持つ。振り分けの形が崩れた行（`振り分けの崩れ`）は ValueError＝崩れた候補を前提に書かない。"""
     if 崩 := 振り分けの崩れ(行):
         raise ValueError("問いの振り分けの形が崩れている（振り分けの候補を書かない）: " + "／".join(崩))
     out = {}
@@ -1815,7 +1639,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
     """確認ページの答え（qa-html/2）→ 届いた答えを 2 段で入れる頼み（docs/設計/答えの表.md §3）。ここは Drive へ書かない＝
     頼みを組むだけ（`答えを渡す` が 原本を受ける → 答えを書く の順に呼ぶ）。
 
-    格子たち＝質問と回答の今のタブ（1_問い・2_答え）。問いの行たち＝その確認ページを `作る` に渡した問いの JSON の行
+    格子たち＝質問と回答の今のタブ（1_問い・調べの記録）。問いの行たち＝その確認ページを `作る` に渡した問いの JSON の行
     （選択肢の鍵を答えの語に戻す・`年度` を写すためだけに読む）。答え＝1 送信か送信の並び（古い順）。版＝今配っている版の字。
     受領情報＝{受付番号: {訂正元: {問いの鍵: 答えの番号（か 1 つの並び）}, 効く月: {問いの鍵: YYYY-MM}}}（原本に明記された物だけ）。
     原本の本文たち＝{受付番号: 既存の原本本文}（再送の中身を照らす時）。
@@ -1826,7 +1650,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
       （原本のリンクは 原本を受ける の返しで埋める）。選んだ選択肢が 1_問い の 前提 の 振り分けの候補 に在る時だけ作る。
       その他・分からない・幾つも選んだ答え・ひとことの付いた答えは作らず 知らせ に「原本だけ」と書く＝問いは開いたまま（窓が行たちを決めて 答えを書く を呼ぶ）。
     - 原本だけ: [{問いの鍵, 原本の印, 答えの原文}]。受付たち・全体の補足・知らせ・赤（1 送信でも読めなければ頼みは 0）。
-    取り下げた問いへの答えは入れず知らせる。同じ送信（受付番号・無ければ中身の印）が既に 2_答え に在れば、行の在る問いは頼まない。"""
+    取り下げた問いへの答えは入れず知らせる。同じ送信（受付番号・無ければ中身の印）の答えの行（方法＝答え・資料の版＝受付番号）が既に 調べの記録 に在れば、行の在る問いは頼まない。"""
     空 = {"受付たち": [], "原本たち": [], "答えを書くたち": [], "原本だけ": [], "全体の補足": "", "知らせ": [], "赤": []}
     if not isinstance(版, str) or not _版の字の形.fullmatch(版):
         return {**空, "赤": [f"今配っている版の字（版の字 `YYYY.MM-v<n>`・前に分けて配った枚は `…-v<n>-<枚>`）を 版 で渡す（受けた物: {版!r}）"]}
@@ -1841,13 +1665,13 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
     for r in 問いの行たち or []:
         if k := str(r.get("問いの鍵") or "").strip():
             元の行[_鍵(k)] = r
-    在る行 = 答えの行たち(格子たち)   # 2_答え は新しい列で読む（質問と回答.読む は前の列しか知らない）
-    送信の鍵 = {}   # 送信の印 → 2_答え に行の在る問いの鍵たち
+    送信の鍵 = {}   # 送信の印（原本の名の印か受付番号）→ 調べの記録に答えの行の在る問いの鍵たち
     送信のリンク = {}
-    for r in 在る行:
-        if 印 := qa.原本の名の送信(r["答えの原本へのリンク"]):
-            送信の鍵.setdefault(印, set()).add(r["問いの鍵"])
-            送信のリンク.setdefault(印, r["答えの原本へのリンク"])
+    for r in 答えの行たち(t):
+        リンク = str(r["出所"].get("資料") or "")
+        for 印 in {qa.原本の名の送信(リンク), str(r.get("資料の版") or "").strip()} - {"", None}:
+            送信の鍵.setdefault(印, set()).add(_答えた問いの鍵(r))
+            送信のリンク.setdefault(印, リンク)
     送信たち = 答え if isinstance(答え, list) else [答え]
     赤, 知らせ, 受付たち, 原本たち, 頼み, 原本だけ, 全体 = [], [], [], [], [], [], []
     for 答 in 送信たち:
@@ -1863,7 +1687,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
         if 版の赤:
             赤.append(f"受付 {p['receipt']}: {版の赤}")
             continue
-        再送 = p["印"] in 送信の鍵 or any(x["印"] == p["印"] for x in 原本たち)
+        再送 = p["印"] in 送信の鍵 or p["receipt"] in 送信の鍵 or any(x["印"] == p["印"] for x in 原本たち)
         情報 = 受領情報.get(p["印"], 受領情報.get(p["receipt"], {}))
         if (not isinstance(情報, dict) or set(情報) - {"訂正元", "効く月"}
                 or any(not isinstance(情報.get(k, {}), dict) for k in ("訂正元", "効く月"))):
@@ -1886,7 +1710,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
             if p["free"]:
                 全体.append(p["free"])
         原本の本文たち[p["印"]] = 答
-        済んだ鍵 = 送信の鍵.get(p["印"], set())
+        済んだ鍵 = 送信の鍵.get(p["印"], set()) | 送信の鍵.get(p["receipt"], set())
         if any(x["印"] == p["印"] for x in 原本たち):   # この貼りの中で同じ送信が 2 度＝前の分で頼んだ・原本だけにした問いは済み
             済んだ鍵 = 済んだ鍵 | {x["問いの鍵"] for x in (*頼み, *原本だけ) if x["原本の印"] == p["印"]}
         受ける鍵 = {q.鍵 for k, q in 問いたち.items() if p["answers"].get(k) or p["supp"].get(k)}
@@ -1898,12 +1722,12 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
             値たち, s = p["answers"].get(鍵, []), p["supp"].get(鍵, "")
             if not 値たち and not s:
                 continue
-            if 取り下げか(q):   # 下げた問い＝答えを受け付けない（開き直さない）
+            if qa.取り下げか(q):   # 下げた問い＝答えを受け付けない（開き直さない）
                 知らせ.append(f"問い {q.鍵} は取り下げた＝受付 {p['receipt']} の答えは入れない（受けるなら `月次/問いの取り下げ.py` の"
                             "口 戻す で戻してから同じ受付を貼り戻す）")
                 continue
             if q.鍵 in 済んだ鍵:
-                continue   # この送信の答えの行がもう 2_答え に在る
+                continue   # この送信の答えの行がもう 調べの記録 に在る
             行 = {**元の行.get(鍵, {}), "問いの鍵": q.鍵}
             見出したち, k = _答えの語(行, 値たち, p["labels"].get(鍵, []))
             知らせ += k
@@ -1929,7 +1753,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
                     continue
                 訂正 = 訂正[0] if 訂正 else ""
             月 = str((情報.get("効く月") or {}).get(q.鍵, (情報.get("効く月") or {}).get(鍵, "")) or "")
-            x = {"問いの鍵": q.鍵, "原本の印": p["印"], "答えの原文": 回答}
+            x = {"問いの鍵": q.鍵, "原本の印": p["印"], "答えの原文": 回答, "受付番号": p["receipt"], "回答日": 回答日}
             if 月:   # 原本に明記された効く月＝候補の行の 効く月 だけを置き換えた行たち
                 x["行たち"] = [{**f, "効く月": 月} for f in 候補[選んだ]]
             else:
@@ -1943,7 +1767,7 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
             知らせ.append(f"受付 {p['receipt']} はもう 質問と回答 に入っている＝" +
                        ("原本は重ねず、答えの行の無い問いだけ 答えを書く を頼む" if この送信 else "何も頼まない"))
             for x in この送信:
-                if リンク := 送信のリンク.get(p["印"]):
+                if リンク := 送信のリンク.get(p["印"]) or 送信のリンク.get(p["receipt"]):
                     x["原本のリンク"] = リンク
         頼み += この送信
     if 赤:
@@ -1953,9 +1777,10 @@ def 貼り戻し(格子たち: dict, 問いの行たち: list[dict], 答え, 回
 
 
 def 答えを書く入力(頼み: dict, 原本のリンク: str) -> dict:
-    """`貼り戻し` の 答えを書くたち の 1 つ＋原本のリンク → `答えの表.答えを書く` の入力（docs/設計/答えの表.md §3 の JSON）。"""
+    """`貼り戻し` の 答えを書くたち の 1 つ＋原本のリンク → `答えの表.答えを書く` の入力（docs/設計/答えの表.md §3 の JSON）。
+    受付番号・回答日 は調べの記録の答えの行の 資料の版・日付 になる。"""
     x = {"問いの鍵": 頼み["問いの鍵"], "原本": {"リンク": 原本のリンク}}
-    for k in ("選んだ見出し", "行たち", "訂正する番号", "年度", "答えの原文"):
+    for k in ("選んだ見出し", "行たち", "訂正する番号", "年度", "答えの原文", "受付番号", "回答日"):
         if 頼み.get(k):
             x[k] = 頼み[k]
     return x
@@ -1983,26 +1808,6 @@ def 答えを渡す(貼り戻しの返し: dict, 原本を受ける, 答えを�
         nums = out.get("答えの番号たち", out.get("答えの番号")) if isinstance(out, dict) else out
         番号.setdefault(x["問いの鍵"], []).extend(list(nums or []))
     return {"リンク": リンク, "答えの番号": 番号, "原本だけ": list(貼り戻しの返し.get("原本だけ", [])), "赤": 赤}
-
-
-def _貼り戻しの表を進める(t, 手順):
-    """（前の形の 3 タブの手順を手元の表へ足す。`貼り戻し` はもう使わない＝前の形の書く口を呼ぶ試験だけが使う。）"""
-    for step in 手順:
-        if step.get("する") == "行を足す":
-            if step.get("タブ") == qa.Driveのタブ("答え"):
-                t.答えたち.extend(qa.行で受ける("答え", r) for r in step["値"])
-            elif step.get("タブ") == qa.Driveのタブ("振り分け"):
-                t.振り分けたち.extend(qa.行で受ける("振り分け", r) for r in step["値"])
-        elif step.get("する") == "値を書く" and step.get("タブ") == qa.Driveのタブ("問い"):
-            m = re.fullmatch(r"([A-Z]+)(\d+)(?::[A-Z]+\d+)?", step.get("範囲", ""))
-            if not m:
-                continue
-            col = 0
-            for ch in m[1]:
-                col = col * 26 + ord(ch) - ord("A") + 1
-            逆 = {v: k for k, v in qa.問いの列.items()}
-            値 = {逆[h]: v for h, v in zip(qa.見出し("問い")[col - 1:], step["値"][0]) if h in 逆}
-            t.問いたち[:] = [replace(q, **値) if q.行 == int(m[2]) else q for q in t.問いたち]
 
 
 def _状況(役: str) -> str:

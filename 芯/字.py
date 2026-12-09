@@ -15,6 +15,11 @@ from __future__ import annotations
 import unicodedata
 
 
+def 空(v, 器も: bool = False) -> bool:
+    """値が空か（None・空白だけの字）。器も=True は空の {}・[] も空（使う値・要る値の空の線）。空の判定の正本（写しを持たない）。"""
+    return v is None or (isinstance(v, str) and not v.strip()) or (器も and (v == {} or v == []))
+
+
 def そろえる(字, 大小も: bool = True, 空白も: bool = True) -> str:
     """字 → そろえた字。None は空の字。空白も=False は空白を 1 つの半角の空白にまとめて残す（語の切れ目を見る所）。"""
     s = "".join(c for c in unicodedata.normalize("NFKC", "" if 字 is None else str(字))
@@ -36,7 +41,7 @@ def NOの照らし字(字) -> str:
     """社員の NO を照らす形の 1 つの口（台帳 5P2-13）: そろえる（NFKC・書式の字と空白を消す・大小をそろえる）→ ASCII の
     数の字だけなら頭の 0 を落とす（0001 と 1 は同じ人）。それ以外の字（A01・ASCII でない数の字）はそろえた字のまま。
 
-    なぜ在るか: マスタの NO の重なり（drive口/置き場）と支払いの物の NO（道具/支払いの照らし）が、それぞれ写しの形を
+    なぜ在るか: マスタの NO の重なり（drive口/置き場）と支払いの物の NO を照らす道具が、それぞれ写しの形を
     持っていた。出口の写しは isdigit で数と見たので、NFKC でも ASCII にならない数の字（「፩」など）が来ると int() で落ちた。
     層ごとに組まず、NO を比べる所は全部ここを通す。
     """

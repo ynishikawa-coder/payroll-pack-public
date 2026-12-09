@@ -10,6 +10,12 @@ from drive口 import _google
 from drive口.作り物 import 作り物のDrive
 
 
+@pytest.fixture(autouse=True)
+def _消してよい命令の作り物(monkeypatch):
+    """表（drive口.消してよい命令）は今は空＝試しの間だけ作り物の命令を 1 つ置き、門の振る舞いを見る。"""
+    monkeypatch.setitem(drive口.消してよい命令, "道具/作り物の消し.py", frozenset({"行を消す"}))
+
+
 # ── 作り物の Sheets（Google の口へ渡す）: 範囲の字ごとに値を持ち、打った頼みを並べる ────────────────
 
 class _頼み:
@@ -218,7 +224,7 @@ def test_まとめ消しは既定で閉じ_行を消すの開けだけが照ら�
     with pytest.raises(drive口.消せない):
         drive口.記録する口(d, "道具/作り物.py").行をまとめて消す(s, "タブ", [(2, ["行2", "0"])])
     assert d.物 == 前
-    開 = drive口.消しを開く(d, "道具/移しを当てる.py")
+    開 = drive口.消しを開く(d, "道具/作り物の消し.py")
     with pytest.raises(drive口.版が違う):           # 1 行でも違えば、どの行も消さない
         開.行をまとめて消す(s, "タブ", [(2, ["行2", "0"]), (4, ["違う", "0"])])
     assert d.物 == 前
@@ -233,13 +239,13 @@ def test_まとめ消しは既定で閉じ_行を消すの開けだけが照ら�
     with pytest.raises(drive口.消せない):
         _Googleの口(g).行をまとめて消す("作り物のシート", "タブ", [(2, ["行2", "0"])])
     assert g.帳 == []
-    drive口.消しを開く(_Googleの口(g), "道具/移しを当てる.py").行をまとめて消す(
+    drive口.消しを開く(_Googleの口(g), "道具/作り物の消し.py").行をまとめて消す(
         "作り物のシート", "タブ", [(2, ["行2", "0"]), (4, ["行4", "0"])])
     assert g.帳 == ["batchGet", "spreadsheets.get", "spreadsheets.batchUpdate"]
     assert [x["deleteDimension"]["range"]["startIndex"] for x in g.消した体[0]["requests"]] == [3, 1]
     g.帳.clear()
     with pytest.raises(drive口.版が違う):
-        drive口.消しを開く(_Googleの口(g), "道具/移しを当てる.py").行をまとめて消す(
+        drive口.消しを開く(_Googleの口(g), "道具/作り物の消し.py").行をまとめて消す(
             "作り物のシート", "タブ", [(5, ["違う", "0"])])
     assert g.帳 == ["batchGet"] and len(g.消した体) == 1
 

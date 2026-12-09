@@ -15,13 +15,12 @@
 """
 from __future__ import annotations
 
-from calendar import monthrange
 from datetime import date
 from decimal import ROUND_FLOOR, Decimal
 
-from .形 import 区分だけか, 形の誤り, 数, 日付
-from .支給控除 import 一人, 式が無い, 月額表の税額, 社保の項目
-from . import 要る値
+from .形 import 区分だけか, 形の誤り, 数, 日付, 空の値
+from .支給控除 import 一人, 式が無い, 月額表の税額, 社保の項目, _一つずつ, 計算で足りない
+from . import 要る値, 暦
 from .. import 設定
 
 社保の計 = 社保の項目 + ("雇用保険",)
@@ -64,7 +63,11 @@ class 賞与の一人(一人):
         日 = self.支給日.isoformat()
         上健, _ = self.引く("標準賞与額の上限", 日, "健康保険・介護保険・子ども・子育て支援金・標準賞与額（健保）", 制度="健保")
         上厚, _ = self.引く("標準賞与額の上限", 日, "厚生年金・標準賞与額（厚年）", 制度="厚年")
-        健 = max(Decimal(0), min(標準, Decimal(上健["上限"]) - Decimal(self.前の標準 or 0))) if 上健 else 標準
+        if 上健 and self.前の標準 is None:   # 渡されていない・空＝0 と読まない（作る前の足りない物と一緒にその人を止める）
+            if not self.計算で足りない物:
+                raise 空の値("前の標準賞与額")   # 作る前の足りない物が無いのに空＝呼び手の誤り
+            raise 計算で足りない("前の標準賞与額")
+        健 = max(Decimal(0), min(標準, Decimal(上健["上限"]) - Decimal(self.前の標準))) if 上健 else 標準
         厚 = min(標準, Decimal(上厚["上限"])) if 上厚 else 標準
         if a:
             self.v = 要る値.写す(v, {"社保.標準報酬": 健, "社保.厚年の標準報酬": 厚, "社保.徴収の月": "当月徴収"})
@@ -99,7 +102,7 @@ class 賞与の一人(一人):
             x = self.帳.項目.get(名)
             if x is not None:
                 足す = [r for n in 元 if n in self.帳.項目 for r in self.帳.項目[n].理由たち]
-                x.理由たち = tuple(dict.fromkeys(list(x.理由たち) + 足す))
+                x.理由たち = _一つずつ(list(x.理由たち) + 足す)
         return self.帳
 
     def _賞与の源泉(self):
@@ -174,12 +177,6 @@ def _算出率(表: dict, 前月: int, 欄: str, 扶養: int) -> Decimal | None:
     return None
 
 
-def _月を足す(d: date, n: int) -> date:
-    y, m = divmod(d.month - 1 + n, 12)
-    y, m = d.year + y, m + 1
-    return date(y, m, min(d.day, monthrange(y, m)[1]))
-
-
 def _期間が境を超える(期間, 境: int) -> bool | None:
     """賞与の計算期間が 境 か月を超えるか。期間は月数（数・字）か {"始め", "終わり"}・(始め, 終わり)（日は YYYY-MM-DD・両端を含む）。
     日で渡れば 終わり が 始め の 境 か月後の同じ日（無ければ月末）以後の時に超える（例 1/1〜6/30 は 6 か月・1/1〜7/1 は超える）。読めない時は None。"""
@@ -196,7 +193,7 @@ def _期間が境を超える(期間, 境: int) -> bool | None:
             return None
         if 終わり < 始め:
             return None
-        return 終わり >= _月を足す(始め, 境)
+        return 終わり >= 暦.日に月を足す(始め, 境)
     try:
         n = 数(期間, "賞与の計算期間")
     except 形の誤り:

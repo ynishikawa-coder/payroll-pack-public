@@ -356,7 +356,7 @@ def 開く(*, 鍵の変数名: str, 鍵のファイル: str | None, 代理の人
         raise 開けない(f"鍵からの資格が作れない（{type(e).__name__}）") from None
     if 代理:
         資格 = 資格.with_subject(代理)
-    from drive口.書く窓の札 import 札を持つ口   # 鍵 1 つに書く窓は 1 つ: 最初の書く呼びで事務所の根に札を取る（読むだけの回しは取らない）
+    from drive口.書く窓の札 import 札を持つ口   # 鍵 1 つに書く窓は 1 つ: 最初の書く呼びで PAYROLL_WRITE_LOCK_ROOT_ID の根に札を取る（読むだけの回しは取らない）
 
     def 時間を切る口():   # 既定の口は時間切れが無い＝答えない Google を何時間も待つ（2026-12-07）
         return google_auth_httplib2.AuthorizedHttp(資格, http=httplib2.Http(timeout=_呼びの秒))

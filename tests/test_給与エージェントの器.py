@@ -110,36 +110,6 @@ def test_決まりが読めなくても起動を止めない(tmp_path, monkeypat
     assert m.inject() == 0
 
 
-# ---- 3. 手順は管理表の今の列の名で書く ----
-# 管理表の列の名を変えた時、前の名は 管理表/管理表.py の `前の列の名` の 1 か所に置く（事務所のタブを寄せる が今の名へ移す）。
-# 手順・決まりがその前の名を書いたままだと、窓が無い列を探す（SKILL の 済み の 初回の確認の OK の日 が残った＝P1）。
-def _前の列の名() -> dict:
-    spec = importlib.util.spec_from_file_location("器_管理表", 根 / "管理表" / "管理表.py")
-    m = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(根))
-    try:
-        spec.loader.exec_module(m)
-    finally:
-        sys.path.remove(str(根))
-    return m.前の列の名
-
-
-def 前の列の名を書いた所(base: Path, 前: dict) -> list[str]:
-    return [f"{f.relative_to(base).as_posix()}: {名}（今は {今}）" for f in _files(base)
-            for タブ in 前.values() for 名, 今 in タブ.items() if 名 in _読む(f)]
-
-
-def test_手順は管理表の前の列の名を書かない():
-    前 = _前の列の名()
-    assert 前, "管理表.py の 前の列の名 が読めない"
-    assert not 前の列の名を書いた所(PLUGIN, 前)
-
-
-def test_前の列の名を書くと見つけられる(tmp_path):
-    (tmp_path / "SKILL.md").write_text("同じ行の 作り物の前の名 を書く\n", encoding="utf-8")
-    assert 前の列の名を書いた所(tmp_path, {"会社": {"作り物の前の名": "作り物の今の名"}}) == ["SKILL.md: 作り物の前の名（今は 作り物の今の名）"]
-
-
 # ---- 4. 窓を立てる頼みの雛形は必須の欄を持つ ----
 # 頼みに job ID・置き場・確認ページの作り方・呼び方が無いと、立った窓が探して止まり親が代わりに書いた（K22）。
 _頼みの要る欄 = ("job ID:", "会社:", "置き場:", "確認ページ:")
@@ -186,10 +156,7 @@ def 文書の命令(base: Path) -> list[tuple[str, str, str | None, list[str]]]:
                 continue
             頭 = 残り.split()
             口 = 頭[0] if 頭 and not 頭[0].startswith(("-", "<", "[", "|")) else None
-            if 頭[:1] == ["--部品"] and len(頭) > 1:   # 移しの部品（移しを当てる --部品 <名>）は部品の口の引数で照らす
-                口 = f"--部品 {頭[1]}"
-                名たち = [n for n in 名たち if n != "--部品"]
-            elif 頭[:1] and 頭[0] in _別の口の旗:   # 出口/出す.py の別の口（--写しを作る など）は別の口の引数で照らす
+            if 頭[:1] and 頭[0] in _別の口の旗:   # 出口/出す.py の別の口（--写しを作る など）は別の口の引数で照らす
                 口 = 頭[0]
                 名たち = [n for n in 名たち if n != 頭[0]]
             out.append((f.relative_to(base).as_posix(), path, 口, 名たち))

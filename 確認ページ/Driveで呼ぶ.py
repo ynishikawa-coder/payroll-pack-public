@@ -3,7 +3,7 @@
 （殻が Drive を読んで入力を手で組まない）。
 
 使い方:
-  python3 確認ページ/Driveで呼ぶ.py {作る|貼り戻し|出し直す|新しい問いを書く|管理表の行} [--担当の組 <組>] [--html の置き場 <dir>]
+  python3 確認ページ/Driveで呼ぶ.py {作る|貼り戻し|出し直す|新しい問いを書く|管理表の行} [--担当の組 <組>] [--html <file>] [--html の置き場 <dir>]
       [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]  < 入力.json
 
 - 標準入力の JSON は 確認ページ.py の同じ口の入力。ただし Drive の正本から読む物は渡さない（渡せば止める）:
@@ -28,6 +28,9 @@
     ほかの組の鍵と重ならない（鍵が空の行も、芯がほかの組の鍵を避けて振る）。
   Drive を読む所で止まった時（部品が無い・タブが無い など）は「合わない」と言わず、段と赤の型だけ（`drive口.訳`。中身＝
   名前・値は出さない）を言って exit 2（3 は組が合わない時だけ）。
+- --html（作る だけ）: LLM が qa-html の型で書いた確認ページの file。中身を入力の html にして 作る へ渡す（作る は照らすだけ
+  ＝字は書かない）。無ければ 作る は 問い・版の字・名を返し 足りない に「確認ページの html」を挙げて止まる（exit 2）。
+  標準入力の JSON に html が在る時に渡せば止める（どちらか 1 つ）。
 - --html の置き場（作る だけ）: 答えの html をその置き場の file（下書きの名 か 名 の末尾・無ければ
   確認ページ.html）に書き、答えの html を html_file（書いた道）に替える＝大きな html を標準出力に流さない。
 - 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
@@ -151,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = 口の引数.引数の読み(description="確認ページ.py の 作る・貼り戻し・出し直す・新しい問いを書く・管理表の行 を Drive の正本を足して呼ぶ")
     ap.add_argument("口", choices=口たち)
     ap.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（合わなければ答えずに exit 3）")
+    ap.add_argument("--html", dest="html_の_file", help="LLM が qa-html の型で書いた確認ページの file（作る だけ・中身を入力の html にする）")
     ap.add_argument("--html の置き場", dest="html", help="作る の答えの html を書く置き場（無ければ html を JSON のまま出す）")
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
@@ -173,12 +177,21 @@ def main(argv: list[str] | None = None) -> int:
         return 止める("--担当の組 が空")
     if a.html and a.口 != "作る":
         return 止める("--html の置き場 は 作る だけ")
+    if a.html_の_file and a.口 != "作る":
+        return 止める("--html は 作る だけ")
     try:
         入力 = json.loads(sys.stdin.read() or "{}")
     except ValueError:
         return 止める("標準入力が JSON で読めない")
     if not isinstance(入力, dict):
         return 止める("標準入力は JSON の物（{…}）で渡す")
+    if a.html_の_file:
+        if "html" in 入力:
+            return 止める("html は --html か 標準入力の JSON のどちらか 1 つで渡す")
+        try:
+            入力["html"] = Path(a.html_の_file).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            return 止める(f"--html の file を読めない: {type(e).__name__}")
     名 = 足す物.get(a.口)
     if 名 and 名 in 入力:
         return 止める(f"{名} は渡さない（ここが Drive の正本から読んで足す）")

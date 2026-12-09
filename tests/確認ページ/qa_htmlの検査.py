@@ -56,3 +56,81 @@ def 当てる(f: Path, *足す: str, tmp: Path, 問い: list[dict]) -> subproces
     env.pop("PAYROLL_QA_MONTH", None)
     return subprocess.run(["node", 道具(), str(f), *足す, "--run-prior",
                            "--values", str(根 / "config" / "skill-values.json")], capture_output=True, text=True, env=env, cwd=tmp)
+
+
+# ── LLM の代わり（試験だけ）: 作る の返した 問い から qa-html の型で html を書く ─────────
+# 本番は LLM が雛形を読んで書く（作る は照らすだけ）。試験は作り物の問いで 作る の照らしを回すため、型の差し込みを機械で埋める。
+def _e(x) -> str:
+    from html import escape
+    return escape(str(x), True)
+
+
+def LLMの代わりに書く(口, 返し: dict, 入力: dict) -> str:
+    """作る（html 無し）の返し → 1 枚の html。題・前書き・宛名は作り物の固定の字（中身は試験で見ない）。"""
+    行たち = 返し["問い"]
+    資料 = 口._読んだ資料(入力, 行たち)[0]
+    資料の鍵 = {d["名"]: d["鍵"] for d in 資料}
+    並び = sorted(行たち, key=lambda r: 口.まとまりたち.index(口._まとまり(r)))
+    箱たち, 見た = [], set()
+    for 行 in 並び:
+        鍵 = 口._鍵(str(行["問いの鍵"]).strip())
+        g = 口._まとまり(行)
+        理由 = 口._理由(行)
+        札, 人 = 口._対象(行)
+        根 = "".join(f'<li data-doc="{資料の鍵.get(e["資料"], "")}" data-where="{_e(e["場所"])}"><b>{_e(e["資料"])}</b>・{_e(e["場所"])}'
+                    + (f'<span class="quote">{_e(e["原文"])}</span>' if e["原文"] else "") + "</li>" for e in 口._根拠(行))
+        切 = "".join(f'<figure class="clip" data-doc="{資料の鍵.get(str(c.get("資料", "")).strip(), "")}" '
+                    f'data-shows="{_e(" ".join(口._字の並び(c.get("写っている人"), r"[、,\n]")))}">'
+                    f'<img src="{_e(c["画像"])}" alt="{_e(c.get("写っている事", ""))}"><figcaption>{_e(c.get("場所", ""))}</figcaption></figure>'
+                    for c in 行.get("切り抜き") or [])
+        読み = "<br>".join(_e(x) for x in 口._字の並び(行.get("AIの読み"), r"\n"))
+        くわ = "<br>".join(_e(x) for x in [*口._くわしく(行), *口._字の並び(行.get(口.前回のお答えの欄), r"\n")])
+        選 = []
+        for j, o in enumerate(口._選択肢(行)):
+            小 = (f'<small class="chg">{_e(o["変わる事"])}</small>' if o["変わる事"] else "") + (f"<small>{_e(o['添え書き'])}</small>" if o["添え書き"] else "")
+            選.append(f'<label class="opt"><input type="radio" name="{鍵}" value="{o["鍵"]}"{" required" if j == 0 else ""}'
+                     f'{" data-supp=\"need\"" if o.get("要る") else ""}><span><b>{_e(o["見出し"])}</b>{小}</span></label>')
+        箱たち.append("\n".join(x for x in [
+            f'<fieldset class="q" data-qkey="{鍵}" data-qlabel="{_e(行["質問"])}" data-kind="{口._形(行)}" data-group="{g}">',
+            f'<p class="glead">{"今月の計算には関係しません。起きた時の決め方を先に伺います。" if g == "later" else "作り物のまとまりの 1 行です"}</p>' if g not in 見た else "",
+            '<p class="about">' + "".join(f'<span class="who">{_e(x)}</span>' if x in 人 else f"<span>{_e(x)}</span>" for x in 札) + "</p>",
+            f"<legend>{_e(str(行['質問']).strip())}</legend>",
+            f'<p class="why" data-why="{理由}">{口.理由の文[理由]}</p>',
+            f'<p class="reading">{読み}</p>' if 読み else "",
+            f'<div class="known" data-docs="{" ".join(資料の鍵[n] for n in 口._資料の名たち(行))}">'
+            + "<br>".join(_e(x) for x in 口._分かっている事(行)) + "</div>",
+            f'<ul class="evidence">{根}</ul>' if 根 else "",
+            f'<div class="clips">{切}</div>' if 切 else "",
+            f'<details class="more"><summary>くわしく</summary>{くわ}</details>',
+            '<div class="opts">', *選, '<p class="or">または</p>',
+            f'<label class="opt"><input type="radio" name="{鍵}" value="{口.分からない}"><span><b>分からない・確かめてから答える</b></span></label>',
+            "</div>",
+            f'<div class="supp"><label for="supp_{鍵}">ひとこと（なくても大丈夫です）</label><textarea id="supp_{鍵}" name="supp_{鍵}" rows="2"></textarea></div>',
+            "</fieldset>"] if x))
+        見た.add(g)
+    資料の行 = "".join(
+        f'<li data-doc="{d["鍵"]}" data-url="{_e(d["url"])}"><a href="{_e(d["url"])}">{_e(d["字"])}</a></li>' if d.get("url")
+        else f'<li data-doc="{d["鍵"]}" data-url="" data-no-url="{_e(d.get("no_url") or "")}">{_e(d["字"])}</li>' for d in 資料)
+    import re
+    t = re.sub(r"^<!doctype html>\n<!--.*?-->\n", "<!doctype html>\n", 口.雛形を読む(), count=1, flags=re.S)
+    t = re.sub(r"<title>\{\{[^}]*\}\}</title>", "<title>作り物の確認</title>", t, count=1)
+    t = re.sub(r'<body data-dest="\{\{[^}]*\}\}" style="--brand:#[0-9a-fA-F]{6}">', f'<body data-dest="{口.宛先}" style="--brand:#0f6e66">', t, count=1)
+    頭 = ('<header class="top">\n  <p class="to">ご担当者様</p>\n  <h1>作り物の確認</h1>\n  <p class="lead">答えていただいた内容で計算します。</p>\n'
+         f'  <div class="docs"><h2>読んだ資料（この中から聞いています）</h2>\n  <ul>{資料の行}</ul>\n  <p>リンクは新しいタブで開きます。</p></div>\n'
+         '  <p class="hold">答えが届くまで、この点は確定せずにお待ちします。</p>\n  <div class="box">分かる所からお答えください。</div>\n</header>')
+    t = re.sub(r'<header class="top">.*?</header>', lambda _: 頭, t, count=1, flags=re.S)
+    t = re.sub(r'(<input type="hidden" name="__版__" value=")\{\{[^}]*\}\}(">)', lambda m: m.group(1) + 返し["版の字"] + m.group(2), t, count=1)
+    印 = '<input type="hidden" name="__受付番号__" value="">\n'
+    前, 後 = t.split(印, 1)
+    t = 前 + 印 + "\n" + "\n\n".join(箱たち) + "\n\n" + 後[後.index('<fieldset class="q free"'):]
+    t = re.sub(r'(<p class="next">)\{\{[^}]*\}\}(</p>)', r"\1いただいた答えで計算します。\2", t, count=1)
+    assert "{{" not in t, re.findall(r"{{[^}]*}}", t)[:3]
+    return t
+
+
+def 二段で作る(口, 入力: dict) -> dict:
+    """作る を html 無しで呼び（問い・版の字）、LLM の代わりに html を書いて、html つきでもう 1 度呼ぶ。1 段目が赤ならそのまま返す。"""
+    一 = 口.作る(入力)
+    if 一["赤"] and "足りない" not in 一:
+        return 一
+    return 口.作る({**入力, "html": LLMの代わりに書く(口, 一, 入力)})

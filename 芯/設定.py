@@ -94,25 +94,28 @@ def 種(e: dict) -> str:
 
 def _登録を引く(名: str, 登録: str):
     """`芯.計算.<module>:<名>`（読み手 と同じ書き方）→ 芯/計算 のその物。芯/計算 の外・下の並びに無い module・無い名は ValueError（開発の穴）。
-    module は字で書いた並びから引く（芯の境 の照らしが import の名を字で読めるように。芯/計算 に式の file を足したらここに 1 行足す）。"""
+    module は字で書いた並びから引く（芯の境 の照らしが import の名を字で読めるように。芯/計算 に式の file を足したらここに 1 行足す）。
+    計算のやり方の語の並びは 芯/計算/式の語.py の 1 つ。前の 9 つの `芯.計算.<…>の式` の名で書いた登録もそこを指す（名は見出し）。"""
     import importlib
+    式の語 = importlib.import_module("芯.計算.式の語")
     並び = {  # 計算が先に 設定 を読むので、引く時に読む
-        "芯.計算.休みの式": lambda: importlib.import_module("芯.計算.休みの式"),
+        "芯.計算.式の語": lambda: 式の語,
+        "芯.計算.休みの式": lambda: 式の語,
         "芯.計算.平均賃金": lambda: importlib.import_module("芯.計算.平均賃金"),
         "芯.計算.引く口": lambda: importlib.import_module("芯.計算.引く口"),
-        "芯.計算.割増の式": lambda: importlib.import_module("芯.計算.割増の式"),
+        "芯.計算.割増の式": lambda: 式の語,
         "芯.計算.委託": lambda: importlib.import_module("芯.計算.委託"),
-        "芯.計算.委託の式": lambda: importlib.import_module("芯.計算.委託の式"),
+        "芯.計算.委託の式": lambda: 式の語,
         "芯.計算.形": lambda: importlib.import_module("芯.計算.形"),
-        "芯.計算.支払の式": lambda: importlib.import_module("芯.計算.支払の式"),
+        "芯.計算.支払の式": lambda: 式の語,
         "芯.計算.支給控除": lambda: importlib.import_module("芯.計算.支給控除"),
         "芯.計算.払う休み": lambda: importlib.import_module("芯.計算.払う休み"),
-        "芯.計算.日割の式": lambda: importlib.import_module("芯.計算.日割の式"),
-        "芯.計算.時間の式": lambda: importlib.import_module("芯.計算.時間の式"),
+        "芯.計算.日割の式": lambda: 式の語,
+        "芯.計算.時間の式": lambda: 式の語,
         "芯.計算.暦": lambda: importlib.import_module("芯.計算.暦"),
-        "芯.計算.欠勤の式": lambda: importlib.import_module("芯.計算.欠勤の式"),
-        "芯.計算.社保の式": lambda: importlib.import_module("芯.計算.社保の式"),
-        "芯.計算.端数の式": lambda: importlib.import_module("芯.計算.端数の式"),
+        "芯.計算.欠勤の式": lambda: 式の語,
+        "芯.計算.社保の式": lambda: 式の語,
+        "芯.計算.端数の式": lambda: 式の語,
         "芯.計算.賞与": lambda: importlib.import_module("芯.計算.賞与"),
     }
     m, _, f = str(登録 or "").partition(":")
@@ -204,8 +207,15 @@ class 外れ:
         return f"{所}{self.名}「{self.字}」は{self.訳}（{置}）"
 
 
+複数の区切り = "・"   # 行が `複数` の時に選べる値を並べる字（正本は 初期設定/型の口.py の 複数の区切り と同じ字。芯は初期設定を読まない＝試験が同じ字か照らす）
+
+
 def _選ぶ(e: dict, v):
-    """選べる値に当たれば表の字（括弧の説明つきならその括弧も残す）。外なら None。"""
+    """選べる値に当たれば表の字（括弧の説明つきならその括弧も残す）。外なら None。
+    行が `複数` なら 複数の区切り で割った語を 1 つずつ照らし、全部当たれば表の字を同じ区切りで並べて返す（1 つでも外なら None）。"""
+    if e.get("複数") and isinstance(v, str) and 複数の区切り in v:
+        片 = [_選ぶ({**e, "複数": False}, x) for x in v.split(複数の区切り) if x.strip()]
+        return 複数の区切り.join(片) if 片 and None not in 片 else None
     s = 揃える(v)
     値たち = {揃える(x): x for x in 選べる語(e)}
     値たち.update({揃える(a): b for a, b in (e.get("揺れ") or {}).items()})
@@ -448,6 +458,8 @@ def 照らしの外れの言葉(e: dict, v) -> tuple[str, str]:
         return _範囲の訳(e) if e.get("範囲") else f"{形}の形で読めない", f"{_範囲の線(e.get('範囲'))['書き方']} で書く" if e.get("範囲") else ""
     if 語 := 選べる語(e):
         書き方 = f"選べる値（{'・'.join(語)}）の 1 つで書く"
+        if e.get("複数"):
+            書き方 = f"選べる値（{'・'.join(語)}）から選び、幾つも選ぶなら「{複数の区切り}」で並べて書く"
         if 使う := 使わない時の値(e.get("名", "")):
             書き方 += f"。この決まりを使わない（「空にしておく」）なら「{使う}」を選ぶ（空のままでは止まる）"
         return "選べる値の外", 書き方
@@ -524,11 +536,13 @@ def 条件の値(名: str, v) -> str:
 
 def 部品で満たすか(条件: dict, 区分) -> bool | None:
     """`{"項目": "人.区分", "部品": [給与の部品…]}` の条件 → その区分の給与の部品（芯/計算/形.py の 給与の部品）が部品のどれかを持つか。
-    区分の組を並べず部品で言う（新しい区分・併せ持つ組が足されても部品で決まる）。空の区分は既定の 社員＝{雇用}（給与の部品と同じ）。
-    読めない区分は None（要るか決まらない＝止める側）。"""
+    区分の組を並べず部品で言う（新しい区分・併せ持つ組が足されても部品で決まる）。空の区分は 社員 と見当を付けず None
+    （その人の区分は 調べの記録 の行で決まる＝決まるまで要るか決まらない）。読めない区分も None（止める側）。"""
     from 芯.計算.形 import 給与の部品
     if 条件["項目"] != "人.区分":
         raise ValueError(f"要る時 の 部品 の条件は 人.区分 だけを読む（{条件['項目']} は読めない）")
+    if 区分 is None or (isinstance(区分, str) and not 区分.strip()):
+        return None
     品 = 給与の部品({"人.区分": 区分})
     return None if 品 is None else bool(品 & set(条件["部品"]))
 
@@ -713,12 +727,14 @@ def 必ず埋める() -> tuple[str, ...]:
 
 
 def 選べる値の一覧() -> list[dict]:
-    """殻がシートの欄をプルダウンにする材料。[{名, 形, 選べる値, 既定, 括弧?, 欄?}]（形が 選ぶ・区分・組・式の語 の項目・名の順）。
+    """殻がシートの欄をプルダウンにする材料。[{名, 形, 選べる値, 既定, 括弧?, 複数?, 欄?}]（形が 選ぶ・区分・組・式の語 の項目・名の順。
+    芯/設定の表.json の 項目 と 芯の外で読む名の形 の両方から）。
     式の語（計算のやり方の語）の並びは 芯/計算 の式の登録から出す。名の並び・形と範囲だけの形の決まりは並びを持たない＝載せない。
     W3（殻）の約束の形: 選ぶ・区分 は `選べる値` の字のどれか 1 つを書く（括弧＝True は後ろに（…）の説明を足してよい）。
     組 は `欄` の欄ごとに 1 つ選ぶ（dict で渡す）。この外の字と空は芯が足りない値としてその名を挙げて止める（プルダウンに初めの値を置かない）。"""
     out = []
-    for n, e in sorted(表().items()):
+    行たち = {**{n: {"名": n, **e} for n, e in 芯の外の形().items()}, **表()}
+    for n, e in sorted(行たち.items()):
         if 照らす形の名(e) not in ("選ぶ", "区分", "組", "式の語"):
             continue
         x = {"名": n, "形": 照らす形の名(e)}
@@ -728,10 +744,19 @@ def 選べる値の一覧() -> list[dict]:
             x["選べる値"] = list(選べる語(e))
             if e.get("括弧"):
                 x["括弧"] = True
+            if e.get("複数"):
+                x["複数"] = True
             if 使う := 使わない時の値(n):
                 x["使わない時の値"] = 使う
         out.append(x)
     return out
+
+
+def 書ける列() -> list[str]:
+    """答えをマスタ/社員 の列へ書いてよい名（芯/設定の表.json の行の `書ける`: true。項目 と 芯の外で読む名の形 の両方から・名の順）。
+    書く側はここから引く（列の名を写さない・型.json の列の意味から作らない）。"""
+    行たち = {**芯の外の形(), **表()}
+    return sorted(n for n, e in 行たち.items() if e.get("書ける") is True)
 
 
 def 支給の月のずれ() -> dict[str, int]:
@@ -997,10 +1022,8 @@ def 性別の語() -> dict:
 
 
 def _分(s: str) -> int:
-    h, _, m = s.partition(":")
-    if not (h.isdigit() and len(m) == 2 and m.isdigit() and int(m) < 60):
-        raise ValueError(f"時刻の形でない: {s}")
-    return int(h) * 60 + int(m)
+    from 芯 import 時間の字   # h:mm の読みの正本（写しを持たない・読めなければ ValueError）
+    return 時間の字.時刻の分(s)
 
 
 def 休憩の表を読む(v) -> dict:

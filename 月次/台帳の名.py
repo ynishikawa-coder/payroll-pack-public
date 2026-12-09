@@ -4,9 +4,8 @@
 - 型に同じ名のタブが在ればそれ（例 `締まった勤怠`）。
 - 在るタブの名の並びを渡された時は、型.json でその役のタブの「名」（例 `4_直した勤怠（日）`）が在ればそれ。
 - 番号つきの名なら番号を外した名で結ぶ。
-- それ以外の名へは結ばない（古いタブの名を新しいタブへ読み替えない・古い形を読むのは 道具/移し/ だけ）。
+- それ以外の名へは結ばない（古いタブの名を新しいタブへ読み替えない）。
 """
-import importlib.util
 import re
 import sys
 from pathlib import Path
@@ -20,13 +19,11 @@ _番号 = re.compile(r"\d+_")
 
 
 def 型の口():
-    名 = "月次_型の口"
-    if 名 not in sys.modules:
-        spec = importlib.util.spec_from_file_location(名, _根 / "初期設定" / "型の口.py")
-        m = importlib.util.module_from_spec(spec)
-        sys.modules[名] = m
-        spec.loader.exec_module(m)
-    return sys.modules[名]
+    """型の口（初期設定/型の口.py）をそのまま返す（写しの module を作らない＝読み込みは 1 つ）。"""
+    if str(_根) not in sys.path:
+        sys.path.insert(0, str(_根))
+    from 初期設定 import 型の口 as 口
+    return 口
 
 
 def 番号を外す(名: str) -> str:

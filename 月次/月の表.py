@@ -34,6 +34,13 @@ from 芯.字 import 同じ会社か  # noqa: E402
 回の名 = {"給与": "月", "月": "月", "賞与": "賞与"}
 
 
+def _版の番号(名) -> int:
+    """出した物の名（`..._v<n>`・拡張子つきも）の版の番号。読めなければ -1（この file の中の読みはここ 1 つ。
+    出口/名と版.py の読みは Drive の形の契約＝形を変えない直しでは足さない）。"""
+    m = re.search(r"_v(\d+)(?:\.[^.]+)?$", str(名 or ""))
+    return int(m.group(1)) if m else -1
+
+
 def 支給年月(v) -> str:
     """命令の支給月（6 桁・`YYYY-MM`・`YYYY.MM支給` の読める字）→ 6 桁の YYYYMM。読めない字は 拒む。"""
     x = 支給月の字.読む(v)
@@ -54,7 +61,7 @@ class _前の名(argparse.Action):
 def 支給年月の引数(ap, *, required: bool = True, help: str = "") -> None:
     """命令の月の引数の 1 か所: `--支給年月`（6 桁の YYYYMM）。前の名 `--支給月` は受けて印を付け、`引数の支給年月` が正しい形を見せて止める。
     字は呼ぶ側が `引数の支給年月`（6 桁だけ・前の名と前の字 YYYY-MM・YYYY.MM支給 は 拒む）で読み、命令の終わりの値と赤で止める
-    （argparse で止めると命令の赤の形が崩れる）。月の引数を持つ命令はここを通す（tests/作り物/test_作り物_月の引数は6桁.py が見る）。"""
+    （argparse で止めると命令の赤の形が崩れる）。月の引数を持つ命令はここを通す。"""
     g = ap.add_mutually_exclusive_group(required=required)
     g.add_argument("--支給年月", dest="支給年月", help=help or "6 桁の YYYYMM（例 202611）")
     g.add_argument("--支給月", dest="支給年月", action=_前の名, help=argparse.SUPPRESS)
@@ -114,7 +121,7 @@ def _当てる(口, 置き場: dict, 手順: list) -> list:
 
 
 def 済んだ日を書く(口, 置き場: dict, 支給年月の字, 回の字, 段: str, *, 今日の字: str | None = None, 対象年月=None) -> list:
-    """月の表のその段の 済んだ日 を書く（済んだ日が在れば書き直さない・前の形で済み の行は書かない）。返り: 当てた手順。"""
+    """月の表のその段の 済んだ日 を書く（済んだ日が在れば書き直さない）。返り: 当てた手順。"""
     入力 = {**_置き場の入力(置き場, _読む(口, 置き場)), "支給年月": 支給年月(支給年月の字), "回": 回(回の字), "段": 段,
           "今日": 今日の字 or 今日()}
     if 対象年月:
@@ -133,14 +140,6 @@ def 止まりを書く(口, 置き場: dict, 支給年月の字, 回の字, 止�
     入力 = {**_置き場の入力(置き場, _読む(口, 置き場)), "支給年月": 支給年月(支給年月の字), "回": 回(回の字),
           "止まり": 止まり, "止まりの訳": 訳, "今日": 今日の字 or 今日()}
     return _当てる(口, 置き場, 表.止まり(入力))
-
-
-def 前の形を外す(口, 置き場: dict, 支給年月の字, 回の字, *, 今日の字: str | None = None) -> tuple[list, dict]:
-    """月の表の 前の形で済み の行の 止まり・止まりの訳 を空にする（段の関所の 前の形を外す だけが呼ぶ・済んだ日 は書かない）。
-    返り: (当てた手順, 前の値)。"""
-    入力 = {**_置き場の入力(置き場, _読む(口, 置き場)), "支給年月": 支給年月(支給年月の字), "回": 回(回の字), "今日": 今日の字 or 今日()}
-    手順, 前 = 表.前の形を外す(入力)
-    return _当てる(口, 置き場, 手順), 前
 
 
 def 本番対象か(置き場: dict, 支給年月の字) -> bool:
@@ -247,7 +246,12 @@ def _記録を置く(口, p, ym, kind, 事実, 変更, 失敗):
             raise 表.拒む("同じ名の月の実行記録の中身が違う")
         return 名
     中身["記録日時"] = _今()
-    fid = 口.ファイルを置く(親, 名, json.dumps(中身, ensure_ascii=False, sort_keys=True).encode(), "application/json")
+    from 月次 import 書く手順を当てる as 書く   # Drive へ書くのは 当てる の 1 口
+    try:
+        fid = 書く.作った物のid(書く.手順を当てる(口, p, [{"する": "ファイルを置く", "親のid": 親, "名": 名, "mime": "application/json",
+                                                          "中身": json.dumps(中身, ensure_ascii=False, sort_keys=True).encode()}]), 1)
+    except 書く.当てられない as e:
+        raise 表.拒む(f"月の実行記録を置けない（{e}）") from None
     if json.loads(口.字を読む(fid)) != 中身:
         raise 表.拒む("月の実行記録の読戻しが合わない")
     return 名
@@ -318,8 +322,7 @@ def _事実を重ねる(証拠, 事実):
         保存時 = (事実.get("工程", {}).get("給与計算") or {}).get("人の版") or {}
         for x in 事実["出した物"]:
             old = out.get("成果物の根拠", {}).get(x["物"], {})
-            version = lambda s: int(m.group(1)) if (m := re.search(r"_v(\d+)(?:\.[^.]+)?$", str(s))) else -1
-            if version(old.get("版")) > version(x["名"]):
+            if _版の番号(old.get("版")) > _版の番号(x["名"]):
                 continue
             人の版 = x.get("人の版") or 保存時
             out.setdefault("成果物の根拠", {})[x["物"]] = {
@@ -346,8 +349,7 @@ def _関連を登録する(口, p, ym, kind, 事実):
                 raise 表.拒む("保存した成果物の物・名・リンクが無い")
             前 = next((r for r in 今の行 if 同じ会社か(r.get("顧客ID"), p["顧客ID"])
                        and (r.get("支給年月"), r.get("回"), r.get("物")) == (ym, kind, x["物"])), None)
-            版数 = lambda s: int(m.group(1)) if (m := re.search(r"_v(\d+)(?:\.[^.]+)?$", str(s))) else -1
-            if 前 and 版数(前.get("今の版")) > 版数(x["名"]):
+            if 前 and _版の番号(前.get("今の版")) > _版の番号(x["名"]):
                 continue  # 古い応答の再開で、後から保存した版を巻き戻さない。
             行たち.append({"顧客ID": p["顧客ID"], "支給年月": ym, "回": kind, "物": x["物"],
                            "今の版": x["名"], "リンク": x["url"], "入力の指紋": x.get("入力の指紋", ""),

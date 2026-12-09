@@ -24,7 +24,7 @@ import pytest
 }
 要る置き場 = {
     "法の表/", "芯/計算/", "芯/集計/", "入口/", "出口/",
-    "初期設定/", "有給/", "管理表/", "tests/作り物/",
+    "初期設定/", "有給/", "管理表/",
 }
 見ない = {".git", "__pycache__", ".pytest_cache", ".venv", "node_modules"}
 
@@ -890,21 +890,21 @@ def test_許しの一覧の誤りを見つけられる(tmp_path):
         (tmp_path / 名).unlink()
     assert 許しの誤り(["Bash(python3 口/書く.py:*)"], tmp_path) == []
     # 表の命令を import・字で指す所が在れば赤（説明の字は見ない）
-    置く("drive口/__init__.py", "class 口:\n    def 行を消す(self, *a): ...\n消してよい命令 = {'道具/移しを当てる.py': frozenset({'行を消す'})}\n")
-    置く("道具/移しを当てる.py", "import drive口\n")
+    置く("drive口/__init__.py", "class 口:\n    def 行を消す(self, *a): ...\n消してよい命令 = {'道具/片付けの命令.py': frozenset({'行を消す'})}\n")
+    置く("道具/片付けの命令.py", "import drive口\n")
     assert 命令を借りる所(tmp_path) == []
-    for 名, 字 in (("出口/借りる.py", "import 移しを当てる\n"),
-                   ("出口/借りる2.py", "from 道具 import 移しを当てる\n"),
-                   ("出口/借りる3.py", "import 道具.移しを当てる as 当\n"),
-                   ("出口/借りる4.py", "import runpy\nrunpy.run_path('道具/' + '移しを当てる.py')\n"),
-                   ("出口/借りる5.py", "import subprocess\nsubprocess.run(['python3', '道具/移しを当てる.py', '--当てる'])\n")):
+    for 名, 字 in (("出口/借りる.py", "import 片付けの命令\n"),
+                   ("出口/借りる2.py", "from 道具 import 片付けの命令\n"),
+                   ("出口/借りる3.py", "import 道具.片付けの命令 as 当\n"),
+                   ("出口/借りる4.py", "import runpy\nrunpy.run_path('道具/' + '片付けの命令.py')\n"),
+                   ("出口/借りる5.py", "import subprocess\nsubprocess.run(['python3', '道具/片付けの命令.py', '--当てる'])\n")):
         置く(名, 字)
         assert 命令を借りる所(tmp_path), 名
         (tmp_path / 名).unlink()
-    置く("出口/説明.py", '"""道具/移しを当てる.py が当てる。"""\n')
+    置く("出口/説明.py", '"""道具/片付けの命令.py が当てる。"""\n')
     assert 命令を借りる所(tmp_path) == []
     # 語の境で照らす: 名の一部に命令の名を含む別の字（前後に語の字が続く）は指していない
-    置く("出口/似た名.py", "名 = '道具/移しを当てる.pyc'\n別 = '写し移しを当てる.py'\n")
+    置く("出口/似た名.py", "名 = '道具/片付けの命令.pyc'\n別 = '写し片付けの命令.py'\n")
     assert 命令を借りる所(tmp_path) == []
     # 今の repo: 3 つの入口は形・在る・Drive を開く が通り、drive口/・tests/・表の命令の外で消しの名を書く所が無い
     assert 消しの在りか() == []

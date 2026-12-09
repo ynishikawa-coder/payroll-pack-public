@@ -1,7 +1,7 @@
 """パックの版を読む 1 つの口（出口/版の口.py）: 正本は git の版の印・印が読めなければ空（CHANGELOG へ戻らない）。
 
 作り物の小さな git の repo を tmp に作り、口の根をそこへ向けて回す（本物の repo の印に頼らない）。
-読む所（drive口・出す・移しを当てる・型の口）が版の字を写さず口を通る事も見る。
+読む所（drive口・出す・型の口）が版の字を写さず口を通る事も見る。
 """
 import re
 import subprocess
@@ -84,12 +84,9 @@ def test_前の印から足した行と形の行を読む(repo):
 
 def test_読む所は口を通り版の字を写さない():
     """読む所は 版の口 を通り、CHANGELOG の版を読む 名と版.パックの版（どこからも呼ばない古い道）を呼ばない。"""
-    読む所 = ["drive口/__init__.py", "drive口/置き場.py", "道具/移しを当てる.py", "出口/出す.py", "初期設定/型の口.py",
+    読む所 = ["drive口/__init__.py", "drive口/置き場.py", "出口/出す.py", "初期設定/型の口.py",
             "月次/段の関所.py"]
     for 名 in 読む所:
         字 = (根 / 名).read_text(encoding="utf-8")
         assert not re.search(r"名と版\.パックの版|from 出口\.名と版 import パックの版", 字), f"{名} が CHANGELOG の版を直に読む"
-        # 道具/移しを当てる.py は型の検査が file を丸ごと Drive の形の契約として比べる＝止める文の字だけの直しも形の変わりに
-        # 数える。文の古い字はそちらの範囲の直しと一緒に直す（PR の「残り」）
-        if 名 != "道具/移しを当てる.py":
-            assert "CHANGELOG.md の版の節" not in 字, f"{名} が版の正本を CHANGELOG と言う"
+        assert "CHANGELOG.md の版の節" not in 字, f"{名} が版の正本を CHANGELOG と言う"

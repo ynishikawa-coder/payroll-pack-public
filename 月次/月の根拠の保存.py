@@ -122,7 +122,7 @@ def _親(p):
 
 
 def _本文を読む(口, p, ref, *, 工程まで=True):
-    """工程まで=False は 道具/移し が旧い工程を持つ本文を移す時だけ（形・鍵・SHA256 は同じに確かめる）。"""
+    """工程まで=False は 工程を問わず読む の時だけ（旧い工程を持つ本文も読む・形・鍵・SHA256 は同じに確かめる）。"""
     key = 参照を確かめる(ref)
     f = 口.名で引く(_親(p), ref["ファイル名"])
     if not f or f.get("mimeType") != "application/json":
@@ -167,13 +167,13 @@ def 読む(口, p, 行, *, 支給年月=None, 回=None) -> dict:
 
 
 def 工程を問わず読む(口, p, ref) -> dict:
-    """道具/移し だけが使う: 参照・履歴の実物・SHA256・鍵は読む と同じに確かめ、工程の名だけは今の型で照らさない
+    """パックの本筋は呼ばない: 参照・履歴の実物・SHA256・鍵は読む と同じに確かめ、工程の名だけは今の型で照らさない
     （畳んだ工程を持つ保存済みの本文を移すため）。読取り時刻は本文に戻さない。"""
     return deepcopy(_本文を読む(口, p, ref, 工程まで=False))
 
 
 def 本文を組む(key, 証拠) -> tuple[bytes, str, str]:
-    """保存する本文の bytes・SHA256・ファイル名（保存すると移しが同じ 1 つの組み方を使う）。"""
+    """保存する本文の bytes・SHA256・ファイル名（組み方の正本はここ 1 か所・ほかは写さず呼ぶ）。"""
     body = {"形式": 本文の形式, "版": 版, "対象": key, "証拠": 証拠}
     raw = _JSON(body).encode("utf-8")
     digest = hashlib.sha256(raw).hexdigest()
@@ -189,7 +189,12 @@ def 保存する(口, p, 支給年月, 回, 証拠) -> str:
     parent = _親(p)
     f = 口.名で引く(parent, 名)
     if f is None:
-        fid = 口.ファイルを置く(parent, 名, raw, "application/json")
+        from 月次 import 書く手順を当てる as 書く   # Drive へ書くのは 当てる の 1 口
+        try:
+            fid = 書く.作った物のid(書く.手順を当てる(口, p, [{"する": "ファイルを置く", "親のid": parent, "名": 名,
+                                                              "中身": raw, "mime": "application/json"}]), 1)
+        except 書く.当てられない as e:
+            raise 根拠の保存の誤り(f"進捗の根拠を置けない（{e}）") from None
     else:
         fid = f["id"]
     ref = {"形式": 参照の形式, "版": 版, **key, "sha256": digest,

@@ -29,6 +29,27 @@ def _字(v) -> str:
     return str(v if v is not None else "").strip()
 
 
+def _長さの分(t, 書き方: str = "分") -> int | None:
+    """原本の表の時間の長さの字 → 分（原本ごとの書き方を読むのは LLM の役＝この読みの代わりの中だけ。入口・芯は H:MM と 芯/時間の字 だけを読む）。
+    `1:30`＝90 はどの書き方でも同じ。数だけの字は `分`＝分／`10進`＝時間（`1.5`＝90 分）／`60進`＝時間と分（`160.30`＝160 時間 30 分）。"""
+    s = _字(t).replace("：", ":")
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d+):(\d{2})(?::00)?", s)
+    if m:
+        return int(m.group(1)) * 60 + int(m.group(2)) if int(m.group(2)) < 60 else None
+    if 書き方 == "60進":
+        m = re.fullmatch(r"(\d+)(?:\.(\d{1,2}))?", s)
+        if not m or (m.group(2) and int(m.group(2).ljust(2, "0")) >= 60):
+            return None
+        return int(m.group(1)) * 60 + int((m.group(2) or "0").ljust(2, "0"))
+    try:
+        v = float(s)
+    except ValueError:
+        return None
+    return round(v * 60) if 書き方 == "10進" else (round(v) if v == int(v) else None)
+
+
 def _時刻(s: str, 役: str) -> tuple[str, str, list, list, list]:
     """1 つの時刻の欄 → (時刻の字, 出所, 印, 備考, 要確認)。"""
     出所, 印, 備考, 要 = "打刻", [], [], []
@@ -93,12 +114,12 @@ def _日の行(見出し: list, 行: list, 読み替え: dict, 時間数の語: 
                 組[i][f"{役}の出所"] = 出所
         elif 役 in ("休憩", "区分"):
             if s:
-                w = None if 役 == "区分" or ":" in s or not re.fullmatch(r"[\d.]+", s) else 口.長さの分(s, 書き方)
+                w = None if 役 == "区分" or ":" in s or not re.fullmatch(r"[\d.]+", s) else _長さの分(s, 書き方)
                 d[役] = 口.時刻(w) if w is not None else s   # 表の書き方で長さが決まる時だけ H:MM に直す（決まらない字はそのまま＝入口が要確認）
         elif 役 == "書き足した残業":
             if s:
                 t = re.sub(r"^残業", "", _手書き.sub("", s)).strip()
-                w = 口.長さの分(t, "60進") if ":" in t.replace("：", ":") else None
+                w = _長さの分(t, "60進") if ":" in t.replace("：", ":") else None
                 if w:
                     d["書き足した残業"] = 口.時刻(w)
                 else:
@@ -110,7 +131,7 @@ def _日の行(見出し: list, 行: list, 読み替え: dict, 時間数の語: 
         elif 役 == "時間数":
             d["_時間数"] = s
         elif h in _原本の時間の語 and s:
-            w = 口.長さの分(s, "60進")
+            w = _長さの分(s, "60進")
             w = w if w is not None else 口.分(s)
             if w is None:
                 備考.append(f"{h} {s}")
@@ -129,7 +150,7 @@ def _日の行(見出し: list, 行: list, 読み替え: dict, 時間数の語: 
     if 時の欄 and not 時 and 出退 and not any(k.endswith("出所") for z in 出退 for k in z):   # 手書きの日は印字が無い
         要.append("印字の時間数が無い（退−出 を照らせない）")   # 照らす材料が欠けた日を確認済にしない
     if 時:
-        v = 口.長さの分(時, "60進")
+        v = _長さの分(時, "60進")
         和 = 0
         for z in 出退:
             a, b = 口.分(z.get("出", "")), 口.分(z.get("退", ""))

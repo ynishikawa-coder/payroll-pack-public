@@ -53,7 +53,7 @@ from decimal import ROUND_FLOOR, Decimal
 from 芯 import 設定, 時間の字
 from . import 払う休み
 from . import 形 as _形
-from .形 import (丸める, 行の丸めを読む, 区分か, 名の数, 形の誤り, 数, 語をそろえる, 給与の部品, 委託の払い方, 決まった額)
+from .形 import (空の字か, 月の数字, 丸める, 行の丸めを読む, 区分か, 名の数, 形の誤り, 数, 語をそろえる, 給与の部品, 委託の払い方, 決まった額)
 
 前 = "委託分の"
 項目たち = tuple(前 + n for n in ("報酬", "残業", "深夜", "休日", "出張", "通勤費", "欠勤控除", "課税計", "源泉所得税", "差引支給額"))
@@ -100,11 +100,10 @@ def 分にする(v) -> Decimal | None:
         return None
     s = str(v).strip()
     if ":" in s:
-        m = re.fullmatch(r"(-?)(\d+):([0-5]\d)", s)
-        if not m:
-            raise 形の誤り(f"時間の形でない（h:mm）: {s!r}")
-        x = Decimal(int(m.group(2)) * 60 + int(m.group(3)))
-        return -x if m.group(1) else x
+        try:
+            return Decimal(時間の字.時刻の分(s, 負も=True))   # h:mm の読みの正本（写しを持たない）
+        except 時間の字.読めない時間の字 as e:
+            raise 形の誤り(str(e)) from None
     return 数(s)
 
 
@@ -168,7 +167,7 @@ def 日の所定を使うか(v: dict) -> bool:
         return False
     語 = 式を読む(v.get("委託.式"))
     時給 = v.get("委託.時給")
-    if 時給 is None or (isinstance(時給, str) and not 時給.strip()) or 語 not in ("時給", "日給", "日ごとに時給か日当", "みなし残業"):
+    if 空の字か(時給) or 語 not in ("時給", "日給", "日ごとに時給か日当", "みなし残業"):
         return True
     if 語 == "日ごとに時給か日当":
         try:
@@ -309,7 +308,7 @@ def 計算する(人) -> Decimal:
             足りない(効く, 名, 設定.足りない訳の字(名, "無い"))
         return x
     始め, 終わり = 人.期間
-    出張 = _出張日数(人.入力 or {}, (終わり - 始め).days + 1, 足りない)
+    出張 = _出張日数(人.入力, (終わり - 始め).days + 1, 足りない)
     # 日数が足りなくても日額は読む（日額の欠けの問いを同じ回に出す＝日数を答えた次の回に日額の問いがずれて出ない）
     出張日額 = 値("委託.出張日額", 前 + "出張") if 出張 is None or 出張 else Decimal(0)
     出張額 = _積(出張, 出張日額)
@@ -362,10 +361,10 @@ def 計算する(人) -> Decimal:
     elif 語 == "みなし残業":
         _みなし残業の式(人, 時, 値, 足りない, 丸, 時給で, 率)
     elif 語:
-        if str(v.get("委託.みなし残業時間") or "").strip() not in ("", *_無しの字):
+        if not 空の字か(v.get("委託.みなし残業時間")) and str(v["委託.みなし残業時間"]).strip() not in _無しの字:   # 知らせだけ（空は引く物なし）
             人.知らせ.append(f"委託.みなし残業時間 {v.get('委託.みなし残業時間')} は 委託.式＝{語} では引かない（残業の行が無い式。引くのは 月額 と みなし残業 だけ）")
         出 = 時("出勤日数", 前 + "報酬")
-        日ごと = (人.入力 or {}).get("委託.日ごとの実働")
+        日ごと = 人.入力.get("委託.日ごとの実働")
         境, 向き = 境を読む(v.get("委託.日当の境"))
         境が足りない = False
         if 語 == "日ごとに時給か日当" and 境 is None:
@@ -676,8 +675,7 @@ def 月の時間の形で読む(v):
 
 def _生の分(人, 語) -> Decimal:
     """知らせの照らしだけに使う月の数字（足りない物を足さない）。"""
-    x = 人.勤怠の全部.get(語)
-    return (x[0] or Decimal(0)) if x else Decimal(0)
+    return 月の数字(人.勤怠の全部, 語, Decimal(0))
 
 
 def _切捨て(x: Decimal) -> Decimal:

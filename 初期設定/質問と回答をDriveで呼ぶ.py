@@ -19,7 +19,6 @@ exit: 64＝使い方の誤り／0＝答えた／2＝赤か止めた（入力の�
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -78,9 +77,10 @@ def main(argv: list[str] | None = None) -> int:
         return 止める("標準入力は JSON の物（{…}）で渡す")
     if "表" in 入力:
         return 止める("表 は渡さない（ここが Drive の正本＝質問と回答 の全部のタブから読んで足す）")
-    根 = a.根 or os.environ.get(drive口.根の変数名の既定)
-    if not 根:
-        return 止める(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+    try:
+        根 = 置.根を受け取る(a.根)
+    except 置.引けない as e:
+        return 止める(f"根: {e}")
     段 = "Drive を開く"
     try:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)

@@ -12,6 +12,7 @@ from typing import Protocol, runtime_checkable
 
 鍵の変数名の既定 = "GOOGLE_DRIVE_SA_JSON"
 根の変数名の既定 = "PAYROLL_OFFICE_ROOT_ID"
+札の根の変数名の既定 = "PAYROLL_WRITE_LOCK_ROOT_ID"   # 書く窓の札を置くフォルダの id（事務所の根と分ける＝写しへ書く回しも本番の根を渡さず札を取る）
 
 
 @runtime_checkable
@@ -81,6 +82,25 @@ def 面の外れ(約束: type | None = None, 読む: tuple = 読む面, 書く: 
     外れ += [f"両方の面に在る: {n}" for n in sorted(set(読む) & set(書く))]
     外れ += [f"同じ面に 2 度: {n}" for 面 in (読む, 書く) for n in sorted({x for x in 面 if 面.count(x) > 1})]
     return 外れ
+
+
+class 読む口:
+    """Drive口 を読むだけに絞る（書く口を持たない）。出す名は 読む面 だけ（手で写さない）。点検・乾いた回し・照らしの道具が包む 1 か所。
+    間は実の口が決める（drive口/_google.py の 1 分の枠・429 の打ち直し）＝ここでは数えも待ちもしない。
+    下の口がその名を持たない時（古い作り物の 表をまとめて読む など）は AttributeError のまま（まとめて読む が 1 つずつ読む道へ回る）。"""
+
+    def __init__(self, 口) -> None:
+        self._口 = 口._口 if isinstance(口, 読む口) else 口   # 2 度包まない
+
+    @property
+    def 打った数(self):
+        """実の口が Google へ打った数（打ち直し・続きの頁も含む）。数えない口（作り物など）は None。"""
+        return getattr(self._口, "打った数", None)
+
+    def __getattr__(self, 名):
+        if 名 not in 読む面:
+            raise AttributeError(f"読む口は {名} を持たない（Drive へ書かない・読む名は drive口.読む面）")
+        return getattr(self._口, 名)
 
 
 class 開けない(RuntimeError):
@@ -216,20 +236,6 @@ def 同じ中身(a: list[list], b: list[list]) -> bool:
         return t
     x, y = 揃える(a), 揃える(b)
     return len(x) == len(y) and all(同じ行(p, q) for p, q in zip(x, y))
-
-
-def 見出しを移す途中か(元: list[list], 先: list[list]) -> bool:
-    """先が元の見出しを書きかけた空の表か。先の非空セルが元と同じ位置・字の時だけ True。
-    完成した見出し・値の在る表・違う字の表は False（途中と推して上書きしない）。"""
-    if not 元 or not 元[0]:
-        return False
-    def 字(c):
-        return 字にする("" if c is None else str(c)).strip()
-    頭 = [字(c) for c in (先[0] if 先 else [])]
-    元の頭 = [字(c) for c in 元[0]]
-    if 同じ行(頭, 元の頭) or any(字(c) for r in 先[1:] for c in r):
-        return False
-    return all(not c or (k < len(元の頭) and c == 元の頭[k]) for k, c in enumerate(頭))
 
 
 def 範囲(タブ: str, セル: str = "A1:ZZ") -> str:
@@ -674,91 +680,7 @@ def 記録の根を決める(口, 根id: str) -> None:
 # 消しは既定で閉じる。開いてよい命令（repo の根からの path）と、その命令が開く消しの口の名の表＝正本はここ 1 か所。
 # 足すのはオーナーの同意を取った時だけ（消しは戻せない操作＝核 §1）。tests/test_骨.py が呼ぶ所と表を照らす。
 消してよい命令: dict[str, frozenset[str]] = {
-    "道具/移しを当てる.py": frozenset({"行を消す", "タブを消す"}),   # 移しの点検の 消す物（前の形の写しの行）と 答えの表 の 3_振り分け を、人が印を照らして当てる時だけ
 }
-
-
-# 版を照らさない命令（drive口.開く で Drive を開くのに、drive口/置き場.py の版の照らし〔事務所の物〕を通らない命令）と、その訳の表＝
-# 正本はここ 1 か所（台帳 H4）。ほかの命令は Drive を開いたら必ず 版を照らす入口 のどれかを通る（tests/作り物/test_作り物_版を照らさない命令.py
-# が repo の全部の命令を照らす＝開くのに入口を通らない命令が表に無ければ赤・表に在るのに開かない／無い命令も赤）。
-# 足すのは、照らすとその命令の役が果たせない時だけ（訳を書く）。鍵は repo の根からの path（命令の中の 1 つの道は「path --引数」）。
-版を照らさない命令: dict[str, str] = {
-    "道具/移しを当てる.py --Driveの版を書く": "版の違う Drive に版を書く道（版を照らすと書けない）。照らさない内の口を呼ぶのはこの道の 2 関数だけ"
-                                             "（tests/作り物/test_作り物_Driveの版.py）。作業中の版は写しの印の在る Drive にだけ書く",
-    "道具/移しを当てる.py --部品 事務所を起こす": "空の事務所の根に事務所の物を型から起こす（起こす前は管理表も版の行も無い＝照らす物が無い）。"
-                                                 "根の子が 1 つでも在れば何も書かずに止める（tests/作り物/test_作り物_事務所を起こす.py）",
-}
-# 移しの命令（Drive を前の版の形からパックの版の形へ移す命令）と、その訳の表＝正本はここ 1 か所（段 1 の親の決め・2026-12-01）。
-# この表の命令が 移しを開く で包んだ口だけ、版の照らしが「Drive の版がパックの版より前の正しい印」を通す（移してから
-# --Driveの版を書く の順を通すため）。空は初回の移行と名指した口だけ通し、読めない・パックより新しい・印の形でない は止める。
-# 作業中のパックは写しの印の在る Drive だけ（本番は止める）。ほかの命令は同じ版でなければ止める。
-移しの命令: dict[str, str] = {
-    "道具/移しの点検.py": "前の版の Drive を読み、パックの版の形へ移す案を出す（読むだけ）",
-    "道具/移しを当てる.py": "移しの点検の案を前の版の Drive へ当てる（当て終えてから --Driveの版を書く で版を書く）。"
-                           "移しの部品（道具/移し/）は --部品 でこの命令の名の口を受けて回す＝Drive の形を書く命令はこれ 1 つ",
-}
-
-
-class _移す口:
-    """移しを開く の返り: 移しの文脈（命令・旧タブを引く口・初回か）だけを持ち、Drive の読み書きは包んだ口へ渡す。"""
-
-    def __init__(self, 口, 命令: str, 前のタブ, 初回: bool) -> None:
-        self._口, self.移しの命令 = 口, 命令
-        self._前のタブ, self._初回 = 前のタブ, 初回
-
-    def __getattr__(self, 名):
-        if 名 == "_口":
-            raise AttributeError(名)
-        return getattr(self._口, 名)
-
-
-def 移しを開く(口, 命令: str, *, 前のタブ=None, 初回: bool = False):
-    """名指しの命令だけが移しの文脈を開ける（命令＝repo の根からの path）。表の外は 版が違う で止める。
-    前のタブ＝タブの名たちから旧既定のタブを引く callback（旧名は移しの部品だけが知る）。
-    初回=True は版の行がまだ無い・空の Drive も移しに通す（見出しと作業中の写しの確認は省かない）。
-    同じ命令で包み直す時は、既に持つ文脈を落とさない。普通の口を変えず、他の命令へは引き継がない。"""
-    if 命令 not in 移しの命令:
-        raise 版が違う(f"前の版の Drive を通す口を開いてよい命令の表（drive口.移しの命令）に「{命令}」が無い＝開かない")
-    前 = _移しの文脈(口)
-    if 前 is not None and 前.移しの命令 == 命令:
-        前のタブ = 前のタブ if 前のタブ is not None else 前._前のタブ
-        初回 = 初回 or 前._初回
-        if 前のタブ is 前._前のタブ and 初回 == 前._初回:
-            return 口
-    return _移す口(口, 命令, 前のタブ, 初回)
-
-
-def _移しの文脈(口) -> _移す口 | None:
-    """包みの中（._口 で包む物）を辿り、最も外側の移しの文脈を返す。"""
-    for _ in range(10):
-        if isinstance(口, _移す口):
-            return 口
-        口 = vars(口).get("_口") if hasattr(口, "__dict__") else None
-        if 口 is None:
-            return None
-    return None
-
-
-def 移しの命令か(口) -> str | None:
-    """包みの中の移しの命令の名（無ければ None）。"""
-    文脈 = _移しの文脈(口)
-    return 文脈.移しの命令 if 文脈 is not None else None
-
-
-def 移しの前のタブ(口):
-    """移しの文脈だけが持つ、旧既定のタブを引く callback（無ければ None）。"""
-    文脈 = _移しの文脈(口)
-    return 文脈._前のタブ if 文脈 is not None else None
-
-
-def 移しの初回か(口) -> bool:
-    """版が空の Drive を通してよい初回の移しの文脈か（普通の口・既定の移しは False）。"""
-    文脈 = _移しの文脈(口)
-    return bool(文脈 is not None and 文脈._初回)
-
-
-# 版を照らす入口（drive口/置き場.py の名）。どれも 事務所の物 を通り、版が違えば 版が違う で止まる（試験が作り物で確かめる）。
-版を照らす入口 = ("事務所の物", "事務所の物を控える", "置き場を引く", "会社の置き場", "写しの元の物")
 
 
 def 消さない(名: str) -> None:
@@ -793,7 +715,7 @@ class _消せる口:
 
 
 def 消しを開く(口: Drive口, 命令: str) -> Drive口:
-    """名指しの命令だけが、口の消しを開ける。命令＝呼ぶ file の repo の根からの path（例 "道具/移しを当てる.py"）。
+    """名指しの命令だけが、口の消しを開ける。命令＝呼ぶ file の repo の根からの path（例 "道具/片付け.py"）。
     表（消してよい命令）に無い命令は 消せない で止める。返す口は、表でその命令に開けた消しの口だけを消せ、ほかは元の口のまま。"""
     開ける = 消してよい命令.get(命令)
     if 開ける is None:
@@ -801,6 +723,38 @@ def 消しを開く(口: Drive口, 命令: str) -> Drive口:
     if isinstance(口, _消せる口):
         口 = 口._口
     return _消せる口(口, 命令, 開ける)
+
+
+def 数えて消す(口: Drive口, シートid: str, タブ: str, 行たち: list[tuple[int, list]], *, 鍵の列: str) -> dict[str, tuple[int, int]]:
+    """行を消す門＝消すのと数えるのはここ 1 か所。消す前と後にタブを読み、鍵の列（例 顧客ID）の値ごとの行の数を
+    {鍵: (古い数, 新しい数)} で返す。行たち＝[(行番号, 読んだ行)]（行をまとめて消す と同じ・読んだ行と今が違えば 版が違う で消さない）。
+    消せるのは 消しを開く で開けた口だけ（既定の口は 消さない で止まる）。見出しに鍵の列が無い・1 つでない時は消さずに止める。
+    消した後の数が 古い数 − その鍵で消した行の数 と合わなければ 読み直しが違う（消しは戻せない＝数の違いを返さず止めて人が確かめる）。"""
+    def 数える(格子: list[list]) -> tuple[int, dict[str, int]]:
+        頭 = [str(c).strip() for c in (格子[0] if 格子 else [])]
+        if 頭.count(鍵の列) != 1:
+            raise 版が違う(f"「{タブ}」の見出しに「{鍵の列}」が 1 つでない＝数えられないので消さない")
+        i = 頭.index(鍵の列)
+        数: dict[str, int] = {}
+        for r in 格子[1:]:
+            if any(str(c).strip() for c in r if c is not None):
+                k = str(r[i]).strip() if len(r) > i and r[i] is not None else ""
+                数[k] = 数.get(k, 0) + 1
+        return i, 数
+
+    i, 前 = 数える(口.表を読む(シートid, 範囲(タブ)))
+    減る: dict[str, int] = {}
+    for _, 行 in 行たち:
+        k = str(行[i]).strip() if len(行) > i and 行[i] is not None else ""
+        減る[k] = 減る.get(k, 0) + 1
+    if 行たち:
+        口.行をまとめて消す(シートid, タブ, sorted(行たち, key=lambda t: -t[0]))   # 下の行から（上を先に消すと番号がずれる）
+    _, 後 = 数える(口.表を読む(シートid, 範囲(タブ)))
+    out = {k: (前.get(k, 0), 後.get(k, 0)) for k in sorted(set(前) | set(後))}
+    違い = [k for k, (o, n) in out.items() if n != o - 減る.get(k, 0)]
+    if 違い:
+        raise 読み直しが違う(f"「{タブ}」を消した後の行の数が 消す前 − 消した数 と合わない（{鍵の列} {len(違い)} 件）＝人が確かめる")
+    return out
 
 
 # 根の id を出す字の全部から伏せる（drive口 を import した process の標準出力・標準エラーを 1 回だけ包む。正本は drive口/根を伏せる.py）

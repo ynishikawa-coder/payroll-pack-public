@@ -13,6 +13,12 @@ from drive口 import _google, 置き場  # noqa: E402
 from drive口.作り物 import 作り物のDrive  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _消してよい命令の作り物(monkeypatch):
+    """表（drive口.消してよい命令）は今は空＝試しの間だけ作り物の命令を 1 つ置き、門の振る舞いを見る。"""
+    monkeypatch.setitem(drive口.消してよい命令, "道具/作り物の消し.py", frozenset({"行を消す"}))
+
+
 # ── 作り物の頼み（Googleの口 が打つ形だけを持つ） ───────────────────────────────
 
 class _赤(Exception):
@@ -200,8 +206,8 @@ def test_字を読むは作り物も実の口もBOMを落としLFにそろえる
 # ── 4. 消す口: 読んだ行と違えば消さない ───────────────────────────────────────
 
 def _消せる(口):
-    """名指しの命令（移しを当てる）が開けたのと同じ口。"""
-    return drive口.消しを開く(口, "道具/移しを当てる.py")
+    """名指しの命令が開けたのと同じ口。"""
+    return drive口.消しを開く(口, "道具/作り物の消し.py")
 
 
 def test_既定の口は消さずに止まり_名指しの命令が開けた口だけが消す():
@@ -217,7 +223,7 @@ def test_既定の口は消さずに止まり_名指しの命令が開けた口�
     with pytest.raises(drive口.消せない):
         口.行を消す("作り物-1", "タブ", 3, ["A-1", "作り物", "1"])
     assert 先.帳 == [] and 先.消した is None
-    for 命令 in ("出口/出す.py", "道具/移しの点検.py", "", "移しを当てる.py"):
+    for 命令 in ("出口/出す.py", "道具/片付け.py", "", "作り物の消し.py"):
         with pytest.raises(drive口.消せない):
             drive口.消しを開く(d, 命令)
     開 = _消せる(d)

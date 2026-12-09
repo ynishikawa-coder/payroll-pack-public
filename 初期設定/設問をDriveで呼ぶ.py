@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -108,9 +107,10 @@ def main(argv: list[str] | None = None) -> int:
         return 止める("既にある は渡さない（ここが Drive の正本＝質問と回答 の全部のタブから読んで足す）")
     if 担当 is not None and not str(入力.get("顧客ID") or "").strip():
         return 止める("まとめる: --担当の組 を渡す時は 顧客ID が要る（その組の会社か照らす）")
-    根 = a.根 or os.environ.get(drive口.根の変数名の既定)
-    if not 根:
-        return 止める(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+    try:
+        根 = 置.根を受け取る(a.根)
+    except 置.引けない as e:
+        return 止める(f"根: {e}")
     段 = "Drive を開く"
     try:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
