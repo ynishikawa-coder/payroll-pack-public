@@ -1,7 +1,7 @@
 """畳んだ口と消した関数の名が、repo の中の生きた文（コード・コメント・docstring・文書・表）に残っていない事の見張り。
 
 口を畳んでも、訳や使い方・設計の文に名が残ると、窓はその文どおりに打って「知らない口」で止まる（v0.65 J で 2 回出た）。
-消した関数の名が docstring や設計に残ると、読む人が無い道を正本と思う。過去の記録（CHANGELOG）と試験は見ない。"""
+消した関数の名が docstring や設計に残ると、読む人が無い道を正本と思う。過去の記録（CHANGELOG.d の断片）と試験は見ない。"""
 from __future__ import annotations
 
 import ast
@@ -29,7 +29,7 @@ def _見る所():
     for 形 in ("*.py", "*.md", "*.json", "*.yml", "*.sh"):
         for p in _根.rglob(形):
             rel = p.relative_to(_根)
-            if _見ない & set(rel.parts) or rel.name == "CHANGELOG.md":
+            if _見ない & set(rel.parts):
                 continue
             yield p
 

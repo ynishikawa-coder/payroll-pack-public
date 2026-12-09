@@ -5,7 +5,7 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 
 ## 1. 枝と PR
 - 枝・1 枝 = 1 PR = 1 窓・PR の型は土台 §1 のとおり。PR の本文はこの repo の `.github/pull_request_template.md` の型で書く。
-- 使う側に関わる変わった事（`互換が切れる:` の行を含む）の正本は、その PR の `CHANGELOG.d/` の断片 1 つ（版を出す PR は `CHANGELOG.md` の版の節）。PR の本文は行の数と中身を写さず、断片の path も書かない（断片の名は枝の名で決まり〔`CHANGELOG.d/README.md`。`claude/<日付>-` の枝は `tests/test_骨.py` が名の違いを赤にする〕、PR の差分に在る＝本文に書くと枝の名の写しになり、打ち間違い・付け忘れを照らす所が要る。写すと断片とずれ、本文の数と実際の行が食い違う＝#359）。
+- 使う側に関わる変わった事（`互換が切れる:` の行を含む）の正本は、その PR の `CHANGELOG.d/` の断片 1 つ（出した版の記録は版の印の注釈＝`tag.yml` が断片の行から書く）。PR の本文は行の数と中身を写さず、断片の path も書かない（断片の名は枝の名で決まり〔`CHANGELOG.d/README.md`。`claude/<日付>-` の枝は `tests/test_骨.py` が名の違いを赤にする〕、PR の差分に在る＝本文に書くと枝の名の写しになり、打ち間違い・付け忘れを照らす所が要る。写すと断片とずれ、本文の数と実際の行が食い違う＝#359）。
 - どちらのアカウントの窓も、この repo へ直に枝を push し PR を出す（fork しない）。
 - 給与の誤りを直す着手では、`plugins/payroll-agent/skills/payroll-steps/SKILL.md`「直す前と再開」で原本と対象・実行版・既存の表し方を照らし、データ・設定・配布・コードのどこを変えるかを決める。土台の既存の受入・原因記録を使い、締め直しや機能追加から始めない。
 
@@ -27,8 +27,8 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 - 確認ページの型と検査（土台の qa-html の `check.mjs`）は repo に写さず直に読む（窓は入った plugin docs-kit・CI は `QA_HTML_CHECK`）。試験は node と一緒に在れば当たる（手元で無ければ skip）。CI は ci.yml が土台の main の先端から取って渡し、無ければ赤（`tests/確認ページ/test_確認ページの検査の道具.py`）。
 
 ## 5. 版
-- 版の出し方と印（タグ）は土台の決まりに従い、この repo の版の名と CHANGELOG の形は `docs/版の出し方.md` に書く。
-- 記録は PR ごとに `CHANGELOG.d/<YYYYMMDD>-<話題>.txt` を 1 つ足して書く（`CHANGELOG.md` へは足さない・書き方は `CHANGELOG.d/README.md`）。殻が渡す形・呼び口・型が変わる PR は、その行の頭に `互換が切れる:` を書く（両側が latest を読むので、この印で気付く。見分け方は `docs/版の出し方.md`）。
+- 版の出し方と印（タグ）は土台の決まりに従い、この repo の版の名と変更の記録（版の印の注釈）の形は `docs/版の出し方.md` に書く。
+- 記録は PR ごとに `CHANGELOG.d/<YYYYMMDD>-<話題>.txt` を 1 つ足して書く（書き方は `CHANGELOG.d/README.md`。印を打つ時に注釈へ入る）。殻が渡す形・呼び口・型が変わる PR は、その行の頭に `互換が切れる:` を書く（両側が latest を読むので、この印で気付く。見分け方は `docs/版の出し方.md`）。
 - 型の版はパックの版の印 `vX.Y.Z` の1つ（型.json は `版` を持たない）。
 
 ## 6. 設計の目次

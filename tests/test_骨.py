@@ -1,16 +1,13 @@
 """骨の自己検査。
 
 1. 設計の目次（docs/設計/README.md）の全行の file・dir が在るか。
-2. 版の約束（docs/版の出し方.md）: 「互換が切れる:」は行の頭・呼び口を変えた枝は CHANGELOG も変える・出した版の節は印の時と同じ。
+2. 版の約束（docs/版の出し方.md）: 「互換が切れる:」は行の頭・呼び口を変えた枝は記録の断片（CHANGELOG.d/）を足す・断片の名は枝の名と同じ。
 """
-import datetime
-import difflib
 import importlib.util
 import json
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -58,7 +55,7 @@ def test_目次の行の物が在る():
 
 
 # 文書が指すこの repo の試験・道具・workflow の path が在る（消した・名を変えた試験を指したままにしない＝P2・P4）。
-# 見るのは文書（*.md・.github の *.json の文）。CHANGELOG（出した版の記録）は見ない。
+# 見るのは文書（*.md・.github の *.json の文）。記録の断片（CHANGELOG.d/・出した版の記録の元）は見ない。
 # scripts/・.github/ の path は、同じ行で土台（agent-foundation-public）の物と言う時は土台の path なので見ない（tests/ はいつもこの repo）。
 _指す_path = re.compile(r"(?<![\w/.])((?:tests|scripts|\.github)/[^\s`'\"）)、。｜|:,〔（(＝<>*]+?\.(?:py|md|json|yml|sh|txt|mjs))(?![\w.])")
 # まだ直していない外れ（文書, path）。直したら行を消す（当たらなくなった行も赤＝消し忘れを残さない）。
@@ -71,7 +68,7 @@ def 文書が指す無いpath(根_: Path = 根) -> set[tuple[str, str]]:
     無い = set()
     for f in 文書たち:
         名 = f.relative_to(根_).as_posix()
-        if 名 == "CHANGELOG.md" or 名.startswith("CHANGELOG.d/"):
+        if 名.startswith("CHANGELOG.d/"):
             continue
         for 行 in f.read_text(encoding="utf-8").splitlines():
             for p in _指す_path.findall(行):
@@ -104,58 +101,37 @@ def test_文書が無い試験を指すと赤(tmp_path):
     assert 文書が指す無いpath(tmp_path) == {("docs/作り物.md", "tests/test_消えた.py"), ("docs/作り物.md", "scripts/消えた道具.py")}
 
 
-# ---- 2. 版の約束（docs/版の出し方.md の CHANGELOG）----
-CHANGELOG = 根 / "CHANGELOG.md"
+# ---- 2. 版の約束（docs/版の出し方.md の変更の記録＝版の印の注釈・元は CHANGELOG.d/ の断片）----
 _spec = importlib.util.spec_from_file_location("changelog", 根 / "scripts" / "changelog.py")
 記録 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(記録)
-
-
-def 未リリースを含む記録(根_: Path = 根) -> str:
-    """CHANGELOG.md の「未リリース」の決まった 1 行を、記録の断片（CHANGELOG.d/）の行に置き替えた文（印の照らしの元）。"""
-    return 記録.with_unreleased((根_ / "CHANGELOG.md").read_text(encoding="utf-8"), 記録.gathered_lines(根_))
 印 = "互換が切れる:"
 
 
-def 版の節(text: str) -> dict[str, list[str]]:
-    """CHANGELOG の `## ` 見出しごとの行（`- ` の行だけ）。"""
-    out, 今 = {}, None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            今 = line[3:].strip()
-            out[今] = []
-        elif 今 is not None and line.startswith("- "):
-            out[今].append(line)
-    return out
-
-
-def 印の誤り(text: str) -> list[str]:
-    赤 = []
-    for 節, 行たち in 版の節(text).items():
-        for line in 行たち:
-            if "互換が切れる" in re.sub(r"`[^`]*`", "", line) and not line.startswith("- " + 印):  # `…` の中は語の話
-                赤.append(f"{節}: 「互換が切れる」が行の頭の `- {印}` の形でない: {line[:40]}")
-    return 赤
+def 印の誤り(行たち: list[str]) -> list[str]:
+    """断片の行（`- ` の行）で「互換が切れる」が行の頭の `- 互換が切れる:` の形でない物。`…` の中は語の話なので見ない。"""
+    return [f"「互換が切れる」が行の頭の `- {印}` の形でない: {line[:40]}"
+            for line in 行たち if "互換が切れる" in re.sub(r"`[^`]*`", "", line) and not line.startswith("- " + 印)]
 
 
 def test_互換が切れるの印の形():
     """型の版はパックの版の印 1 つ（型.json は `版` を持たない）＝ここは「互換が切れる」の行の頭の形だけを照らす。"""
-    assert 印の誤り(未リリースを含む記録()) == []
+    assert 印の誤り(記録.gathered_lines(根)) == []
 
 
 def test_印の誤りを見つけられる():
-    t = "## 未リリース\n- 列を足した\n- 寄せ: 互換が切れる 所がある\n"
-    assert len(印の誤り(t)) == 1
-    assert 印の誤り("## 未リリース\n- 互換が切れる: 列を足した\n- 決まり: 頭に `互換が切れる:` を書く\n") == []
+    assert len(印の誤り(["- 列を足した", "- 寄せ: 互換が切れる 所がある"])) == 1
+    assert 印の誤り(["- 互換が切れる: 列を足した", "- 決まり: 頭に `互換が切れる:` を書く"]) == []
+
 
 
 呼び口の形 = re.compile(r"\.(py|json|html)$")
 
 
 def 呼び口を変えたのに_changelog_が無い(変えた: list[str]) -> list[str]:
-    """main からの枝で変えた path → 記録（自分の断片 CHANGELOG.d/<日付>-<話題>.txt・版を出す PR は CHANGELOG.md の版の節）を
+    """main からの枝で変えた path → 記録（自分の断片 CHANGELOG.d/<日付>-<話題>.txt）を
     変えていなければ、変えた呼び口の path（tests/ の外の .py・.json・.html）。"""
-    if "CHANGELOG.md" in 変えた or any(p.startswith("CHANGELOG.d/") and p.endswith(".txt") for p in 変えた):
+    if any(p.startswith("CHANGELOG.d/") and p.endswith(".txt") for p in 変えた):
         return []
     return [p for p in 変えた if 呼び口の形.search(p) and not p.startswith(("tests/", ".github/", ".claude/"))]
 
@@ -191,23 +167,17 @@ def test_呼び口を変えた枝は_changelog_に行を足す():
 
 def test_呼び口を変えたのに_changelog_が無いを見つけられる():
     assert 呼び口を変えたのに_changelog_が無い(["有給/有給.py", "tests/有給/test_x.py", "docs/a.md"]) == ["有給/有給.py"]
-    assert 呼び口を変えたのに_changelog_が無い(["有給/有給.py", "CHANGELOG.md"]) == []
     assert 呼び口を変えたのに_changelog_が無い(["有給/有給.py", "CHANGELOG.d/20990101-x.txt"]) == []
     assert 呼び口を変えたのに_changelog_が無い(["有給/有給.py", "CHANGELOG.d/README.md"]) == ["有給/有給.py"]
 
-
-# 記録の断片（CHANGELOG.d/README.md・scripts/changelog.py）: 全部の PR が「未リリース」の同じ所へ足す形にしない。
+# 記録の断片（CHANGELOG.d/README.md・scripts/changelog.py）: 1 PR に 1 つの file・1 項を 1 行。
 def test_記録の断片の形():
     assert 記録.check(根) == []
 
 
-def _記録の置き場(tmp_path: Path, 未リリース: str = None) -> Path:
+def _記録の置き場(tmp_path: Path) -> Path:
     (tmp_path / "CHANGELOG.d").mkdir(parents=True)
     (tmp_path / "CHANGELOG.d" / "README.md").write_text("書き方", encoding="utf-8")
-    本文 = 記録.UNRELEASED_TEXT if 未リリース is None else 未リリース
-    (tmp_path / "CHANGELOG.md").write_text(
-        f"# CHANGELOG\n\n## 未リリース\n{本文}\n\n## [v0.2.0] - 2099-01-02\n- 乙\n\n## [v0.1.0] - 2099-01-01\n- 甲\n",
-        encoding="utf-8")
     return tmp_path
 
 
@@ -216,11 +186,6 @@ def test_記録の断片の誤りを見つけられる(tmp_path):
     assert 記録.check(d) == []  # 緑（断片が無い）
     (d / "CHANGELOG.d" / "20990103-sakumono.txt").write_text("- 足した\n- 互換が切れる: 列を足した\n", encoding="utf-8")
     assert 記録.check(d) == []  # 緑
-    (d / "CHANGELOG.md").write_text((d / "CHANGELOG.md").read_text(encoding="utf-8").replace(
-        記録.UNRELEASED_TEXT, 記録.UNRELEASED_TEXT + "\n- 古い形で足した行"), encoding="utf-8")  # 壊す: 未リリースへ直に足す
-    assert len(記録.check(d)) == 1
-    _記録の置き場(tmp_path / "b")
-    d = tmp_path / "b"
     (d / "CHANGELOG.d" / "sakumono.txt").write_text("- x\n", encoding="utf-8")  # 壊す: 名に日付が無い
     (d / "CHANGELOG.d" / "20990103-y.txt").write_text("- x\n  続きの行\n", encoding="utf-8")  # 壊す: 1 項が 2 行
     (d / "CHANGELOG.d" / "20990103-z.txt").write_text("\n", encoding="utf-8")  # 壊す: 中身が無い
@@ -228,241 +193,19 @@ def test_記録の断片の誤りを見つけられる(tmp_path):
     # 断片の行も「互換が切れる」の印の形の照らしに入る（行の頭でない印は赤）
     d = _記録の置き場(tmp_path / "c")
     (d / "CHANGELOG.d" / "20990103-k.txt").write_text("- 列を足した（互換が切れる）\n", encoding="utf-8")  # 壊す: 印が頭に無い
-    assert 印の誤り(未リリースを含む記録(d)) != []
+    assert 印の誤り(記録.gathered_lines(d)) != []
     (d / "CHANGELOG.d" / "20990103-k.txt").write_text("- 互換が切れる: 列を足した\n", encoding="utf-8")
-    assert 印の誤り(未リリースを含む記録(d)) == []
-
-
-# 版は出してよいと決めた記録（決定DB の行）が在る時だけ出す（v0.58.0 は止める知らせの前に出た・原因の台帳）。
-# `版` の口は合図の URL を要る引数に持ち、無ければ節を書かずに止める。渡された URL は見出しの次の行に書く。
-_合図の_id = "0" * 31 + "1"
-# 公開の検査は Notion の URL の字を置かせないので、字を分けて組む
-_合図の頭のURL = "https://app." + "notion" + ".com/p/"
-_合図 = _合図の頭のURL + _合図の_id
-
-
-def test_合図の_URL_が無ければ版の節を書かずに止める(tmp_path, capsys):
-    d = _記録の置き場(tmp_path)
-    (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
-    def 中身():
-        return {p.name: p.read_text(encoding="utf-8") for p in [d / "CHANGELOG.md", *(d / "CHANGELOG.d").iterdir()]}
-    前 = 中身()
-    for 無い in (None, "", "合図", "https://example.com/" + "0" * 32, _合図の頭のURL + "短い"):
-        with pytest.raises(SystemExit) as e:
-            記録.release("v0.3.0", "2099-01-04", 無い, d)
-        assert "決定DB の行の URL" in str(e.value.code) and "誰が出すか" in str(e.value.code)
-    # 命令の口でも同じ（合図の無い 3 つの形）＝終わりの値 1・何も書かない
-    (d / "scripts").mkdir()   # 写しを tmp の木に置いて回す（道具の根は自分の file の親の親＝本物の CHANGELOG に届かない）
-    (d / "scripts" / "changelog.py").write_text((根 / "scripts" / "changelog.py").read_text(encoding="utf-8"), encoding="utf-8")
-    r = subprocess.run([sys.executable, str(d / "scripts" / "changelog.py"), "版", "v0.3.0", "2099-01-04"],
-                       capture_output=True, text=True, cwd=d)
-    assert r.returncode == 1 and "決定DB の行の URL" in r.stderr
-    assert 中身() == 前
-
-
-def test_渡した合図の行の_id_を版の節の見出しの次の行に書く(tmp_path):
-    d = _記録の置き場(tmp_path)
-    (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
-    記録.release("v0.58.1", "2099-01-04", _合図, d)
-    文 = (d / "CHANGELOG.md").read_text(encoding="utf-8")
-    行たち = 文.splitlines()
-    i = 行たち.index("## [v0.58.1] - 2099-01-04")
-    assert _合図 not in 文   # URL は公開の写しへ出さない（行の id だけ）
-    assert 行たち[i + 1] == f"出す合図: 決定DB の行 {_合図の_id}" and 行たち[i + 2] == "- 甲の直し"
-    assert 記録.合図の無い版の節("\n".join(行たち)) == [] and 版の見出しの誤り("\n".join(行たち)) == []
-
-
-def test_合図の行が無い版の節は赤_v0_58_0_までは見ない():
-    assert 記録.合図の無い版の節(CHANGELOG.read_text(encoding="utf-8")) == []
-    古い = "## 未リリース\n\n## [v0.58.0] - 2026-11-29\n- 乙\n"
-    assert 記録.合図の無い版の節(古い) == []
-    assert 記録.合図の無い版の節("## 未リリース\n\n## [v0.58.1] - 2026-11-30\n- 丙\n" + 古い[len("## 未リリース\n"):]) != []
-    assert 記録.合図の無い版の節(f"## [v0.59.0] - 2026-12-01\n出す合図: 決定DB の行 {_合図の_id}\n- 丁\n") == []
-    assert 記録.合図の無い版の節("## [v0.59.0] - 2026-12-01\n出す合図: 後で\n- 丁\n") != []
-    assert 記録.合図の無い版の節(f"## [v1.0.0] - 2026-12-01\n- 丁\n出す合図: 決定DB の行 {_合図の_id}\n") != []   # 見出しの次の行でない
-
-
-def test_版を出すと断片が版の節になり断片は消える(tmp_path):
-    d = _記録の置き場(tmp_path)
-    (d / "CHANGELOG.d" / "20990103-a.txt").write_text("- 甲の直し\n", encoding="utf-8")
-    (d / "CHANGELOG.d" / "20990104-b.txt").write_text("- 乙の直し\n- 丙の直し\n", encoding="utf-8")
-    assert 記録.release("v0.3.0", "2099-01-04", _合図, d) == "## [v0.3.0] - 2099-01-04"
-    text = (d / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert 版の見出しの誤り(text) == [] and 記録.check(d) == []
-    節 = 版の節(text)["[v0.3.0] - 2099-01-04"]
-    assert sorted(節) == ["- 丙の直し", "- 乙の直し", "- 甲の直し"] and 節.index("- 乙の直し") < 節.index("- 丙の直し")
-    assert [p.name for p in (d / "CHANGELOG.d").iterdir()] == ["README.md"]
-    with pytest.raises(SystemExit):
-        記録.release("v0.4.0", "2099-01-05", _合図, d)  # 断片が無ければ版を作らない
+    assert 印の誤り(記録.gathered_lines(d)) == []
 
 
 # 型の版の番号は無い（版の関所）: 型の版はパックの版の印 1 つ。並んだ PR が番号を取り合った前の形（断片の `<型>の型の版 次`）
-# が残れば changelog check が赤。版を出す PR は型.json に触らない。
-def test_版を出しても型には触らない(tmp_path):
-    d = _記録の置き場(tmp_path)
-    (d / "初期設定").mkdir()
-    (d / "初期設定" / "型.json").write_text('{\n "説明": "作り物"\n}\n', encoding="utf-8")
-    before = (d / "初期設定" / "型.json").read_text(encoding="utf-8")
-    (d / "CHANGELOG.d" / "20990103-b.txt").write_text("- 互換が切れる: 型の列を足した\n", encoding="utf-8")
-    記録.release("v0.3.0", "2099-01-06", _合図, d)
-    assert (d / "初期設定" / "型.json").read_text(encoding="utf-8") == before
-    assert not (d / "道具").exists()   # 直しの番号の記録を作らない
-
-
+# が残れば changelog check が赤。
 def test_前の番号の形が残れば赤(tmp_path):
     d = _記録の置き場(tmp_path)
     (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 互換が切れる: 型の列を足した\n", encoding="utf-8")
     assert 記録.check(d) == []
     (d / "CHANGELOG.d" / "20990105-z.txt").write_text("- 互換が切れる: 初期設定の型の版 次: 列を足した\n", encoding="utf-8")   # 壊す: 番号を頼む
     assert len(記録.check(d)) == 1
-
-
-def _g(d: Path, *a: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@users.noreply.github.com",
-                           "-c", "core.quotepath=off", *a], capture_output=True, text=True)
-
-
-def test_古い形の行を断片へ移す_取り込みでぶつかった途中でも(tmp_path):
-    # この形の前に枝を切った PR が main を取り込む時（CHANGELOG.d/README.md の手順どおり）。ぶつかった途中の CHANGELOG.md には
-    # 自分の行が印の内側に残るので、そこを「すでに在る行」と読むと 0 行しか移らず、行が黙って消える（#280 のレビュー）
-    d = tmp_path / "r"
-    d.mkdir()
-    _g(d, "init", "-q", "-b", "main")
-    古い頭 = "# C\n\n## 未リリース\n- 甲（main の前の行）\n\n## [v0.1.0] - 2099-01-01\n- 初め\n"
-    (d / "CHANGELOG.md").write_text(古い頭, encoding="utf-8")
-    _g(d, "add", "-A"); _g(d, "commit", "-qm", "古い形")
-    _g(d, "checkout", "-qb", "claude/20990102-mine")
-    (d / "CHANGELOG.md").write_text(古い頭.replace("- 甲（main の前の行）\n", "- 甲（main の前の行）\n- 乙（自分の行）\n"), encoding="utf-8")
-    _g(d, "commit", "-qam", "自分の行")
-    _g(d, "checkout", "-q", "main")
-    (d / "CHANGELOG.d").mkdir()
-    (d / "CHANGELOG.d" / "README.md").write_text("書き方", encoding="utf-8")
-    (d / "CHANGELOG.d" / "20990101-sono.txt").write_text("- 甲（main の前の行）\n", encoding="utf-8")
-    (d / "CHANGELOG.md").write_text(
-        f"# C\n\n## 未リリース\n{記録.UNRELEASED_TEXT}\n\n## [v0.1.0] - 2099-01-01\n- 初め\n", encoding="utf-8")
-    _g(d, "add", "CHANGELOG.md", "CHANGELOG.d"); _g(d, "commit", "-qm", "断片の形")
-    _g(d, "checkout", "-q", "claude/20990102-mine")
-    assert _g(d, "merge", "-q", "main").returncode != 0  # ぶつかる
-    assert "<<<<<<<" in (d / "CHANGELOG.md").read_text(encoding="utf-8")
-    先 = d / "CHANGELOG.d" / "20990102-mine.txt"
-    自分の = _g(d, "show", "HEAD:CHANGELOG.md").stdout
-    assert 記録.adopt(自分の, 先, d, base="main") == ["- 乙（自分の行）"]  # main に在る 甲 は移さない・自分の 乙 は移す
-    _g(d, "checkout", "main", "--", "CHANGELOG.md")
-    assert 記録.check(d) == [] and 先.read_text(encoding="utf-8") == "- 乙（自分の行）\n"
-
-    # 取り込む先が読めない時・断片にぶつかった印が残る時は止める（黙って 0 行で進まない）
-    with pytest.raises(SystemExit):
-        記録.adopt(自分の, d / "CHANGELOG.d" / "20990102-b.txt", d, base="無い枝")
-    先.write_text("<<<<<<< HEAD\n- x\n=======\n- y\n>>>>>>> main\n", encoding="utf-8")
-    with pytest.raises(SystemExit):
-        記録.adopt(自分の, d / "CHANGELOG.d" / "20990102-b.txt", d, base="main")
-
-
-# 版を出す枝を切った後に main へ入った断片が、合流で断片のまま残り版の節から落ちる（v0.39.0 の版を出す PR のレビュー・原因の台帳）。
-# 並びは main で比べる（枝の側で見ると、版の枝へ main を取り込んだ形を見逃し、ふつうの枝へ版の後の main を取り込んだ形を赤にする）。
-def _版の並びの置き場(tmp_path: Path) -> Path:
-    d = tmp_path / "r"
-    d.mkdir()
-    _g(d, "init", "-q", "-b", "main")
-    (d / "CHANGELOG.d").mkdir()
-    (d / "CHANGELOG.d" / "README.md").write_text("書き方", encoding="utf-8")
-    (d / "CHANGELOG.md").write_text(
-        f"# C\n\n## 未リリース\n{記録.UNRELEASED_TEXT}\n\n## [v0.1.0] - 2099-01-01\n- 初め\n", encoding="utf-8")
-    (d / ".github" / "workflows").mkdir(parents=True)
-    (d / ".github" / "workflows" / "tag.yml").write_text("name: tag\n", encoding="utf-8")  # 版の並びを持つ元の repo
-    _g(d, "add", "-A"); _g(d, "commit", "-qm", "初め")
-    (d / "CHANGELOG.d" / "20990102-mae.txt").write_text("- 版の前の直し\n", encoding="utf-8")
-    _g(d, "add", "-A"); _g(d, "commit", "-qm", "版の前の直し")
-    return d
-
-
-def _断片を足す(d: Path, 名: str, 行: str) -> None:
-    (d / "CHANGELOG.d" / 名).write_text(行 + "\n", encoding="utf-8")
-    _g(d, "add", "-A"); _g(d, "commit", "-qm", 名)
-
-
-def _枝を_main_へ寄せる(d: Path, 枝: str) -> None:
-    """枝を 1 つの commit にして main へ入れる（GitHub の squash の合流と同じ形）。"""
-    _g(d, "checkout", "-q", "main")
-    assert _g(d, "merge", "-q", "--squash", 枝).returncode == 0
-    _g(d, "commit", "-qm", f"{枝} を寄せた")
-
-
-def test_版の枝を切った後に入った断片が節から落ちると赤(tmp_path):
-    d = _版の並びの置き場(tmp_path)
-    _g(d, "checkout", "-qb", "claude/20990103-ban")
-    記録.release("v0.2.0", "2099-01-03", _合図, d)
-    _g(d, "commit", "-qam", "版 v0.2.0")
-    _g(d, "checkout", "-q", "main")
-    _断片を足す(d, "20990103-ato.txt", "- 枝を切った後の直し")  # 版の枝を切った後に main へ入った
-    _g(d, "checkout", "-q", "claude/20990103-ban")
-    assert 記録.取り残し(d, base="main") == []  # 取り込む前は断片が手元に無い（合流の時に落ちる）
-    assert _g(d, "merge", "-q", "--no-edit", "main").returncode == 0  # 版の枝へ main を取り込んだ（ぶつからない）
-    assert [e.split(":")[0] for e in 記録.取り残し(d, base="main")] == ["CHANGELOG.d/20990103-ato.txt"]
-    assert 記録.取り残し(d, base="origin/main") is None  # base が無ければ照らしたと言わない
-    _枝を_main_へ寄せる(d, "claude/20990103-ban")  # そのまま合流した main も赤（版の印は main の CI の緑の後だけ）
-    assert [e.split(":")[0] for e in 記録.取り残し(d, base="main")] == ["CHANGELOG.d/20990103-ato.txt"]
-
-
-def test_版の節を今の_main_から束ね直せば緑(tmp_path):
-    d = _版の並びの置き場(tmp_path)
-    _g(d, "checkout", "-qb", "claude/20990103-ban")
-    _g(d, "checkout", "-q", "main")
-    _断片を足す(d, "20990103-ato.txt", "- 枝を切った後の直し")
-    _g(d, "checkout", "-q", "claude/20990103-ban")
-    assert _g(d, "merge", "-q", "--no-edit", "main").returncode == 0  # 先に main を取り込んでから束ねる
-    記録.release("v0.2.0", "2099-01-03", _合図, d)
-    _g(d, "commit", "-qam", "版 v0.2.0")
-    assert 記録.取り残し(d, base="main") == []
-    _枝を_main_へ寄せる(d, "claude/20990103-ban")
-    assert 記録.取り残し(d, base="main") == []
-    _断片を足す(d, "20990104-tsugi.txt", "- 次の版の直し")  # 版の後に main へ入った断片は次の版の物＝緑
-    assert 記録.取り残し(d, base="main") == []
-
-
-def test_版の前に切ったふつうの枝が版の後の_main_を取り込んでも赤にしない(tmp_path):
-    d = _版の並びの置き場(tmp_path)
-    _g(d, "checkout", "-qb", "claude/20990103-futsuu")
-    _断片を足す(d, "20990103-futsuu.txt", "- ふつうの直し")  # 版の前に切った枝の断片
-    _g(d, "checkout", "-q", "main")
-    記録.release("v0.2.0", "2099-01-03", _合図, d)
-    _g(d, "commit", "-qam", "版 v0.2.0")
-    _g(d, "checkout", "-q", "claude/20990103-futsuu")
-    assert _g(d, "merge", "-q", "--no-edit", "main").returncode == 0
-    assert 記録.取り残し(d, base="main") == []  # 自分の断片は main にまだ無い＝合流すると節より新しい
-    _枝を_main_へ寄せる(d, "claude/20990103-futsuu")
-    assert 記録.取り残し(d, base="main") == []
-
-
-def test_版の節と同じ時に足した断片も赤(tmp_path):
-    d = _版の並びの置き場(tmp_path)
-    _g(d, "checkout", "-qb", "claude/20990103-ban")
-    記録.release("v0.2.0", "2099-01-03", _合図, d)
-    (d / "CHANGELOG.d" / "20990103-ban.txt").write_text("- 版の枝で足した直し\n", encoding="utf-8")  # 束ねた後に足した
-    assert [e.split(":")[0] for e in 記録.取り残し(d, base="main")] == ["CHANGELOG.d/20990103-ban.txt"]
-    _g(d, "add", "-A"); _g(d, "commit", "-qm", "版 v0.2.0 と断片")
-    _枝を_main_へ寄せる(d, "claude/20990103-ban")  # main の同じ commit で入った節と断片は並びが分からない（1 つに畳んだ写し）＝赤にしない
-    assert 記録.取り残し(d, base="main") == []
-
-
-def test_公開の写しの_PR_の段では版の節と同じ_commit_の断片を赤にしない(tmp_path):
-    # 公開版の PR: 版の節と、節の後に足した断片が 1 commit で、まだ公開版の main に無い（v0.58.3 の運びが止まった形）
-    d = _版の並びの置き場(tmp_path)
-    _g(d, "checkout", "-qb", "claude/20990103-ban")
-    記録.release("v0.2.0", "2099-01-03", _合図, d)
-    _断片を足す(d, "20990103-ato.txt", "- 版の後の直し")
-    assert [e.split(":")[0] for e in 記録.取り残し(d, base="main")] == ["CHANGELOG.d/20990103-ato.txt"]  # 元の repo では赤
-    _g(d, "rm", "-q", ".github/workflows/tag.yml"); _g(d, "commit", "-qm", "公開の写し（tag.yml を持っていかない）")
-    assert 記録.取り残し(d, base="main") == []
-
-
-def test_この_repo_の断片は一番新しい版の節より後に入った物だけ():
-    赤 = 記録.取り残し(根)
-    if 赤 is None:  # 公開の写しは main だけを持つ（_main_からの変更 と同じ順）
-        赤 = 記録.取り残し(根, base="main")
-    if 赤 is None:
-        _手元に無い("git の履歴か origin/main が手元に無い（版の節と断片の並びを照らせない）")
-    assert 赤 == []
 
 
 _AI_の枝 = re.compile(r"^claude/(\d{8}-.+)$")
@@ -507,169 +250,6 @@ def test_枝の名と違う断片を見つけられる():
     assert 枝の名と違う断片("claude/20990101-sakumono", ["CHANGELOG.d/20990101-hoka.txt"]) == ["CHANGELOG.d/20990101-hoka.txt"]
     assert 枝の名と違う断片("人の枝", ["CHANGELOG.d/20990101-hoka.txt"]) == []
     assert 呼び口を変えたのに_changelog_が無い(["tests/有給/test_x.py", "docs/a.md"]) == []
-
-
-# 出した版の節は書き替えない（docs/版の出し方.md）: 版の印 vX.Y.Z が在る節は、その印の時の CHANGELOG の同じ節と 1 字も違わない。
-# 節＝`## [vX.Y.Z]` の見出しの行から次の `## ` の前まで（見出しの日も含む・末の空行は見ない）。
-# 印の時に自分の節が無かった版（v0.1.0・v0.1.1）は、今も節を持たない（後から足すのも書き替え）。
-# 印の無い節は、一番新しい印より新しい版だけ（版の節を作って main へ入れ、印を打つまでの間）。
-# ただしこれは CHANGELOG の版の全部に印を打つ repo（印を打つ workflow `.github/workflows/tag.yml` が在る＝この元の repo）だけ。
-# 公開の写しは tag.yml を持たず、出した版にだけ印が付く（間の版は埋めない＝docs/版の出し方.md「公開版へ出す」）ので、
-# 印の無い古い節が在って当たり前＝そこでは見ない（印の在る節が 1 字も違わないことはどちらでも見る）。
-版の印の形 = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
-
-
-def 版の節の全文(text: str) -> dict[str, str]:
-    out, 今 = {}, None
-    for line in text.splitlines():
-        if line.startswith("## "):
-            m = re.match(r"## \[(v\d+\.\d+\.\d+)\]", line)
-            今 = m.group(1) if m else None
-            if 今:
-                out[今] = []
-        if 今:
-            out[今].append(line)
-    return {k: "\n".join(v).rstrip("\n ") for k, v in out.items()}
-
-
-def _版の数(版: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in 版の印の形.fullmatch(版).groups())
-
-
-def 出した版の節の書き替え(今: str, 印の時: dict[str, str], 全部の版に印を打つ: bool = True) -> list[str]:
-    """今の CHANGELOG と {版の印: その印の時の CHANGELOG} → 書き替えた節の赤。
-
-    全部の版に印を打つ＝False（公開の写し）なら、印の無い古い節は赤にしない。"""
-    今の節 = 版の節の全文(今)
-    赤 = []
-    for 版, 前 in sorted(印の時.items(), key=lambda kv: _版の数(kv[0])):
-        前の節 = 版の節の全文(前)
-        if 版 not in 前の節:
-            if 版 in 今の節:
-                赤.append(f"{版}: 印の時の CHANGELOG に無かった節を後から足した")
-        elif 版 not in 今の節:
-            赤.append(f"{版}: 出した版の節を消した")
-        elif 今の節[版] != 前の節[版]:
-            違い = [l for l in difflib.unified_diff(前の節[版].splitlines(), 今の節[版].splitlines(), lineterm="", n=0)
-                  if l[:1] in "+-" and not l.startswith(("+++", "---"))]
-            赤.append(f"{版}: 出した版の節を書き替えた（印の時と違う行: {' / '.join(x[:60] for x in 違い[:4])}）")
-    if 印の時 and 全部の版に印を打つ:
-        一番新しい = max(印の時, key=_版の数)
-        for 版 in 今の節:
-            if 版 not in 印の時 and _版の数(版) <= _版の数(一番新しい):
-                赤.append(f"{版}: 版の印が無いのに、一番新しい印 {一番新しい} より新しくない節")
-    return 赤
-
-
-def _印の時の_changelog() -> dict[str, str] | None:
-    """{版の印: その印の時の CHANGELOG.md}。git・印・印の中身が手元に無い（浅い clone は印が欠ける）なら None。"""
-    def git(*a):
-        return subprocess.run(["git", "-C", str(根), *a], capture_output=True, text=True, check=True).stdout
-    try:
-        if git("rev-parse", "--is-shallow-repository").strip() != "false":
-            return None
-        印たち = [t for t in git("tag", "-l", "v*").split() if 版の印の形.fullmatch(t)]
-        if not 印たち:
-            return None
-        return {t: git("show", f"{t}:CHANGELOG.md") for t in 印たち}
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
-
-
-def test_出した版の節は印の時と同じ():
-    印の時 = _印の時の_changelog()
-    if 印の時 is None:
-        _手元に無い("版の印（git の tag）とその時の CHANGELOG が手元に無い")
-    assert 出した版の節の書き替え(CHANGELOG.read_text(encoding="utf-8"), 印の時, 全部の版に印を打つ()) == []
-
-
-def 全部の版に印を打つ(根_: Path = 根) -> bool:
-    """CHANGELOG の版の全部に印を打つ repo か＝印を打つ workflow が在るか（公開の写しは持っていかない）。"""
-    return (根_ / ".github" / "workflows" / "tag.yml").exists()
-
-
-def test_公開の写しでは印の無い古い節を赤にしない():
-    # 公開の写しは間の版を埋めない（v0.2.0 を出さず v0.3.0 だけ出した）。印の在る節は同じ・印の無い節は古くても通る
-    今 = "## 未リリース\n\n## [v0.3.0] - 2026-11-13\n- 丙\n\n## [v0.2.0] - 2026-11-13\n- 乙\n"
-    印の時 = {"v0.3.0": 今}
-    assert 出した版の節の書き替え(今, 印の時, 全部の版に印を打つ=False) == []
-    assert 出した版の節の書き替え(今, 印の時) == ["v0.2.0: 版の印が無いのに、一番新しい印 v0.3.0 より新しくない節"]
-    # 印の在る節の書き替えは写しでも赤
-    assert 出した版の節の書き替え(今.replace("- 丙", "- 丁"), 印の時, 全部の版に印を打つ=False)
-
-
-def test_出した版の節の書き替えを見つけられる():
-    印の時 = {
-        "v0.1.0": "## 未リリース\n- 初め\n",
-        "v0.1.2": "## 未リリース\n\n## [v0.1.2] - 2026-11-12\n- 甲\n",
-        "v0.2.0": "## 未リリース\n\n## [v0.2.0] - 2026-11-13\n- 乙\n\n## [v0.1.2] - 2026-11-12\n- 甲\n",
-    }
-    正 = "## 未リリース\n- 新\n\n## [v0.3.0] - 2026-11-14\n- 丙\n\n## [v0.2.0] - 2026-11-13\n- 乙\n\n## [v0.1.2] - 2026-11-12\n- 甲\n"
-    assert 出した版の節の書き替え(正, 印の時) == []
-    # 合流で未リリースの行が出した版の節へ紛れた（#174 の形）
-    assert len(出した版の節の書き替え(正.replace("- 乙\n", "- 乙\n- 紛れた行\n"), 印の時)) == 1
-    assert len(出した版の節の書き替え(正.replace("- 甲", "- 甲を直した"), 印の時)) == 1  # 字を替えた
-    assert len(出した版の節の書き替え(正.replace("2026-11-13", "2026-11-15"), 印の時)) == 1  # 見出しの日
-    assert len(出した版の節の書き替え(正.replace("## [v0.1.2] - 2026-11-12\n- 甲\n", ""), 印の時)) == 1  # 消した
-    assert len(出した版の節の書き替え(正 + "\n## [v0.1.0] - 2026-11-11\n- 後から\n", 印の時)) == 1  # 印の時に無かった節
-    assert len(出した版の節の書き替え(正 + "\n## [v0.1.5] - 2026-11-13\n- 印が無い\n", 印の時)) == 1  # 印の無い古い版
-
-
-
-# 版の節の見出しの形（docs/版の出し方.md）: `## ` の見出しは `## 未リリース`（頭に 1 つ）と `## [vX.Y.Z] - YYYY-MM-DD` だけ。
-# 形の崩れた見出し（日が抜けた・日の形が違う・暦に無い日）は版として読まれず、CHANGELOG の読み手（出口/版の口.py の印の無い時の代わり）に黙って落ちる＝赤。
-# 版は上から下へ下がり続け（同じ版を 2 度書かない）、日は上の版ほど前でない。
-版の見出しの形 = re.compile(r"## \[(v\d+\.\d+\.\d+)\] - (\d{4}-\d{2}-\d{2})")
-
-
-def 版の見出しの誤り(text: str) -> list[str]:
-    赤, 前 = [], None   # 前＝一つ上の版の (版の数, 日)
-    見出したち = [l.rstrip() for l in text.splitlines() if l.startswith("## ")]
-    if not 見出したち or 見出したち[0] != "## 未リリース":
-        赤.append("一番上の見出しが `## 未リリース` でない")
-    for 行 in 見出したち:
-        if 行 == "## 未リリース":
-            continue
-        m = 版の見出しの形.fullmatch(行)
-        if not m:
-            赤.append(f"版の見出しの形（`## [vX.Y.Z] - YYYY-MM-DD`）でない: {行[:60]}")
-            continue
-        try:
-            日 = datetime.date.fromisoformat(m.group(2))
-        except ValueError:
-            赤.append(f"{m.group(1)}: 暦に無い日 {m.group(2)}")
-            continue
-        数 = _版の数(m.group(1))
-        if 前 is not None:
-            if 数 >= 前[0]:
-                赤.append(f"{m.group(1)}: 上の版より新しいか同じ（版は上から下へ下がり続ける）")
-            elif 日 > 前[1]:
-                赤.append(f"{m.group(1)}: 日 {日} が上の新しい版の日 {前[1]} より後")
-        前 = (数, 日)
-    if 見出したち.count("## 未リリース") > 1:
-        赤.append("`## 未リリース` が 2 つ以上ある")
-    return 赤
-
-
-def test_版の見出しの形と並び():
-    assert 版の見出しの誤り(CHANGELOG.read_text(encoding="utf-8")) == []
-
-
-def test_版の見出しの誤りを見つけられる():
-    正 = "# CHANGELOG\n\n## 未リリース\n- 新\n\n## [v0.3.0] - 2026-11-14\n- 丙\n\n## [v0.2.0] - 2026-11-13\n- 乙\n\n## [v0.1.2] - 2026-11-12\n- 甲\n"
-    assert 版の見出しの誤り(正) == []
-    assert 版の見出しの誤り(正.replace("## [v0.2.0] - 2026-11-13", "## [v0.2.0]")) != []            # 日が抜けた（v0.26.0 のレビューの穴）
-    assert 版の見出しの誤り(正.replace("## [v0.2.0] - 2026-11-13", "## [v0.2.0] 2026-11-13")) != []   # 区切りが違う
-    assert 版の見出しの誤り(正.replace("2026-11-13", "2026/11/13")) != []                           # 日の形が違う
-    assert 版の見出しの誤り(正.replace("2026-11-13", "2026-11-31")) != []                           # 暦に無い日
-    assert 版の見出しの誤り(正.replace("## [v0.2.0]", "## v0.2.0")) != []                           # 括弧が無い
-    assert 版の見出しの誤り(正.replace("## [v0.2.0]", "## [0.2.0]")) != []                          # v が無い
-    assert 版の見出しの誤り(正.replace("v0.2.0", "v0.4.0")) != []                                   # 版が逆順
-    assert 版の見出しの誤り(正.replace("v0.2.0", "v0.3.0")) != []                                   # 同じ版を 2 度
-    assert 版の見出しの誤り(正.replace("2026-11-13", "2026-11-15")) != []                           # 日が逆順
-    assert 版の見出しの誤り(正.replace("## 未リリース\n- 新\n\n", "")) != []                      # 未リリースが無い
-    assert 版の見出しの誤り(正 + "\n## 未リリース\n") != []                                       # 未リリースが 2 つ
-    assert 版の見出しの誤り(正.replace("## [v0.1.2]", "## [v0.1.2 ]")) != []
 
 
 

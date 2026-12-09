@@ -665,7 +665,7 @@ def test_畳んだ台帳のタブを答えの先にしない_前の名を指す�
     設問・段の解決・入口の文脈 が答えの先や人への問いの字に使わない。"""
     import subprocess
     前の名 = ("台帳/月の変動", "台帳/人ごと")
-    出た = subprocess.run(["git", "grep", "-n", "-e", 前の名[0], "-e", 前の名[1], "--", ".", ":!tests", ":!CHANGELOG.md"],
+    出た = subprocess.run(["git", "grep", "-n", "-e", 前の名[0], "-e", 前の名[1], "--", ".", ":!tests", ":!CHANGELOG.d"],
                         cwd=根, capture_output=True, text=True)
     assert 出た.returncode == 1 and 出た.stdout == "", 出た.stdout   # 1＝当たり無し（試験と版の記録の外で 0 か所）
     入口の文脈 = _読む(根 / "初期設定" / "入口の文脈.py", "設問_試験_入口の文脈")
