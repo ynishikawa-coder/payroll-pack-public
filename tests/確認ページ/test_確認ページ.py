@@ -1112,6 +1112,6 @@ def test_CLIの作るが枚の名を返す():
           "読んだ資料": 読んだ, "原本の箱のid": 箱のid}
     p = subprocess.run([sys.executable, str(Path(口.__file__)), "作る"], input=json.dumps(入力, ensure_ascii=False),
                        capture_output=True, text=True)
-    assert p.returncode == 2, p.stderr[-2000:]   # 赤（html が足りない）は 2
+    assert p.returncode == 0, p.stderr[-2000:]   # html 無しは 1 段目の答え＝赤でない（終わりの値 0）
     out = json.loads(p.stdout)   # html 無し＝問いと名を返し、LLM が書く html を足りないに挙げて止まる
-    assert out["足りない"] and out["html"] is None and out["名"].startswith("確認ページ_作り物の組_2099.04支給")
+    assert out["赤"] == [] and out["足りない"] and out["html"] is None and out["名"].startswith("確認ページ_作り物の組_2099.04支給")

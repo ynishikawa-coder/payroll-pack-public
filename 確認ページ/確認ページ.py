@@ -132,6 +132,71 @@ def 型の検査(htmls: list[str]) -> list[list[str]]:
     return 赤たち
 
 
+# 問いの行を土台の検査（check.mjs の checkQaJson＝Artifact 型へ渡す問いの JSON の口）に 1 問 1 枚で当てる口。
+# 問いの字数・1 問に 2 つ・数を書かせる形・内部の言葉など、問いの決まりの正本は check.mjs の 1 か所（ここに写さない）。
+# 枚の外側（宛名・件名・読んだ資料の一覧・答えるまでの扱い）は作る の仕事＝ここでは問いの赤だけを拾う
+_問いの型の検査の命令 = r"""
+import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+const { QA_CHECK_TOOL: 道具, QA_CHECK_VALUES: 値の表 } = process.env;
+const m = await import(pathToFileURL(道具).href);
+const v = m.loadValues({ explicit: 値の表 });
+if (v.company) delete v.company.prior_check_cmd;
+const 後 = v.company?.later_lead ?? m.RULES.later_lead;
+const 問いたち = JSON.parse(readFileSync(0, "utf8"));
+console.log(JSON.stringify(問いたち.map(({ docs, q }) =>
+  m.checkQaJson({ dest: "artifact", docs, questions: [{ ...q, glead: q.group === "later" ? 後 : "-" }] }, { values: v }).red)));
+"""
+
+# 土台の検査の赤のうち、問いの中身の赤（問いの鍵で始まる物と、問いの字に当たった言葉の赤）。枚の外側の赤は拾わない
+_問いの赤の頭 = re.compile(r"^(?:問い [A-Za-z0-9_]+[: ]|内部の言葉「|「|番号「)")
+
+
+def _問いのjson(行: dict) -> dict:
+    """問いの行 → check.mjs の readJson の問い 1 つ（と、その問いが指す読んだ資料の一覧）。字は 作る がページに出す字と同じ読み口で取る。"""
+    名たち = list(dict.fromkeys([*_資料の名たち(行), *(e["資料"] for e in _根拠(行)),
+                                 *(str(c.get("資料", "")).strip() for c in (行.get("切り抜き") or []))]))
+    鍵 = {名: f"d{i}" for i, 名 in enumerate(名たち, 1)}
+    札, 人 = _対象(行)
+    return {
+        "docs": [{"key": 鍵[n], "name": n, "no_url": "問いの検査では見ない"} for n in 名たち],
+        "q": {
+            "key": _鍵(str(行.get("問いの鍵", "")).strip() or "q"),
+            "kind": _形(行), "group": _まとまり(行),
+            "question": str(行.get("質問", "")).strip(),
+            "known": _分かっている事(行), "docs": [鍵[n] for n in _資料の名たち(行)],
+            "about": 札, "who": 人, "why": _理由(行), "more": "\n".join(_くわしく(行)),
+            "reading": "\n".join(_字の並び(行.get("AIの読み"), r"\n")),
+            "evidence": [{"doc": 鍵[e["資料"]], "where": e["場所"], "quote": e["原文"]} for e in _根拠(行)],
+            "clips": [{"doc": 鍵.get(str(c.get("資料", "")).strip()), "src": c.get("画像"), "alt": str(c.get("写っている事", "")),
+                       "shows": _字の並び(c.get("写っている人"), r"[、,\n]"), "caption": ""} for c in (行.get("切り抜き") or [])],
+            "options": [{"value": o["鍵"], "label": o["見出し"], "detail": o["添え書き"], "change": o["変わる事"],
+                         **({"supp": "need"} if o.get("要る") else {})} for o in _選択肢(行)],
+        },
+    }
+
+
+def 問いの型の検査(行たち: list[dict]) -> list[list[str]]:
+    """問いの行ごとの土台の検査の赤（問いの中身の赤だけ・頭の「問い <鍵>: 」は外す）。決まりは check.mjs の 1 か所。
+    node が無い・検査が走らない時は止める（作る段の 型の検査 と同じ）。"""
+    if not 行たち:
+        return []
+    node = shutil.which("node")
+    if not node:
+        raise 道具が無い("node が無く、問いを土台の qa-html の検査（check.mjs）に当てられない")
+    env = {**os.environ, "QA_CHECK_TOOL": str(qa_htmlの道具()), "QA_CHECK_VALUES": str(根 / "config" / "skill-values.json")}
+    p = subprocess.run([node, "--input-type=module", "-e", _問いの型の検査の命令], env=env,
+                       input=json.dumps([_問いのjson(行) for 行 in 行たち], ensure_ascii=False),
+                       capture_output=True, text=True, timeout=120)
+    try:
+        赤たち = json.loads(p.stdout)
+    except ValueError:
+        赤たち = None
+    if p.returncode != 0 or not isinstance(赤たち, list) or len(赤たち) != len(行たち):
+        raise ValueError(f"土台の check.mjs で問いを照らせない（checkQaJson・loadValues を持たない古い docs-kit か壊れた）: {p.stderr.strip()[-300:]}")
+    return [[re.sub(r"^問い [A-Za-z0-9_]+: ", "", x) for x in 赤 if _問いの赤の頭.match(x)] for 赤 in 赤たち]
+
+
 def 雛形を読む() -> str:
     """qa-html の 1 つの型（土台の正本そのもの）。qa:css・qa:js・qa:foot は 1 字も変えずに使う。"""
     return _型を読む(str(qa_htmlの道具()))
@@ -839,7 +904,9 @@ def 問いの検査(行たち: list[dict], 内部の言葉: list[str] | tuple = 
     記号で選択肢を指さない・内部の言葉を含まない・問いの鍵が在って重ならない。
     前提（qa-html の前提の 3 段）: 何について（`対象` 1〜3 つ）・なぜ聞くか（`理由` が 4 つのどれか）・見つけた事（2 行まで）と
     それが指す読んだ資料（`資料` か `探した資料`）・くわしく（3 行まで）・選択肢ごとの変わる事・切り抜き（2 枚まで・写る人は
-    問いの人だけ）・根拠（場所・実物＝原文か切り抜き・AI の読み）・前の問いに寄りかからない・道具の都合を聞かない。前提が書けない問いは出さない。長さ・1 問に 2 つ・数を書かせる形は配る前に qa-html の check.mjs で見る。"""
+    問いの人だけ）・根拠（場所・実物＝原文か切り抜き・AI の読み）・前の問いに寄りかからない・道具の都合を聞かない。前提が書けない問いは出さない。
+    問いの字数・1 問に 2 つ・数を書かせる形・内部の言葉は、作る段と同じ土台の検査（check.mjs）に問いごとに当てる（`問いの型の検査`）
+    ＝組んだ所で赤になり、html を作る段で初めて赤になる事は無い。"""
     赤 = []
     if not 行たち:
         return ["問いが 1 つも無い"]
@@ -974,6 +1041,10 @@ def 問いの検査(行たち: list[dict], 内部の言葉: list[str] | tuple = 
                 if w in s:
                     赤.append(f"{id}: 内部の言葉「{w}」: {s[:40]}")
                     break
+    当てる = [(i, 行) for i, 行 in enumerate(行たち, 1) if not _問いの記録だけの列(行) and _形(行) in 形たち]
+    for (i, 行), 型の赤 in zip(当てる, 問いの型の検査([行 for _, 行 in 当てる])):
+        id = f"問い {i}（{str(行.get('問いの鍵', '')).strip() or '鍵なし'}）"
+        赤 += [f"{id}: {t}" for t in 型の赤 if f"{id}: {t}" not in 赤]
     return 赤
 
 
@@ -1133,8 +1204,8 @@ def 作る(入力: dict) -> dict:
     """確認ページ 1 枚を照らして版と名を出す（字を書くのは LLM・道具は照らすだけ）。
 
     2 段で呼ぶ:
-      1) html 無しで呼ぶ → 載せる問い（`問い`）・版・版の字・名を返し、`足りない` に「確認ページの html」を挙げて止まる
-         （何も組まない）。LLM はこの `問い` の行ごとに qa-html の型で 1 枚を書き、`__版__` に 版の字 を入れる。
+      1) html 無しで呼ぶ → 載せる問い（`問い`）・版・版の字・名を返し、`足りない` に「確認ページの html」を挙げる
+         （何も組まない・赤は空＝照らしが通った 1 段目の答え・終わりの値 0）。LLM はこの `問い` の行ごとに qa-html の型で 1 枚を書き、`__版__` に 版の字 を入れる。
       2) LLM が書いた html を入力 `html` に入れて呼ぶ → 照らして通れば html をそのまま返す。
     照らす事: 問いの検査・リンクと切り抜きの元・毎月の最初の版の「その月だけの物」の問い（html の前に照らす）、
       qa-html の型の検査（check.mjs）・問いの鍵ごとの data-qkey（足りない鍵も余った鍵も赤）・hidden `__版__` が 版の字 と同じ・
@@ -1146,7 +1217,7 @@ def 作る(入力: dict) -> dict:
           支給の月（会社の `支払.支給の月`・任意・無ければ既定の翌月で知らせ）・宛先（渡すなら artifact だけ）・
           読んだ資料（字か {名, 期間, 受け取った日, url, 置き場, 親, no_url} の list）・原本の箱のid・内部の言葉・html（どれも任意）。
           表（質問と回答の格子たち）・顧客ID＝2 つそろうと、その会社のまだ答えの無い問いを前に自動で載せる（`_載せる問い`）。
-    返す物: 赤（空でなければ html は None）・足りない（html が無い時だけ）・知らせ・版・版の字・名・下書きの名・置き場・前の版・
+    返す物: 赤（空でなければ html は None・1 段目は空）・足りない（html が無い時だけ）・知らせ・版・版の字・名・下書きの名・置き場・前の版・
     前の版たち・問いの数・問い（載せる行たち）・部（{会社の決まり: 問いの数, 原本: 問いの数}）・html。"""
     if 知らない := sorted(set(入力) - _作るの鍵):
         raise ValueError(f"確認ページ.作る が知らない鍵: {知らない}（文はページの html に LLM が書く。使える鍵は {'・'.join(sorted(_作るの鍵))}）")
@@ -1178,8 +1249,9 @@ def 作る(入力: dict) -> dict:
         return {"赤": 赤, **返す, "html": None}
     html = 入力.get("html")
     if not isinstance(html, str) or not html.strip():
-        return {"赤": [f"確認ページの html が無い（LLM が qa-html の型で 問い の行ごとに書き、__版__ に {版の} を入れて html で渡す）"],
-                "足りない": ["確認ページの html（LLM が qa-html の型で書く）"], **返す, "html": None}
+        # 1 段目は誤りでない＝赤を持たない（終わりの値 0）。次に要る物だけを 足りない に挙げる
+        return {"赤": [], "足りない": [f"確認ページの html（LLM が qa-html の型で 問い の行ごとに書き、__版__ に {版の} を入れて html で渡す）"],
+                **返す, "html": None}
     # LLM が書いた 1 枚を土台の検査に当てる（問いの字数・選択肢の字数ほかの上限は型の正本が持つ）
     赤 = [f"{t}（土台の qa-html の検査。この行が言う欄を html で直す。字数の上限を超えた問いは短くし、長い所は くわしく へ移す）"
          for t in 型の検査([html])[0]]

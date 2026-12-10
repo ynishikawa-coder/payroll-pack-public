@@ -131,6 +131,6 @@ def LLMの代わりに書く(口, 返し: dict, 入力: dict) -> str:
 def 二段で作る(口, 入力: dict) -> dict:
     """作る を html 無しで呼び（問い・版の字）、LLM の代わりに html を書いて、html つきでもう 1 度呼ぶ。1 段目が赤ならそのまま返す。"""
     一 = 口.作る(入力)
-    if 一["赤"] and "足りない" not in 一:
+    if 一.get("赤"):
         return 一
     return 口.作る({**入力, "html": LLMの代わりに書く(口, 一, 入力)})
