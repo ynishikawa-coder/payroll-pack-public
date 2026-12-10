@@ -166,7 +166,7 @@ def _登録を引く(名: str, 登録: str):
         raise ValueError(f"{名} の 式の登録「{登録}」の module が 式の並び に無い（芯/設定の表.json）")
     mod = 並び[m]()
     if not hasattr(mod, f):
-        raise ValueError(f"{名} の 式の登録「{登録}」が その module に無い（読み替えられない計算のやり方＝開発の穴。登録を足す）")
+        raise ValueError(f"{名} の 式の登録「{登録}」が その module に無い（読み替えられない計算のやり方＝開発の穴。パックを直さずに止め、決まり「計算」の 3 択をオーナーに聞く）")
     return getattr(mod, f)
 
 
