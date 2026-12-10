@@ -580,6 +580,18 @@ class Googleの口:
             {"updateSheetProperties": {"properties": {"sheetId": ids[t], "index": k}, "fields": "index"}}
             for k, t in enumerate(並び)]}), 書く=True)
 
+    def タブを写す(self, シートid: str, 元のタブ: str, 新しい名: str) -> None:
+        """同じシートの中でタブを丸ごと写す（duplicateSheet・値・式・形ごと・元のすぐ後ろ・元は変えない）。
+        元が無ければ 見つからない、新しい名が既に在れば ValueError で何も打たない。"""
+        在る = self._タブのid(シートid)
+        位置 = [k for k, (_, t) in enumerate(在る) if t == 元のタブ]
+        if len(位置) != 1:
+            raise 見つからない("写す元のタブが無い（訳に名を入れない）")
+        if any(t == 新しい名 for _, t in 在る):
+            raise ValueError("新しい名のタブが既に在る＝写さない")
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"duplicateSheet": {
+            "sourceSheetId": 在る[位置[0]][0], "insertSheetIndex": 位置[0] + 1, "newSheetName": 新しい名}}]}), 書く=True)
+
     def タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
         """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
         消さない("タブを消す")
