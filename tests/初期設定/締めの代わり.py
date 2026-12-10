@@ -31,7 +31,9 @@ def LLMが書いた(s: dict, 根拠: dict | None = None, *, 後に: bool = False
     s = 作り物.締めの文({**_根拠, **s})
     根 = (根拠 or {}).get(str(s.get("何が無いか", "")).strip()) or {}
     x = dict(s)
-    for k, v in (("分かっている事", "作り物の分かっている事"), ("くわしく", "作り物のくわしく"), ("対象", "作り物の対象")):
+    人 = [str(n) for n in s.get("人") or () if str(n).strip()]
+    対象 = "／".join(f"人:{n}" for n in 人) if 人 else "作り物の対象"   # 人ごとの事実の問いは問いの人を 対象 に書く
+    for k, v in (("分かっている事", "作り物の分かっている事"), ("くわしく", "作り物のくわしく"), ("対象", 対象)):
         if not s.get(k) and not 根.get(k):
             x[k] = v
     例 = _例({**根, **s} if not s.get("答え方の例") and 根.get("答え方の例") else s)
@@ -47,6 +49,7 @@ def LLMが書いた(s: dict, 根拠: dict | None = None, *, 後に: bool = False
 def LLMでまとめる(呼ぶ, 種, **kw):
     """作り物の締めが欄を書いて まとめる を呼ぶ。「起きた時に確かめる」が無いと差し戻された種は書き足して呼び直す（締めの道）。"""
     種 = list(種)
+    kw.setdefault("読んだ資料", [_根拠["根拠"][0]["資料"]])   # 締めは殻が読んだ資料を開いて根拠を書く（根拠の資料は読んだ資料の中）
     m = 呼ぶ([LLMが書いた(s, kw.get("根拠")) for s in 種], **kw)
     後 = {d["何が無いか"] for d in m["差し戻し"] if 設問.起きた時に確かめる in str(d.get("訳", ""))}
     後 |= {d["前"] for d in m.get("集まりへ直した") or () if d["何が無いか"] in 後}   # 集まりへ直した問いは元の種に書き足す
