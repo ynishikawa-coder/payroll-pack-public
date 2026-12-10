@@ -421,6 +421,28 @@ class 作り物のDrive:
         self.物[シートid]["タブ"] = {t: タブ[t] for t in 並び} | {t: v for t, v in タブ.items() if t not in 並び}
         self._変えた(シートid)
 
+    def タブを写す(self, シートid: str, 元のタブ: str, 新しい名: str) -> None:
+        """実の口と同じ: 値・格子・形・計算結果ごと元のすぐ後ろへ写す（元は変えない）・元が無ければ 見つからない・新しい名が在れば ValueError。"""
+        タブ = self._シート(シートid)
+        if 元のタブ not in タブ:
+            raise 見つからない("写す元のタブが無い")
+        if 新しい名 in タブ:
+            raise ValueError("新しい名のタブが既に在る＝写さない")
+        x = self.物[シートid]
+
+        def 後ろへ(d: dict) -> dict:
+            out = {}
+            for t, v in d.items():
+                out[t] = v
+                if t == 元のタブ:
+                    out[新しい名] = copy.deepcopy(v)
+            return out
+        x["タブ"] = 後ろへ(タブ)
+        for 欄 in ("格子", "計算結果", "形"):
+            if 元のタブ in x.get(欄, {}):
+                x[欄] = 後ろへ(x[欄])
+        self._変えた(シートid)
+
     def タブを消す(self, シートid: str, タブ: str, 読んだ中身: list[list]) -> None:
         """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で名指しの命令が開けた口だけ。"""
         消さない("タブを消す")
