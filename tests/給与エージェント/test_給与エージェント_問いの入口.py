@@ -39,7 +39,7 @@ def 答え済みの表(*, 構造化=True):
 芯 = 根 / "確認ページ" / "前の答え.py"
 
 
-def test_答え済みの問いは本物のパックの口で止める(tmp_path):
+def test_答えの行が在っても本物のパックの口は答え済みにしない(tmp_path):
     rows = tmp_path / "qa.json"
     rows.write_text(json.dumps(答え済みの表(), ensure_ascii=False), encoding="utf-8")
     入 = {"format": "qa-prior/1", "questions": [
@@ -48,12 +48,12 @@ def test_答え済みの問いは本物のパックの口で止める(tmp_path):
          "仕事": "計算", "確認範囲": 通勤の範囲},
         {"key": "unknown", "question": "新しい作り物の手当はありますか", "顧客ID": "作り物の会社",
          "仕事": "計算", "確認範囲": [{**通勤の範囲[0], "項目": "手当.皆勤の条件"}]}]}
-    r = subprocess.run([sys.executable, str(芯), "--rows", str(rows), "--month", "2099-01"],
+    r = subprocess.run([sys.executable, str(芯), "--rows", str(rows)],
                        input=json.dumps(入, ensure_ascii=False), capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert set(out["answered"]) == {"Q209901_1", "new"} and set(out["checked"]) == {"unknown"}
-    assert all("確認範囲と答えの表の行が一致" in x for x in out["answered"].values())
+    # 答えたかは網の空で決まる（設問.まとめる が出し直しを組む）＝11 の答えの行では止めない
+    assert out["answered"] == {} and set(out["checked"]) == {"Q209901_1", "new", "unknown"}
 
 
 def test_本文だけの問いや原本と振り分けの無い旧記録は採用しない(tmp_path):
