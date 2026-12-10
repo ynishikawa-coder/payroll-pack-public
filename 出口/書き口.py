@@ -106,11 +106,48 @@ def _その月の人(通った: 関所を通った, 会社: str, 支給月: str)
     return 人
 
 
+def 通った行の値(通った: 関所を通った, 会社: str, 支給月: str) -> dict[str, dict[str, Decimal]]:
+    """関所を通った行 → {NO: {項目: 値}}（締めの無い道＝賞与・明細が 取り込み の表の口へ渡す値。取り込みの入力は締めた勤怠の値の形 1 つ）。"""
+    return {no: {k: r.値 for k, r in vals.items()} for no, vals in _その月の人(通った, 会社, 支給月).items()}
+
+
+def _締めた勤怠を読む(締めた勤怠, 支給月: str) -> dict[str, dict[str, Decimal]]:
+    """締めた勤怠の値 {NO: {項目: 値}} を確かめて読む。関所を通った（計算の行）は受けない＝取り込みは締めた勤怠から締めの時に出し、計算を待たない。
+    同じ項目に値が 2 つ（list）なら止める（黙って足さない）。出さない項目は載せない。"""
+    支給月を確かめる(支給月)
+    if isinstance(締めた勤怠, 関所を通った) or not isinstance(締めた勤怠, dict):
+        raise TypeError("取り込み の入力は 締めた勤怠 の値 {NO: {項目: 値}}"
+                        f"・{type(締めた勤怠).__name__} は受けない（取り込みは締めの時に締めた勤怠から出す・計算の行を待たない）")
+    出さない = 出さない項目()
+    人: dict[str, dict[str, Decimal]] = {}
+    for no, vals in 締めた勤怠.items():
+        if not isinstance(vals, dict):
+            raise TypeError(f"締めた勤怠 の {no} が {{項目: 値}} の dict でない")
+        d = 人.setdefault(str(no), {})
+        for k, v in vals.items():
+            if k in 出さない or v is None:
+                continue
+            if isinstance(v, (list, tuple, set)):
+                raise ValueError(f"締めた勤怠 の {no} の「{k}」に値が幾つもある（黙って足さない）")
+            d[str(k)] = v if isinstance(v, Decimal) else Decimal(str(v))
+    return 人
+
+
 def 取り込み(通った: 関所を通った, 会社: str, 支給月: str, 欄の対応, 形: 給与ソフトの形,
+          時間の書き方: str | None = None, 氏名: dict | None = None, **kw) -> 出す物:
+    """締めの無い道（賞与・明細）の口: 関所を通った行を値にして `締めた勤怠の取り込み` の表の口へ渡す（表の作り方は 1 つ）。
+    月の取り込みはこの口を通らない＝`月次.月を締める` が締めた勤怠から `締めた勤怠の取り込み` で出す（計算を待たない）。"""
+    return 締めた勤怠の取り込み(通った行の値(通った, 会社, 支給月), 会社, 支給月, 欄の対応, 形, 時間の書き方, 氏名, **kw)
+
+
+def 締めた勤怠の取り込み(締めた勤怠: dict[str, dict[str, Decimal]], 会社: str, 支給月: str, 欄の対応, 形: 給与ソフトの形,
           時間の書き方: str | None = None, 氏名: dict | None = None,
           *, 委託の人: list[str] | tuple[str, ...] | set[str],
           今ある名: list[str] | tuple[str, ...], 履歴にある名: list[str] | tuple[str, ...], 渡さない人=()) -> 出す物:
     """給与ソフトへ渡す取り込みの表。1 人 1 行・欄は 対応の渡す欄 の並び（1 つの欄に幾つかの項目を当てた欄は、その人に在る項目を足す）。
+
+    締めた勤怠: 締めた人の値 {NO: {項目: 値}}（`月次.月を締める` が締めの時に渡す＝計算を待たない。給与ソフトへ渡すタブの計算はパックの外）。
+      関所を通った（計算の行）は受けない。締めの無い道（賞与・明細）は `取り込み`（`通った行の値` で値にする）を通る。
 
     氏名: 窓が渡す NO→氏名（形に氏名の欄がある時だけ使う。repo には置かない）。
     委託の人: 業務委託の人の NO（`月次.月を回す` は口がマスタ「社員」の 人.区分＝委託 から組む・必須＝既定は無い。居なければ [] を明示で渡す）。
@@ -129,7 +166,7 @@ def 取り込み(通った: 関所を通った, 会社: str, 支給月: str, 欄
             時間の書き方を読む(時間の書き方)
         except ValueError as e:
             raise ValueError(f"分の欄 {'・'.join(分の欄)} を書くのに 時間の書き方 が使えない: {e}") from None
-    人 = _その月の人(通った, 会社, 支給月)
+    人 = _締めた勤怠を読む(締めた勤怠, 支給月)
     外す = {str(x) for x in 渡さない人}
     その月の委託 = sorted(委託の人 & {str(n) for n in 人})
     if その月の委託 and 形.委託も取り込む is None:
@@ -155,7 +192,7 @@ def 取り込み(通った: 関所を通った, 会社: str, 支給月: str, 欄
         if 形.氏名の欄:
             row.append(str((氏名 or {}).get(no, "")))
         for g in 対応:
-            ある = [vals[k].値 for k in g.項目たち if k in vals]
+            ある = [vals[k] for k in g.項目たち if k in vals]
             if not ある:   # 足す欄はその人に在る項目だけを足す（時給の人は時給・月給の人は基本給）。どれも無ければ空
                 row.append("")
                 空.append(f"{no} {g.欄}")

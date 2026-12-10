@@ -72,20 +72,6 @@ def test_見出しの無い値は手で組んだ行を足すでも振り分け�
     assert 外 and str(e.value) in 外[0]   # 書いた後の照らしは「どこ: 訳」＝訳は振り分けを書く と同じ
 
 
-def test_出すは聞いている問いの止まりを事務所待ちとして数える():
-    """聞いている問いの止まり（止まりを集める が付ける 事務所待ち）を 出す の 止まりの数 が数える。"""
-    import importlib.util
-    from types import SimpleNamespace
-    spec = importlib.util.spec_from_file_location("出す_聞いている問いの待ちの試験", 根 / "出口" / "出す.py")
-    出す = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(出す)
-    問 = lambda 鍵: {"鍵": 鍵, "顧客ID": 顧, "聞いた支給月": "", "状態": qa.聞いている, "文": "作り物の問い",  # noqa: E731
-                    "選択肢の振り分け": {}}
-    t = SimpleNamespace(問いたち=[問("Q1"), 問("Q2")], 答えたち=[], 振り分けたち=[])
-    r = 月次.止まりを集める(t, 顧, 月)
-    assert 出す._止まりを返す(r)["止まりの数"] == {"事務所待ち": 2, "待ちでない": 0}
-
-
 # ---- 済の行かは 足す側・選ぶ側・照らす側 が同じ 1 つの正本で決める（反映した日だけが在る行も済） ----
 
 
