@@ -421,10 +421,11 @@ def 会社たちの行だけ(格子たち: dict, 顧客IDたち, *, ほかの問
     for 名, 役 in 役たち.items():
         if 役 == "振り分け":
             out[名] = 絞る(役, 格子たち[名], lambda r, 位置: _社字(列(r, 位置, 振り分けの列["顧客ID"])) in ids)
-    for 名, 格子 in (格子たち or {}).items():   # 調べの記録（答えの行）: 列 会社 が 顧客IDたち の行だけ（ほかは空の行・行の番号は保つ）
+    社の列 = 口.Driveの列の読み替え(口.名("マスタ")).get("会社", "会社")   # 調べの記録の会社の列の Drive の名（型の口の 1 か所）
+    for 名, 格子 in (格子たち or {}).items():   # 調べの記録（答えの行）: 会社の列が 顧客IDたち の行だけ（ほかは空の行・行の番号は保つ）
         if _字(名).strip() in 答えの表.記録のタブ and 格子:
             頭 = [_字(x).strip() for x in 格子[0]]
-            j = 頭.index("会社") if "会社" in 頭 else None
+            j = 頭.index(社の列) if 社の列 in 頭 else None
             out[名] = [list(格子[0])] + [list(r or []) if j is not None and j < len(r or []) and _社字(r[j]) in ids
                                          else [""] * len(r or []) for r in 格子[1:]]
     return out
