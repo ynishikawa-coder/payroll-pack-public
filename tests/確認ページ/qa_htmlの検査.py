@@ -70,13 +70,14 @@ def LLMの代わりに書く(口, 返し: dict, 入力: dict) -> str:
     行たち = 返し["問い"]
     資料 = 口._読んだ資料(入力, 行たち)[0]
     資料の鍵 = {d["名"]: d["鍵"] for d in 資料}
-    並び = sorted(行たち, key=lambda r: 口.まとまりたち.index(口._まとまり(r)))
+    並び = sorted(行たち, key=lambda r: 口.まとまりたち.index(口.qa.まとまり(r)))
     箱たち, 見た = [], set()
     for 行 in 並び:
         鍵 = 口._鍵(str(行["問いの鍵"]).strip())
-        g = 口._まとまり(行)
+        g = 口.qa.まとまり(行)
         理由 = 口._理由(行)
-        札, 人 = 口._対象(行)
+        人 = 口._写せる人(行)
+        札 = list(dict.fromkeys([*人, *口._字の並び(行.get("対象"))]))
         根 = "".join(f'<li data-doc="{資料の鍵.get(e["資料"], "")}" data-where="{_e(e["場所"])}"><b>{_e(e["資料"])}</b>・{_e(e["場所"])}'
                     + (f'<span class="quote">{_e(e["原文"])}</span>' if e["原文"] else "") + "</li>" for e in 口._根拠(行))
         切 = "".join(f'<figure class="clip" data-doc="{資料の鍵.get(str(c.get("資料", "")).strip(), "")}" '
