@@ -148,7 +148,7 @@ def _控える(口: Drive口, 根id: str, 物: dict[str, str], 名: str, 今: da
             {"する": "ファイルを写す", "親の手順": 1, "元": 物[名], "名": file名}]
     code, out = 書く手順を当てる.当てる(口, {}, {"手順": 手順})
     if code != 0:
-        raise 引けない(f"{履歴} へ「{名}」を控えられない（" + "／".join(map(str, out.get("止めた訳") or out.get("赤") or [])) + "）")
+        raise 引けない(f"{履歴} へ「{名}」を控えられない（{書く手順を当てる.当てられない(out)}）")
     return file名
 
 

@@ -600,7 +600,7 @@ class Googleの口:
         """タブを丸ごと消す（deleteSheet）。消す前に今の中身を読み、読んだ中身（控えに置いた物）と違えば 版が違う で消さない。"""
         今 = self.表を読む(シートid, 範囲(タブ), _書く=True)
         if not 同じ中身(今, 読んだ中身):
-            raise 版が違う(f"「{タブ}」の中身が読んだ時と違う＝消さない。読み直して控えを取り直す")
+            raise 版が違う("タブの中身が読んだ時と違う＝消さない。読み直して控えを取り直す")
         ids = [i for i, t in self._タブのid(シートid) if t == タブ]
         if len(ids) != 1:
             raise 見つからない("タブが無い（訳に名を入れない）")
@@ -750,7 +750,7 @@ class Googleの口:
             raise ValueError(f"行番号は 1 起点の数（{行番号!r}）")
         今 = self.表を読む(シートid, 範囲(タブ, f"{行番号}:{行番号}"), _書く=True)
         if not 同じ行(今[0] if 今 else [], 読んだ行):
-            raise 版が違う(f"「{タブ}」の {行番号} 行目が読んだ時と違う＝消さない。読み直して組み直す")
+            raise 版が違う(f"タブの {行番号} 行目が読んだ時と違う＝消さない。読み直して組み直す")
         r = self._表(self._s.spreadsheets().get(spreadsheetId=シートid, fields="sheets.properties(sheetId,title)"), 書く=True)
         ids = [s["properties"]["sheetId"] for s in r.get("sheets", []) if s["properties"]["title"] == タブ]
         if len(ids) != 1:
@@ -773,7 +773,7 @@ class Googleの口:
         今 = self._まとめて打って読む(シートid, [範囲(タブ, f"{n}:{n}") for n, _ in 行たち], 書く=True)
         for (n, 読んだ), g in zip(行たち, 今):
             if not 同じ行(g[0] if g else [], 読んだ):
-                raise 版が違う(f"「{タブ}」の {n} 行目が読んだ時と違う＝どの行も消さない。読み直して組み直す")
+                raise 版が違う(f"タブの {n} 行目が読んだ時と違う＝どの行も消さない。読み直して組み直す")
         ids = [i for i, t in self._タブのid(シートid) if t == タブ]
         if len(ids) != 1:
             raise 見つからない("タブが無い（訳に名を入れない）")
