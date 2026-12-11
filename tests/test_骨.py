@@ -254,13 +254,14 @@ def test_枝の名と違う断片を見つけられる():
 
 
 # ---- 3. 窓の許しの一覧（.claude/settings.json の permissions.allow）と、消しに届く道 ----
-# 許すのは Drive へ書くパックの入口の命令だけ（`python3 <入口>.py`）。その場で組む python -c・消しは許さない＝人の関所へ。
+# 許すのは Drive へ書くパックの入口の命令だけ（`python3 <入口>.py`）。その場で組む python -c・消しを持つ所の命令は許さない。
 # 入口が消しに届かない事の根は口の側にある（drive口/__init__.py 消しを開く。試験は tests/drive口/test_drive口_守り.py）:
 #   - drive口.開く・作り物が返す口の 行を消す は 消せない で止まる（既定で閉じる）。
 #   - 消しを開く は、表 drive口.消してよい命令 に在る命令の名で呼んだ時だけ開く（表に無い名は止まる）。
 #   - 守るのはうっかり書いたコード。名を字から組み直すコードは同じ process の中では止めない（入口の一覧とレビューが受け持つ）。
-# ここで照らすのは書いた字の 4 つ: 許しの一覧の形・在る・Drive の入口・道具/ を指さない事／drive口/・tests/・表の命令の外で
-# 消しの名（drive口 の消しの関数・類・表の名）を書かない事／表の命令を import・字で指さない事／消しを開くのは表の命令が自分の名で 1 か所。
+# ここで照らすのは書いた字の 3 つ: 許しの一覧の形・在る・Drive の入口・道具/ を指さない事／drive口/・tests/・表の命令の外で
+# 消しの名（drive口 の消しの関数・類・表の名）を書かない事／消しを開くのは表の命令が自分の名で 1 か所。
+# 表の命令（月次/書く手順を当てる.py）はほかの命令から呼ばれてよい（消しは命令の中の 1 か所で、今の行と照らしてから数えて消す）。
 # 動かし方の文は docs/毎月の流れ.md「窓が止まらずに Drive へ書く命令」。
 _許しの形 = re.compile(r"^Bash\(python3 ([^\s:*]+\.py):\*\)$")
 _消しの名の形 = re.compile(r"(消|trash|delete|ゴミ箱)", re.IGNORECASE)
@@ -282,7 +283,7 @@ def _表の命令(根_: Path) -> list[str]:
 
 
 def _見る所(根_: Path):
-    """消しの名・表の命令を書いてよい所（drive口/・tests/・表の命令の file）の外の .py → (相対, 字)。"""
+    """消しの名を書いてよい所（drive口/・tests/・表の命令の file）の外の .py → (相対, 字)。"""
     根_ = Path(根_).resolve()
     命令たち = set(_表の命令(根_))
     for f in sorted(根_.rglob("*.py")):
@@ -332,54 +333,6 @@ def 消しの在りか(根_: Path = 根) -> list[str]:
     return 在りか
 
 
-def _説明の字(木) -> set[int]:
-    """module・類・関数の頭の説明の字（docstring）の node の id。"""
-    import ast
-    外す = set()
-    for n in ast.walk(木):
-        if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body:
-            頭 = n.body[0]
-            if isinstance(頭, ast.Expr) and isinstance(頭.value, ast.Constant) and isinstance(頭.value.value, str):
-                外す.add(id(頭.value))
-    return 外す
-
-
-def 命令を借りる所(根_: Path = 根) -> list[str]:
-    """drive口/・tests/・表の命令の file の外で、表の命令（消しを開ける命令）を import する所・字で指す所。
-    命令を import して呼ぶ・importlib / runpy / subprocess に命令の path を渡す道を、書いた字で拾う（説明の字は見ない）。
-    実の口は人が命令を直に走らせた時だけ開く（消しを開く）＝ここは同じ道を repo の中で書かせない側。"""
-    import ast
-    根_ = Path(根_).resolve()
-    命令たち = _表の命令(根_)
-    幹たち = {Path(c).stem for c in 命令たち}
-    点の名 = {c.removesuffix(".py").replace("/", ".") for c in 命令たち}
-    字の印 = {*命令たち, *点の名, *{f"{x}.py" for x in 幹たち}}
-    # 印は語の境で照らす（前後が語の字〔\w・日本語を含む〕でない所だけ）＝ 消す.py が 取り消す.py の中で当たらない
-    字の形 = re.compile("|".join(rf"(?<!\w){re.escape(印)}(?!\w)" for 印 in sorted(字の印, key=len, reverse=True))) if 字の印 else None
-    在りか = []
-    for 相対, src in _見る所(根_):
-        木 = ast.parse(src)
-        説明 = _説明の字(木)
-        for n in ast.walk(木):
-            if isinstance(n, ast.Import):
-                for a in n.names:
-                    if a.name in 点の名 or a.name.split(".")[-1] in 幹たち:
-                        在りか.append(f"{相対}:{n.lineno} import {a.name}")
-            elif isinstance(n, ast.ImportFrom):
-                頭 = n.module or ""
-                for a in n.names:
-                    if 頭 in 点の名 or 頭.split(".")[-1] in 幹たち or f"{頭}.{a.name}" in 点の名 or a.name in 幹たち:
-                        在りか.append(f"{相対}:{n.lineno} from {頭} import {a.name}")
-            elif (isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in 説明
-                  and 字の形 and 字の形.search(n.value)):
-                在りか.append(f"{相対}:{n.lineno} 表の命令を字で指す")
-    return 在りか
-
-
-def test_表の命令はほかの所からimportも字でも指さない():
-    assert 命令を借りる所() == []
-
-
 def test_消しの名は口と試験と表の命令の外に書かない():
     assert 消しの在りか() == []
 
@@ -399,7 +352,7 @@ def 許しの誤り(許したち: list, 根_: Path = 根) -> list[str]:
         if "__main__" not in src or "drive口.開く(" not in src:
             誤り.append(f"{許し}: {m.group(1)} は Drive を開く入口でない")
         if "消" in m.group(1) or m.group(1).startswith(_消してよい所):
-            誤り.append(f"{許し}: {m.group(1)} は消しを持つ所の命令（消しは人の関所に残す）")
+            誤り.append(f"{許し}: {m.group(1)} は消しを持つ所の命令（消しは表の命令の 1 か所だけ）")
     if 許したち and (在りか := 消しの在りか(根_)):
         誤り.append(f"消しを直に呼ぶ所が drive口/・tests/・表の命令の外にある: {'、'.join(在りか)}")
     return 誤り
@@ -469,23 +422,6 @@ def test_許しの一覧の誤りを見つけられる(tmp_path):
         assert 許しの誤り(["Bash(python3 口/書く.py:*)"], tmp_path), 名
         (tmp_path / 名).unlink()
     assert 許しの誤り(["Bash(python3 口/書く.py:*)"], tmp_path) == []
-    # 表の命令を import・字で指す所が在れば赤（説明の字は見ない）
-    置く("drive口/__init__.py", "class 口:\n    def 行を消す(self, *a): ...\n消してよい命令 = {'道具/片付けの命令.py': frozenset({'行を消す'})}\n")
-    置く("道具/片付けの命令.py", "import drive口\n")
-    assert 命令を借りる所(tmp_path) == []
-    for 名, 字 in (("出口/借りる.py", "import 片付けの命令\n"),
-                   ("出口/借りる2.py", "from 道具 import 片付けの命令\n"),
-                   ("出口/借りる3.py", "import 道具.片付けの命令 as 当\n"),
-                   ("出口/借りる4.py", "import runpy\nrunpy.run_path('道具/' + '片付けの命令.py')\n"),
-                   ("出口/借りる5.py", "import subprocess\nsubprocess.run(['python3', '道具/片付けの命令.py', '--当てる'])\n")):
-        置く(名, 字)
-        assert 命令を借りる所(tmp_path), 名
-        (tmp_path / 名).unlink()
-    置く("出口/説明.py", '"""道具/片付けの命令.py が当てる。"""\n')
-    assert 命令を借りる所(tmp_path) == []
-    # 語の境で照らす: 名の一部に命令の名を含む別の字（前後に語の字が続く）は指していない
-    置く("出口/似た名.py", "名 = '道具/片付けの命令.pyc'\n別 = '写し片付けの命令.py'\n")
-    assert 命令を借りる所(tmp_path) == []
     # 今の repo: 3 つの入口は形・在る・Drive を開く が通り、drive口/・tests/・表の命令の外で消しの名を書く所が無い
     assert 消しの在りか() == []
     assert 許しの誤り([f"Bash(python3 {p}:*)" for p in ("出口/出す.py", "月次/段の関所.py")]) == []

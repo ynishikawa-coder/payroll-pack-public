@@ -2,7 +2,7 @@
 
 - 表に無い名は芯が読めない（`名を確かめる` が `表に無い名` を投げる＝試験で落ちる。芯/集計 の 決まり.引く が呼ぶ）。
 - `照らす(値たち, 読む所)`: 計算の最初に、表の形が 選ぶ・端数の語・区分・組・休憩の表 の項目を全部照らす。
-  字の揺れ（空白・全角半角の ＋ ：）は吸って表の字にそろえ、選べる値の外の字は値を外して「外れ」を返す
+  字は 芯/字.py の そろえる 1 つでならして表の字に当て（言い方の読み替えの辞書は持たない）、選べる値の外の字は値を外して「外れ」を返す
   （外した値は足りない値＝呼ぶ側がその名を挙げて止める）。外の字を別の値に替えて計算する道を作らない。
   形が 額・数・率・時間・日数 の項目は、値（年度つき・組の dict の中も）に有限でない数（NaN・Infinity）があれば同じく外れにする
   （芯に有限でない数が入る道を入口の 1 か所で断つ。読む所ごとに確かめを足さない）。
@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
+
+from 芯.字 import そろえる
 
 表の置き場 = Path(__file__).resolve().parent / "設定の表.json"
 # 要る値と事実で決まる印の正本（空なら止める・要る人だけ・必ず埋める・要る時・要る人・当たる時・勤怠を使う計算だけ・使わない時）。設定の表.json は形だけを持つ
@@ -103,14 +105,6 @@ def 名を確かめる(名: str) -> dict | None:
     if e is None:
         raise 表に無い名(f"「{名}」は 芯/設定の表.json に無い（表に足してから読む）")
     return e
-
-
-def 揃える(v) -> str:
-    """字の揺れを吸う: 空白を除き、半角の + : を全角の ＋ と半角の : にそろえる。"""
-    if v is None:
-        return ""
-    s = "".join(str(v).split())
-    return s.replace("+", "＋").replace("：", ":")
 
 
 def _空(v) -> bool:
@@ -257,13 +251,12 @@ def _選ぶ(e: dict, v):
     if e.get("複数") and isinstance(v, str) and 複数の区切り in v:
         片 = [_選ぶ({**e, "複数": False}, x) for x in v.split(複数の区切り) if x.strip()]
         return 複数の区切り.join(片) if 片 and None not in 片 else None
-    s = 揃える(v)
-    値たち = {揃える(x): x for x in 選べる語(e)}
-    値たち.update({揃える(a): b for a, b in (e.get("揺れ") or {}).items()})
+    s = そろえる(v)
+    値たち = {そろえる(x): x for x in 選べる語(e)}
     if s in 値たち:
         return 値たち[s]
-    if e.get("括弧") and s.endswith("）") and "（" in s:
-        頭, 中 = s[:-1].split("（", 1)
+    if e.get("括弧") and s.endswith(")") and "(" in s:   # そろえる の後の字（全角の（）は半角になっている）
+        頭, 中 = s[:-1].split("(", 1)
         if 頭 in 値たち:
             return f"{値たち[頭]}（{中}）"
     return None
@@ -322,7 +315,7 @@ def _名(e: dict, v):
 def _数の形の決まり(e: dict, v):
     """形の決まり（分・日の数）: 範囲の字（例 `正の整数`・`1 以上 28 以下・末`）の中の数か語。数は字にそろえて返す・外は None。"""
     線 = _範囲の線(e.get("範囲"))
-    s = 揃える(v)
+    s = そろえる(v)
     if s in 線["語"]:
         return s
     if 範囲の外(e, v) or _範囲で比べる数(e, v) is None:
@@ -399,7 +392,7 @@ def _範囲の線(r) -> dict:
             elif rest != "整数":
                 out["以上"] = "0"
         elif rest and not 線:
-            語.append(揃える(rest))
+            語.append(そろえる(rest))
         elif rest:
             raise ValueError(f"範囲「{r}」の「{片}」が読めない（芯/設定の表.json）")
     out["語"] = tuple(語)
@@ -451,7 +444,7 @@ def 範囲の外(e: dict, x) -> str:
             continue
         if isinstance(v, bool):
             continue
-        if r["語"] and 揃える(v) in r["語"]:   # 範囲の字の語（`末` など）はそのまま書ける
+        if r["語"] and そろえる(v) in r["語"]:   # 範囲の字の語（`末` など）はそのまま書ける
             continue
         n = _範囲で比べる数(e, v)
         if n is None:
@@ -955,7 +948,7 @@ def 形で読めない訳(名: str, v) -> str:
         return 範囲の外(e, _JSONの字を読む(v)) if 形 in 数の形 else ""   # 計算の 照らす と同じ範囲（読み手の在る時間の名も）
     if 形 == "字の選び":
         語 = 選べる語(e)
-        return "" if 揃える(v) in [揃える(x) for x in 語] else f"選べる値（{'・'.join(語)}）の外"
+        return "" if そろえる(v) in [そろえる(x) for x in 語] else f"選べる値（{'・'.join(語)}）の外"
     if 形 == "日数":
         from 芯 import 形 as 計の形
         return "" if 計の形.日数にそろえる(v, bool(e.get("整数"))) is not None else (
@@ -1045,7 +1038,7 @@ _形の見本 = {"額": "0 以上の数", "数": "0 以上の数", "率": "0 以
 
 
 # ---- 時間.休憩の表 の 3 つの形 ----
-_境の形 = re.compile(r"^退勤(\d{1,2}:\d{2})超(\d+)分((?:（[^（）]+）)*)$")
+_境の形 = re.compile(r"^退勤(\d{1,2}:\d{2})超(\d+)分((?:\([^()]+\))*)$")   # そろえる の後の字（全角の（）は半角になっている）
 _境の始まり = re.compile(r"^(\d{1,2}:\d{2})[〜～~]$")   # 境の（10:30〜）＝その休憩の時間帯の始まり（出勤がこれ以後の日は引かない）
 _長さの形 = re.compile(r"^(\d{1,2}(?::\d{2})?)超(\d+)分$")
 
@@ -1064,9 +1057,8 @@ class 退勤の境:
 
 
 def 性別の語() -> dict:
-    """`人.性別` の選べる値と揺れ → 表の字（境の（…）を読む時の正本＝芯/設定の表.json）。"""
-    e = 表()["人.性別"]
-    return {**{揃える(x): x for x in 選べる語(e)}, **{揃える(a): b for a, b in (e.get("揺れ") or {}).items()}}
+    """`人.性別` の選べる値（そろえた字 → 表の字）。境の（…）を読む時の正本＝芯/設定の表.json。"""
+    return {そろえる(x): x for x in 選べる語(表()["人.性別"])}
 
 
 def _分(s: str) -> int:
@@ -1082,21 +1074,22 @@ def 休憩の表を読む(v) -> dict:
     並び = v if isinstance(v, (list, tuple)) else [w for w in re.split(r"[、,]", str(v or ""))]
     out = {"時間帯": [], "長さ": [], "境": []}
     for x in 並び:
-        s = 揃える(x)
+        s = そろえる(x)
         if not s:
             continue
         m = _境の形.match(s)
         if m:
             区分 = 性別 = 始まり = None
-            for 括弧 in re.findall(r"（([^（）]+)）", m.group(3)):
-                from 芯.形 import 区分の語
+            from 芯.形 import 区分の語
+            区分たち = {そろえる(x): x for x in 区分の語}
+            for 括弧 in re.findall(r"\(([^()]+)\)", m.group(3)):
                 t = _境の始まり.match(括弧)
                 if t and 始まり is None:
                     始まり = _分(t.group(1))
                     if 始まり >= _分(m.group(1)):
                         raise ValueError(f"退勤の境の（{括弧}）は境より前の時刻（休憩の時間帯の始まり）")
-                elif 括弧 in 区分の語 and 区分 is None and 性別 is None:
-                    区分 = 括弧
+                elif 括弧 in 区分たち and 区分 is None and 性別 is None:
+                    区分 = 区分たち[括弧]
                 elif 括弧 in 性別の語() and 区分 is None and 性別 is None:
                     性別 = 性別の語()[括弧]
                 else:
@@ -1144,7 +1137,7 @@ def 部品の行を照らす(行たち) -> tuple[list, list[外れ]]:
                 if e["空"] is None:
                     外.append(外れ(f"支給控除の項目「{r.get('名')}」の {列}", "", None, 訳="空（必ず書く列）"))
                 continue
-            y = {揃える(v): v for v in 選べる語(e)}.get(揃える(x)) if 選べる語(e) else _名(e, x)
+            y = {そろえる(v): v for v in 選べる語(e)}.get(そろえる(x)) if 選べる語(e) else _名(e, x)
             if y is not None:
                 r[列] = y
                 continue
@@ -1159,7 +1152,7 @@ def 部品の列の値をそろえる(列: str, v) -> str:
     t = "" if v is None else str(v).strip()
     e = 部品の列().get(列)
     語 = 選べる語(e) if e is not None else ()
-    return {揃える(x): x for x in 語}.get(揃える(t), t)
+    return {そろえる(x): x for x in 語}.get(そろえる(t), t)
 
 
 def 部品の列で読めない訳(列: str, v) -> str:

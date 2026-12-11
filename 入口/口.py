@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from 芯 import 時間の字
 from 芯.集計.形 import 日の出勤の扱い, 日の出勤の扱いの項目
 from 初期設定 import 型の口   # 型の正本の口（月次を通さずに読む＝入口と月次で輪にしない。入口の中の読み方はこの 1 つ）
 
@@ -386,11 +387,11 @@ def 分(t) -> int | None:
     plus = 0
     if s.startswith("翌"):
         plus, s = 1440, s[1:].strip()
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", s)
-    if m:
-        if int(m.group(2)) >= 60 or (m.group(3) and int(m.group(3)) >= 60):
+    if ":" in s:
+        try:
+            return 時間の字.時刻の分(s) + plus   # h:mm の読みの正本（写しを持たない・秒は :00 だけ）
+        except 時間の字.読めない時間の字:
             return None
-        return int(m.group(1)) * 60 + int(m.group(2)) + plus
     if re.fullmatch(r"\d*\.\d+|\d+", s) and "." in s:
         return round(float(s) * 1440) + plus
     return None

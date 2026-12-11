@@ -17,7 +17,8 @@ import atexit
 import os
 import re
 import sys
-import unicodedata
+
+from 芯.字 import そろえる  # 字のならしの正本
 
 伏せた印 = "（id を伏せた）"
 _覚えた: set[str] = set()
@@ -156,7 +157,7 @@ _開き括弧 = {"（": "）", "(": ")", "［": "］", "[": "]"}
 
 def _字の類(c: str) -> str:
     """語が続くかを見る字の類（英数・カタカナだけ。漢字・かなは切れ目が字で分からないので続きと見ない＝伏せる側に倒す）。"""
-    c = unicodedata.normalize("NFKC", c)
+    c = そろえる(c, 大小も=False)
     if c.isascii() and c.isalnum():
         return "英数"
     if "ァ" <= c <= "ヺ" or c == "ー":

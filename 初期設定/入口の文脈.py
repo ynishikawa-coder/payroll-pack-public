@@ -47,9 +47,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import re
 import sys
-import unicodedata
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -63,6 +61,7 @@ _spec = importlib.util.spec_from_file_location("初期設定_段の解決_文脈
 _spec.loader.exec_module(段)
 
 from 芯 import 暦  # noqa: E402  (期間・休みか・祝日の式を 1 か所に)
+from 芯 import 時間の字  # noqa: E402  (h:mm の読みの正本)
 from 芯 import 引く口  # noqa: E402
 from 芯.字 import 会社と番号の表, 会社の照らし字 as _社字, 同じ会社か as _同社  # noqa: E402  (会社の照らしの正本)
 from 芯 import 設定 as _設定の表  # noqa: E402  (足りない訳の字の正本)
@@ -70,7 +69,7 @@ from 芯.計算 import 要る値  # noqa: E402  (どの段にも暦が無い時�
 from 芯.形 import 区分を読む, 区分の語, 勤怠が要るか, 所定が無いか, 固定月給の勤怠の誤り, 固定月給の勤怠の名  # noqa: E402
 from 芯 import 形 as _芯の形  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本)
-from 入口.口 import 日またぎの余裕, 長すぎる日またぎ  # noqa: E402  (日またぎの線の既定と余裕は入口の 1 か所)
+from 入口.口 import 日またぎの余裕, 長すぎる日またぎ, 毎月確かめる出所  # noqa: E402  (日またぎの線・時刻の出所の並びは入口の 1 か所)
 
 _spec2 = importlib.util.spec_from_file_location("初期設定_型の口_文脈", ここ / "型の口.py")
 型の口 = importlib.util.module_from_spec(_spec2)
@@ -146,9 +145,10 @@ def _時刻の分たち(v) -> list[int]:
     """`時間.所定の始業`・`時間.所定の終業` の値（`h:mm` か 曜日ごとの dict）→ 0:00 からの分の並び。読めない字は飛ばす。"""
     out = []
     for x in (v.values() if isinstance(v, dict) else [v]):
-        m = re.fullmatch(r"(\d{1,2}):(\d{2})", "".join(unicodedata.normalize("NFKC", str(x or "")).split()))
-        if m and int(m[2]) < 60:
-            out.append(int(m[1]) * 60 + int(m[2]))
+        try:
+            out.append(時間の字.時刻の分(x))
+        except 時間の字.読めない時間の字:
+            pass
     return out
 
 
@@ -166,7 +166,6 @@ def 所定の幅(型の値: dict) -> int | None:
 
 
 要確認の欄 = ("出", "退", "外出", "戻", "*")
-要確認の出所 = ("手書き", "申請で直した")
 
 
 def _要確認の時刻(会社名: str, 解いた: dict, 知らせ: list, 全員を止める) -> set:
@@ -181,7 +180,7 @@ def _要確認の時刻(会社名: str, 解いた: dict, 知らせ: list, 全員
     組, 読めない = set(), []
     for w in 型の口.複数の語(v):   # 割る字は照らす側（型の口.選べる値の外）と同じ正本 型の口.複数の区切り
         欄, _, 出所 = (x.strip() for x in w.partition(":"))
-        if 欄 in 要確認の欄 and 出所 in 要確認の出所:
+        if 欄 in 要確認の欄 and 出所 in 毎月確かめる出所:
             組.add((欄, 出所))
         else:
             読めない.append(w)

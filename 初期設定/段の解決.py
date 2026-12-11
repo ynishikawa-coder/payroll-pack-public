@@ -23,7 +23,8 @@
           （委託.雇用分の出勤日数〔委託の併用の人だけ・出口が 出勤日数 の欄に書く〕: 月の変動の 項目＝委託.ソフトの出勤日数の欄 >
            会社の 委託.雇用分の出勤日数〔定数〕の順。日数に直せなければ渡さずその人を仮の値＋問い）
           （自分の前の回の結果〔台帳「締まった勤怠」・計算が返した月の数字〕は読まない＝読むと回す順で答えが変わる）
-  （`委託.所定時間`・`委託.みなし残業時間` の数だけの字は、`出口.時間の書き方` で 60 進か 10 進か読み分けて h:mm の字で渡す〔書き方が無ければ字のまま〕）
+  （`委託.所定時間`・`委託.みなし残業時間` もほかの時間の欄と同じく 芯/時間の字.py で読む＝`160:30` は時と分・`160.30` は 160.3 時間。
+   `出口.時間の書き方` の 60 進〔8.30＝8 時間 30 分〕は出口が出す形だけで、中へ読み戻さない）
   （会社のタブの項目は 1 つの値）
   （時間の値〔`時間の項目`〕は h:mm・分・小数の時間を時間の数の字に〔`分で渡す項目`＝有給.1日の時間 は分の数の字に〕直して渡す。直せなければ渡さず 知らせ＋仮の値。
    `割り切れなくてよい時間の項目`〔時間.月の所定時間〕は、分が 3 の倍数でない時間を h:mm の字・分に割り切れない小数の時間を時間の数の字のまま渡す〔芯/計算 が分数で読む〕。
@@ -46,7 +47,6 @@ import importlib.util
 import json
 import re
 import sys
-import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -55,6 +55,7 @@ if str(ここ.parent) not in sys.path:   # 芯の読み口（支給月・時間�
     sys.path.insert(0, str(ここ.parent))
 from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書きの正本＝入口・芯・出口と 1 つ)
 from 芯 import 時間の字 as _時間の字  # noqa: E402  (時間の欄の字の読み方の正本＝全部の時間の欄で 1 つ)
+from 芯.字 import そろえる  # noqa: E402  (字のならしの正本＝芯/字.py の 1 つ)
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 from 芯 import 形 as _芯の形  # noqa: E402  (日付・日数・日の並びの字の読み方の正本)
 from 芯 import 段の解決 as _芯の段  # noqa: E402  (段の順と重ね方の正本)
@@ -129,7 +130,7 @@ def 空(v) -> bool:
 
 
 def 月にそろえる(v) -> str | None:
-    """支給月の字（`YYYY.MM支給`・`YYYY.MM`・`YYYY-MM`・`YYYY/MM`・`YYYY年M月`・`YYYY年M月支給`・全角）→ 比べられる `YYYY.MM`。
+    """支給月の字（`YYYY.MM支給`・`YYYY.MM`・`YYYY-MM`・`YYYYMM`・全角）→ 比べられる `YYYY.MM`。
     そろわない字（空・月が 1〜12 の外・ほかの形）は None。読み書きは正本（芯/支給月の字.py）。"""
     return 支給月の字.そろえる(v, "比べる")
 
@@ -595,7 +596,7 @@ def _正の段():
 
 def 丸めの字(v) -> str:
     """丸めの値の比べる字（空白・全角半角の違いを除く。記録の 新しい値 と今効く値を比べる 1 か所）。"""
-    return re.sub(r"\s", "", unicodedata.normalize("NFKC", str(getattr(v, "字", v) if v is not None else "")))
+    return そろえる(getattr(v, "字", v), 大小も=False)
 
 
 def 丸めの記録(記録たち: list[dict], 会社: str, 名: str, 支給月: str) -> dict | None:
@@ -642,7 +643,7 @@ _年度の字 = re.compile(r"\d{4}")
 def 額の数(v) -> Decimal | None:
     """年度つきの額のセル → Decimal（`12,000`・全角も）。負・読めない字は None。"""
     try:
-        x = Decimal(unicodedata.normalize("NFKC", str(v)).strip().replace(",", "").removesuffix("円"))
+        x = Decimal(そろえる(v, 大小も=False).replace(",", "").removesuffix("円"))
     except InvalidOperation:
         return None
     return x if x.is_finite() and x >= 0 else None
@@ -650,7 +651,7 @@ def 額の数(v) -> Decimal | None:
 
 def 年度を読む(v) -> str | None:
     """人ごとの支給控除の 年度 の列の字 → `YYYY`（全角・`2027年度`・`2027.0` もそろえる）。読めなければ None。"""
-    y = unicodedata.normalize("NFKC", str(v if v is not None else "")).strip().removesuffix("年度").strip()
+    y = そろえる(v, 大小も=False).removesuffix("年度")
     y = y[:-2] if y.endswith(".0") else y
     return y if _年度の字.fullmatch(y) else None
 
@@ -739,7 +740,7 @@ def _確認済か(r) -> bool:
 
 def 変動の数(v) -> str | None:
     """月の変動の値（額・回数・日数・時間の数。`12,000`・`12000円`・全角も）→ 数の字。負・読めない字は None。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split()).replace(",", "").removesuffix("円")
+    s = そろえる(v, 大小も=False).replace(",", "").removesuffix("円")
     return s if re.fullmatch(r"\d+(\.\d+)?", s) else None
 
 
@@ -801,7 +802,7 @@ def 月の変動の入力(変動: list[dict], 外れ: list[dict], d: dict) -> tu
 def 出勤日数の字(v) -> str | None:
     """委託.雇用分の出勤日数（会社の定数か、台帳の 委託.ソフトの出勤日数の欄 の値）→ 日数の字（`20`・`20日`・`２０` → `20`・
     0.5 日刻み＝`20.5`）。出口が 出勤日数 の欄（形＝日）へ書く。負・0.5 刻みでない・読めない字は None。"""
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split()).removesuffix("日")
+    s = そろえる(v, 大小も=False).removesuffix("日")
     if not re.fullmatch(r"\d+(\.\d+)?", s) or (Decimal(s) * 2) % 1:
         return None
     return format(Decimal(s).normalize(), "f")
@@ -1061,10 +1062,10 @@ def 読む形(名: str) -> str:
 def 字をそろえる(名: str, x):
     """`字をそろえる項目` の値 → 芯の読む形。そろわなければ None。"""
     if 名 == "支払.支給の月":
-        y = unicodedata.normalize("NFKC", str(x)).strip().replace(" ", "")
+        y = そろえる(x, 大小も=False)
         return y if y in 支給の月の語 else None
     if 名 == "源泉.報酬":   # 芯/計算/委託.py が字で比べる（並び・ほかの字は 対象でない が効かず法の率で引く）
-        y = unicodedata.normalize("NFKC", str(x)).strip().replace(" ", "") if isinstance(x, str) else None
+        y = そろえる(x, 大小も=False) if isinstance(x, str) else None
         return y if y in 源泉の報酬の語 else None
     if 名 == "時間.暦":   # 読み方の正本は 芯/暦.暦を読む（芯/設定 の形と同じ関数）
         return _芯の暦.暦を読む(x)
@@ -1075,7 +1076,7 @@ def 字をそろえる(名: str, x):
                 return None   # 片方の欄だけの組を黙って既定で補わない（パックは既定を持たない＝読めない字として仮＋問い）
             a, b = x["出勤日数に入れる"], x["所定休日の率"]
         else:
-            片 = unicodedata.normalize("NFKC", str(x)).replace(" ", "").replace("／", "・").split("・")
+            片 = そろえる(x, 大小も=False).split("・")
             if len(片) != 2:
                 return None
             a, b = 片
@@ -1087,14 +1088,14 @@ def 字をそろえる(名: str, x):
 
 
 def 日にそろえる(v) -> str | None:
-    """`支払.締め日`・`支払.支給日` のセル → `1`〜`28`・`末`。`20日`→`20`・`31`・`31日`・`月末`・`末日`→`末`。
-    29・30 など 1〜28・末 にそろわない字は None（渡さない＝足りない物としてその人を出さずに問う）。"""
+    """`支払.締め日`・`支払.支給日` のセル → `1`〜`28`・`末`（全角・空白はならす。`05`→`5`）。
+    言い方の読み替え（`月末`・`末日`・`31`・`20日` など）はしない＝ほかの字は None（渡さない＝足りない物としてその人を出さずに問う。
+    マスタの字を `1`〜`28`・`末` へ書き直すのは LLM）。"""
     if 空(v):
         return None
-    s = "".join(unicodedata.normalize("NFKC", str(v)).split())
-    if s in ("末", "月末", "末日", "月末日", "31", "31日"):
+    s = そろえる(v, 大小も=False)
+    if s == "末":
         return "末"
-    s = s.removesuffix("日")
     return str(int(s)) if s.isdigit() and 1 <= int(s) <= 28 else None
 
 
@@ -1207,40 +1208,6 @@ def セルの誤り(名: str, v, 形の決まらない名も止める: bool = Fa
     return 芯の設定.形で読めない訳(名, x)
 
 
-# 委託の月の時間（芯/計算/委託.py が時間の字の正本 芯/時間の字.py で読む＝数は時間の数・`45分` は分）
-委託の月の時間の項目 = ("委託.所定時間", "委託.みなし残業時間")
-
-
-def 時間の書き方(d: dict) -> str:
-    """段を解いた `出口.時間の書き方`（ルールの行の 会社 の段）→ `60進`・`10進`・空（無い・読めない）。"""
-    s = "".join(unicodedata.normalize("NFKC", str(d.get("出口.時間の書き方") or "")).split())
-    return next((語 for 語 in ("60進", "10進") if s.startswith(語)), "")
-
-
-def 委託の時間の取り違えを照らす(d: dict, 会社: str, NO: str, 仮の値: list) -> None:
-    """`委託.所定時間`・`委託.みなし残業時間` の点つきの数は、全部の時間の欄と同じく時間の数と読む（`160.30`＝160.3 時間＝160 時間 18 分。
-    読み方の正本は 芯/時間の字.py・2026-12-01 オーナーの決めた事）。前は会社の `出口.時間の書き方`＝60進 なら `160.30` を 160:30 と読んだ。
-    60進 の会社の委託の人で、点つきの数（字・数のセルで届く `160.3`〔float・Decimal も〕・点の後ろ 1 桁も 2 桁も）は h:mm の取り違えに見える
-    ＝値は時間の数のまま渡し、その人を仮＋問い 1 つ（黙って 160:30 にも 160.3 にも決めない。照らしの正本は 芯/時間の字.時と分の取り違え）。"""
-    from 芯.計算.委託 import 委託の人か   # 委託の時間を読むのは委託の人（委託・委託の併用）だけ
-    if 時間の書き方(d) != "60進" or not 委託の人か(d):
-        return
-    for 名 in 委託の月の時間の項目:
-        v = d.get(名)
-        if isinstance(v, 読めない時間) or isinstance(v, bool):
-            continue
-        t = _時間の字.時と分の取り違え(v)
-        if t is None:
-            continue
-        字 = _時間の字.字にする(v)
-        時, 分 = t
-        仮の値.append({"会社": 会社, "NO": NO, "項目": 名, "値": 字,
-                     "拠り所": f"{_マスタ}/会社/{会社}/{名} の「{字}」は時間の数（{字} 時間）と読む。出口.時間の書き方＝60進 の会社で "
-                              f"{時}:{分:02d}（{時} 時間 {分} 分）の取り違えに見える",
-                     "種": _問いの種(名, NO, f"{_マスタ}/会社/{会社}/{名}", 字,
-                                    訳=f"出口.時間の書き方＝60進 の会社で {時}:{分:02d}（{時} 時間 {分} 分）の取り違えに見える")})
-
-
 def 委託だけか(d: dict) -> bool:
     """`人.区分` が 委託（委託だけ）か。読み方は 芯/形.py の 区分だけか 1 か所。"""
     from 芯.形 import 区分だけか
@@ -1350,7 +1317,7 @@ def 解く(支給月: str, *, 会社=(), 勤務の型=(), 社員=(), 締めの�
         欠け = 口.要る列の欠け(*型の所, {k for r in rs for k in r}, 絞った後=True)
         if 欠け and any(str(v).strip() for r in rs for v in r.values() if v is not None):
             raise 段の誤り(f"{名} の表の見出しに型の列「{'・'.join(欠け)}」が無い（読めない＝黙って広い段の値へ落ちない。"
-                         "人が Drive で見出しを型の名に直してから読み直す）")
+                         "パックの書く手順で見出しを型の名に直してから読み直す）")
     記録 = [r for r in 記録 if not 値の変わり目でない記録か(r.get("項目"))]   # 効く月の直し・人ごとの額の記録は値の変わり目でない（読まない）
     記録 = [記録日を読む(r) for r in 記録]   # 記録日 がシートの日付の通し番号で来ても YYYY-MM-DD の字で拠り所に出す
     辞書 = {it["項目"]: it for it in 口.項目たち()}
@@ -1704,7 +1671,6 @@ def 解く(支給月: str, *, 会社=(), 勤務の型=(), 社員=(), 締めの�
             d["勤務の型"] = {t: {**v, **人の型の値} for t, v in 型たち.items()}
         if 行.get(c):
             d["項目.行"] = list(行[c].values())
-        委託の時間の取り違えを照らす(d, c, NO, 仮の値)
         _読めないを仮に(d, p, c, NO, 仮の値)
         決まり[(c, NO)] = d
         人[(c, NO)] = p
@@ -1908,6 +1874,8 @@ from datetime import date  # noqa: E402
 from functools import lru_cache  # noqa: E402
 from 芯.集計.日 import 休憩の出し方で数える日  # noqa: E402  (場面の日の線の正本は芯の数え方＝ここに写さない)
 from 芯.集計.形 import 分, 整数, 形の誤り, 区間の差, 長さ, 決まり as _決まり, 日の所定の時刻, 時給の人か  # noqa: E402
+from 入口.口 import 時刻の出所たち  # noqa: E402  (時刻の出所の並びの正本は入口の 1 か所)
+_読んだ出所 = tuple(x for x in 時刻の出所たち if x != "所定で埋めた")   # 原本から読んだ時刻（所定で埋めた時刻は比べない）
 
 _網 = ここ / "型ごとの網.json"   # 決まり→場面の正本（型ごとの網.json の 日の場面・ここは写さない）
 
@@ -2021,7 +1989,7 @@ def _遅れた出勤の日(日の行, 区間たち, *, 決=None) -> bool | None:
         return False
     if 単位 or _場面の字(日の行.get("休暇の種類")) or not 区["労働"]:
         return None
-    if any(_場面の字(b.get("時刻の出所")) not in ("打刻", "手書き", "申請で直した") for b in 区間たち
+    if any(_場面の字(b.get("時刻の出所")) not in _読んだ出所 for b in 区間たち
            if _場面の字(b.get("区間の種別")) == "労働"):
         return None
     try:

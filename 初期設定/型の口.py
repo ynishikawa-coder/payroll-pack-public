@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import re
 import sys
-import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
@@ -19,6 +18,7 @@ if str(ここ.parent) not in sys.path:   # 支給月の字の正本（芯/支給
     sys.path.insert(0, str(ここ.parent))
 from 芯 import 支給月の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+from 芯.字 import そろえる  # noqa: E402  (字のならしの正本)
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 
@@ -409,8 +409,8 @@ def 書く先の仕事(反映先) -> str:
 
 
 def 複数の語(字) -> list[str]:
-    """複数 の項目の値を語に割る（正本 複数の区切り・NFKC で半角の ･ も同じ字）。空なら []＝選んだ語は無い。"""
-    return [w.strip() for w in unicodedata.normalize("NFKC", str(字 if 字 is not None else "")).split(複数の区切り) if w.strip()]
+    """複数 の項目の値を語に割る（正本 複数の区切り・芯/字.py の そろえる で半角の ･ も同じ字）。空なら []＝選んだ語は無い。"""
+    return [w.strip() for w in そろえる(字, 大小も=False, 空白も=False).split(複数の区切り) if w.strip()]
 
 
 def 選べる値の外(項目名: str, 値) -> str:
@@ -478,7 +478,7 @@ def 項目の行のタブか(タブ: str) -> bool:
 
 
 def 項目の行の反映先(タブ: str, 項目: str, 列: str) -> str:
-    """→ 振り分けの反映先 `マスタ/<タブ>/<項目>/<列>`（Drive の本の名＝3_振り分け の頭）。項目の行のタブでない・項目か列が空・
+    """→ 振り分けの反映先 `マスタ/<タブ>/<項目>/<列>`（頭は Drive の本の名 マスタ）。項目の行のタブでない・項目か列が空・
     項目に / を含む（片に割れて行が決まらない）は組まない（ValueError）。"""
     項目, 列 = str(項目 or "").strip(), str(列 or "").strip()
     if not 項目の行のタブか(タブ):
@@ -536,11 +536,10 @@ class 反映先の片(NamedTuple):
 
 
 def 反映先を読む(字, *, 揃える: bool = False) -> list[反映先の片]:
-    """反映先の字（、 か , で並べた物）→ 片の並び（空の片は返さない）。揃える＝NFKC でそろえてから読む。"""
-    import unicodedata
+    """反映先の字（、 か , で並べた物）→ 片の並び（空の片は返さない）。揃える＝芯/字.py の そろえる でならしてから読む。"""
     w0 = _字(字)
     if 揃える:
-        w0 = unicodedata.normalize("NFKC", w0)
+        w0 = そろえる(w0, 大小も=False, 空白も=False)
     out = []
     for w in 反映先の区切り.split(w0):
         w = w.strip()
@@ -813,7 +812,7 @@ def 確認事項の置き場の表() -> dict[str, tuple[str, str]]:
 
 
 def 済の字() -> str:
-    """反映済み の 済 の字（空でない 1 つ）。正本は 3_振り分け の 反映済み の選べる値で、読む側（`質問と回答._反映済みか`）も
+    """反映済み の 済 の字（空でない 1 つ）。正本は型.json の畳んだタブ 3_振り分け の 反映済み の選べる値の定義（タブは読まない・定義だけ残す）で、読む側（`質問と回答._反映済みか`）も
     `質問と回答.済`＝この 1 つから取る（字を直書きで写さない）。"""
     字たち = [x for c in タブ(名("質問と回答"), "振り分け")["列"] if c["名"] == "反映済み" for x in c["選べる値"] if x]
     if len(字たち) != 1:

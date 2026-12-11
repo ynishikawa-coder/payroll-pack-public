@@ -13,7 +13,7 @@ AI が原本から作った「確定した勤怠」は、事務所の担当者�
 
 挙げる物（`照らしの結果.挙がり` の `種類`）:
 - `時刻の抜け`: 出勤か退勤の片方だけの日・終わりの無い区間（打刻抜け）。
-- `時刻の形`: H:MM（0:00〜47:59）で読めない時刻・始めが終わりより後の区間・整数でない分の列・`語=分` でない原本の時間。
+- `時刻の形`: H:MM（0:00〜47:59・読みは 芯/時間の字.py）で読めない時刻・始めが終わりより後の区間・整数でない分の列・`語=分` でない原本の時間。
 - `区間の重なり`: 労働の区間どうし・休憩と外出の区間どうしの重なり。
 - `24 時間超え`: 1 日の最初の労働の始めから最後の終わりまで・出勤から退勤まで・労働の合計・時刻の無い労働時間・時刻の無い休憩が 24 時間を超える。
 - `印字の合計と違う`: 原本に印字された合計と確定した勤怠の合計が違う。印字の合計と原本の時間（原本のセルの値）の日の和が違う時も
@@ -54,6 +54,7 @@ _根 = Path(__file__).resolve().parent.parent
 if str(_根) not in sys.path:   # 支給月の字の正本（芯/支給月の字.py）を読む
     sys.path.insert(0, str(_根))
 from 芯 import 支給月の字  # noqa: E402
+from 芯 import 時間の字  # noqa: E402  (h:mm の読みの正本)
 from 芯.字 import 会社の照らし字  # noqa: E402  (会社の照らしの正本)
 from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
 
@@ -157,18 +158,21 @@ def _鍵(r: dict, 列, 名: str) -> tuple:
 
 def 時刻の分(s: str) -> int | None:
     """H:MM（0:00〜47:59）→ 分。空・形の外は None。"""
-    m = re.fullmatch(r"(\d{1,2}):(\d{2})", s or "")
-    if not m or int(m.group(2)) >= 60 or int(m.group(1)) >= 48:
+    try:
+        x = 時間の字.時刻の分(s)   # h:mm の読みの正本（写しを持たない）
+    except 時間の字.読めない時間の字:
         return None
-    return int(m.group(1)) * 60 + int(m.group(2))
+    return x if x < 48 * 60 else None
 
 
 def 長さの分(s: str) -> int | None:
     """休憩の合計・労働の合計（h:mm か整数の分）→ 分。空・形の外は None。"""
     if re.fullmatch(r"\d+", s or ""):
         return int(s)
-    m = re.fullmatch(r"(\d+):(\d{2})", s or "")
-    return int(m.group(1)) * 60 + int(m.group(2)) if m and int(m.group(2)) < 60 else None
+    try:
+        return 時間の字.時刻の分(s)
+    except 時間の字.読めない時間の字:
+        return None
 
 
 def 長さの字(分: int) -> str:

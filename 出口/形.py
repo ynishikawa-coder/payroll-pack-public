@@ -6,11 +6,10 @@
 """
 from __future__ import annotations
 
-import unicodedata
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 
-from .行 import 数にする
+from 芯.字 import そろえる
 from 芯.字 import 会社の照らし字 as _社字  # 会社の照らしの正本
 
 # 値の形（単位）。芯の値は 円＝整数・日＝数・分＝時間（勤怠の形.md §5 の単位）・回＝数。
@@ -329,7 +328,7 @@ def 形を組む(値: "dict | 給与ソフトの形") -> 給与ソフトの形:
 
 def _見出しをそろえる(s) -> str:
     """見出しの名の字の揺れ（全角半角・空白・大小）を外した字。合うかの比べに使わず、揺れだけ違う書き違いを見つけるのに使う。"""
-    return "".join(unicodedata.normalize("NFKC", str(s or "")).split()).casefold()
+    return そろえる(s)
 
 
 def 形のmdを照らす(md: str, 会社たち, 会社の一覧) -> tuple[dict, list[str]]:
@@ -484,16 +483,6 @@ def 字にする(値: Decimal, 形: str, 時間の書き方: str | None) -> str:
     return 数の字(値)
 
 
-def 字を数に(字: str, 形: str, 時間の書き方: str | None) -> Decimal | None:
-    """空なら None。円の 1,234・¥ は外す。時間は分にそろえる。"""
-    s = str(字).strip().replace(",", "").replace("¥", "").replace("円", "")
-    if s == "":
-        return None
-    if 形 == "分":
-        return 字を分に(s, 時間の書き方)
-    return 数にする(s)
-
-
 def 数の字(v: Decimal) -> str:
     v = v.normalize()
     if v == v.to_integral_value():
@@ -502,17 +491,19 @@ def 数の字(v: Decimal) -> str:
 
 
 def 時間の書き方を読む(時間の書き方):
-    """会社のマスタ `出口.時間の書き方` の字 → `時間の書き方たち` の 1 つ。項目の辞書（初期設定/項目.json）の書き方
-    （`60進（h:mm）`・`10進（h.hh）`＝後ろの（…）は説明）も、空白・全角半角の揺れも同じに読む（辞書のとおりに書いて止めない）。"""
-    s = "".join(unicodedata.normalize("NFKC", str(時間の書き方 or "")).split())
-    if s.endswith(")") and "(" in s and s.split("(", 1)[0] in 時間の書き方たち:
-        s = s.split("(", 1)[0]
+    """会社のマスタ `出口.時間の書き方` の字 → `時間の書き方たち` の 1 つ。字は 芯/字.py の そろえる でならして比べる
+    （後ろの（…）の説明などほかの書き方は読み替えず外れ＝書くのは `60進`・`10進` の字だけ）。"""
+    s = そろえる(時間の書き方, 大小も=False)
     if s not in 時間の書き方たち:
         raise ValueError(f"時間の書き方「{時間の書き方}」は {'・'.join(時間の書き方たち)} の外（会社のマスタから窓が渡す）")
     return s
 
 
 def 分を字に(分: Decimal, 時間の書き方: str | None) -> str:
+    """分 → 給与ソフトへ出す時間の字（出す所だけの形・中へ読み戻さない）。会社のマスタ `出口.時間の書き方` で
+    `時:分`＝`8:30`・`60進`＝`8.30`（点の後ろは分＝8 時間 30 分）・`10進`＝`8.50`（時間の数）。
+    中の読み（マスタ・勤怠の時間の字）は 芯/時間の字.py の 1 つで、点つきの数はいつも時間の数（`8.30`＝8.3 時間）。
+    `60進` の `8.30` はここで作る出す形だけの意味で、マスタに書く時間は `8:30`（コロン）で書く（2026-12-11 オーナー）。"""
     w = 時間の書き方を読む(時間の書き方)
     if w == "10進":
         return format((Decimal(分) / 60).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "f")
@@ -522,21 +513,3 @@ def 分を字に(分: Decimal, 時間の書き方: str | None) -> str:
     sign, m = ("-", -m) if m < 0 else ("", m)
     sep = "." if w == "60進" else ":"
     return f"{sign}{m // 60}{sep}{m % 60:02d}"
-
-
-def 字を分に(字: str, 時間の書き方: str | None) -> Decimal:
-    w = 時間の書き方を読む(時間の書き方)
-    s = 字.strip()
-    if w == "10進":
-        return 数にする(s) * 60
-    sign = -1 if s.startswith("-") else 1
-    s = s.lstrip("-")
-    for sep in (":", "."):
-        if sep in s:
-            h, m = s.split(sep, 1)
-            if len(m) != 2 or not (h.isdigit() and m.isdigit()) or int(m) >= 60:
-                raise ValueError(f"時間の字が {w} の形でない: {字!r}")
-            return Decimal(sign * (int(h) * 60 + int(m)))
-    if s.isdigit():
-        return Decimal(sign * int(s) * 60)
-    raise ValueError(f"時間の字が {w} の形でない: {字!r}")
