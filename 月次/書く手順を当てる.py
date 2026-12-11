@@ -727,7 +727,7 @@ def _ファイルの手順を組む(口, 引く: "_引く", i: int, x: dict, 出
     名 = x.get("名")
     if not 名:
         raise _止める(f"手順 {i + 1}: {s} の 名 が要る")
-    f = None if 後で else 口.名で引く(親, 名)
+    f = None if 後で or 丸ごと写す else 口.名で引く(親, 名)   # 丸ごと写す の先は作ったばかりの写しの根の下（続きは呼ぶ側が作った id で持つ）
     if s == "ファイルを写す":
         if not 丸ごと写す and 名 in (質問と回答.ファイル(), 型の口.Driveの名("マスタ")):
             raise _止める(f"手順 {i + 1}: {名} はファイルを写す で作らない（写した元の行が形の照らしを通らない）")
@@ -821,7 +821,7 @@ def 管理表へ当てる(口, 本: str, 手順: list[dict]) -> None:
             束.append(手順[i + len(束)])
         for x in 束:
             if "前" not in x:
-                raise drive口.版が違う(f"管理表「{x['タブ']}」: 前の値を持たない手順は書かない（読んでから手順を組み直す）")
+                raise drive口.版が違う("管理表: 前の値を持たない手順は書かない（読んでから手順を組み直す）")
         タブたち = list(dict.fromkeys(x["タブ"] for x in 束))
         鏡 = dict(zip(タブたち, [格子(g) for g in drive口.まとめて読む(口, 本, [drive口.範囲(t) for t in タブたち])]))
         書くたち: list[tuple] = []   # (タブ, 範囲, 値, 前)
@@ -836,7 +836,7 @@ def 管理表へ当てる(口, 本: str, 手順: list[dict]) -> None:
                 continue
             前 = x["前"] if isinstance(x["前"], list) else [[x["前"]]]
             if not 同じ(今, 前):
-                raise drive口.版が違う(f"管理表「{t}」{範囲}: 前の値と違う（再読して手順を組み直す）")
+                raise drive口.版が違う("管理表: 前の値と違う（再読して手順を組み直す）")
             if any(u == t and 番地たち(r, v) & 番地たち(範囲, 値) for u, r, v, _ in 書くたち):
                 _管理表へまとめて書く(口, 本, 書くたち)   # 同じセルへ 2 度＝先の束を書いてから（束の中の前の値は書く前の姿）
                 書くたち = []
@@ -858,10 +858,10 @@ def _鍵で引いたセル(g: list[list[str]], t: str, 鍵: dict, 列: str, 表)
     行が無い・列が無いは 版が違う（読み直して組み直す）。"""
     h = [str(c).strip() for c in (g[0] if g else [])]
     if 列 not in h or any(k not in h for k in 鍵):
-        raise drive口.版が違う(f"管理表「{t}」: 見出しに列が無い（読み直して手順を組み直す）")
+        raise drive口.版が違う("管理表: 見出しに列が無い（読み直して手順を組み直す）")
     f, _ = 表.行の鍵(t, h)
     if f is None:
-        raise drive口.版が違う(f"管理表「{t}」: 鍵の無いタブへ鍵で書く手順（読み直して手順を組み直す）")
+        raise drive口.版が違う("管理表: 鍵の無いタブへ鍵で書く手順（読み直して手順を組み直す）")
     目当て = [""] * len(h)
     for k, v in 鍵.items():
         目当て[h.index(k)] = "" if v is None else str(v)
@@ -869,14 +869,15 @@ def _鍵で引いたセル(g: list[list[str]], t: str, 鍵: dict, 列: str, 表)
     for i, r in enumerate(g[1:], start=2):
         if any(str(c).strip() for c in r) and f(r) == k:
             return f"{表.列の字(h.index(列))}{i}"
-    raise drive口.版が違う(f"管理表「{t}」: 書く行が無い（読み直して手順を組み直す）")
+    raise drive口.版が違う("管理表: 書く行が無い（読み直して手順を組み直す）")
 
 
 class 当てられない(RuntimeError):
     """手順を当てる が止まった（赤・残りの手順・作った物は out に持つ）。"""
 
     def __init__(self, out: dict):
-        super().__init__("／".join(map(str, out.get("赤") or [])) or "手順を当てられない")
+        # 字は出してよい字だけ（止めた型＝drive口.訳・飛ばした＝本番開始より前）。赤 は生の字（Google の赤は要求の URL に id を、照らしの赤は木とタブの名を持つ）＝out にだけ持つ
+        super().__init__(out.get("止めた型") or out.get("飛ばした") or f"当てる前の照らしで赤 {len(out.get('赤') or [])} つ")
         self.out = out
 
 
@@ -894,12 +895,13 @@ def 作った物のid(out: dict, n: int) -> str:
     for d in out.get("作った物") or []:
         if d["手順"] == n:
             return d["id"]
-    raise 当てられない({"赤": [f"手順 {n} が物を作っていない"]})
+    raise 当てられない({"赤": [f"手順 {n} が物を作っていない"], "止めた型": f"手順 {n} が物を作っていない"})
 
 
 def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと写す: bool = False) -> tuple[int, dict]:
     """丸ごと写す は 写しの根へ本番の木を丸ごと写す時だけ（パックの中の口だけが渡す・手順の入力からは立たない）:
-    ファイルを写す が 質問と回答・マスタ も写す（写した物は元と同じ＝形の照らしが要らない）。"""
+    ファイルを写す が 質問と回答・マスタ も写す（写した物は元と同じ＝形の照らしが要らない）。在るかを名で引かない
+    （先は作ったばかりの写しの根の下＝同じ所の同じ名の物を取り違えない・続きは呼ぶ側が 作った物 の id で持つ）。"""
     def 止める(赤, 当てた=(), 残り=()):
         return 2, {"当てた": list(当てた), "残りの手順": list(残り), "赤": list(赤)}
 
@@ -1379,7 +1381,7 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと�
                 fid = 口.ファイルを置く(_親のid(親), 名, 中身, mime)
                 作った物[番[id(x)]] = fid
                 if 口.ファイルを読む(fid) != 中身:   # 置いた後に読み戻す（違えば止める＝残りに残す）
-                    raise drive口.版が違う(f"「{名}」を置いた後の読み戻しが合わない")
+                    raise drive口.版が違う("置いた file の読み戻しが合わない")
             elif s == "履歴へ動かす":
                 fid, 親 = c
                 口.移す(fid, _親のid(親))
@@ -1408,7 +1410,7 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと�
                         当てた.append(印(x) + "（既に書いてあった）")
                         continue
                     if 今の字 != [[_字(v) for v in r] for r in 書く前]:
-                        raise drive口.版が違う(f"{名}「{_タブの字(タブ)}」{セル} の今が ① で読んだ字と違う"
+                        raise drive口.版が違う(f"{セル} の今が ① で読んだ字と違う"
                                            "（別の窓か人が先に書いた＝書かない。今を読んで手順を組み直す）")
                 g = 格子[fid] if fid in 格子 else 格子[名]   # ① で読んだ格子（作ったシートは新しいタブの格子）
                 行, 列 = g[タブ]
@@ -1463,6 +1465,7 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと�
         except (Exception, KeyboardInterrupt) as e2:
             赤.append(f"書いた後の読み戻しも止まった: {type(e2).__name__}: {e2}")
         code, out = 止める(赤, 当てた, 残り())
+        out["止めた型"] = drive口.訳(e)   # 出してよい字（drive口.訳＝出してよい型の訳か型の名と状態の番号＝id・名を持たない）。赤 は生の字
         out["作った物"] = _作った物()
         if 当てた and _マスタの変更(写し):   # 一部だけ書けた時も戻す（戻し過ぎは次の回で埋まる）
             out["変更"] = _マスタの変更(写し)
