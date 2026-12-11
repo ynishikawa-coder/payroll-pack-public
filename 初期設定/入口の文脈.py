@@ -379,6 +379,9 @@ def 計算の入力(段の入力: dict, 集計の結果: dict) -> dict:
     for x in 集計の結果.get("日ごとの実働") or []:
         if x.get("日ごと"):
             out.setdefault((_社字(x["会社"]), str(x["NO"])), {})["委託.日ごとの実働"] = dict(x["日ごと"])
+    for x in 集計の結果.get("日の時間") or []:
+        if x.get("日ごと"):
+            out.setdefault((_社字(x["会社"]), str(x["NO"])), {})["日の時間"] = dict(x["日ごと"])
     return out
 
 
