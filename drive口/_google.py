@@ -22,10 +22,11 @@ _待って打ち直す状態 = (429, 500, 502, 503, 504)   # 打ちすぎ（429�
 
 
 def _つながりの赤か(e: BaseException) -> bool:
-    """状態の無い赤のうち、つながりが途中で切れた物（切れた管・相手が閉じた・時間切れ・TLS の途中の終わり）か。
-    長い命令（写しを作る の 1 時間の打ち続け）では使い回すつながりが切れる事がある＝5xx と同じ一時の落ちとして扱う。"""
+    """状態の無い赤のうち、つながりが途中で切れた物（切れた管・相手が閉じた・時間切れ・TLS の赤）か。
+    長い命令（写しを作る の 1 時間の打ち続け）では使い回すつながりが切れる事がある＝5xx と同じ一時の落ちとして扱う。
+    TLS の赤は型を分けない（途中の終わりも壊れた記録も同じ切れ・証明書の赤も枠の後の 1 回で元の赤を上げる）。"""
     import ssl
-    return isinstance(e, (ConnectionError, TimeoutError, ssl.SSLEOFError, ssl.SSLZeroReturnError))
+    return isinstance(e, (ConnectionError, TimeoutError, ssl.SSLError))
 _枠の戻る秒 = 60   # Sheets の 1 分の枠が戻るまでの秒。打ち直しは、最初の赤からこの秒を待った後の 1 回で終える
 _待つ上限 = 32   # 秒。1・2・4・8・16・32 と倍に延ばし、上限で頭打ち（倍の待ちが枠の残りを越える時は、枠の残りを待つ）
 _呼びの秒 = 30   # Google の頼み 1 つが答えるのを待つ秒（越えれば TimeoutError＝つながりの切れと同じに打ち直し、枠の秒に数える）
@@ -166,6 +167,10 @@ def _実行(req, *, 眠る=None, 二つできる=False, 書く=False, 枠: _分�
         except Exception as e:  # noqa: BLE001  googleapiclient の HttpError（resp.status を持つ）
             if _つながりの赤か(e):
                 待った += max(0.0, 時計() - 打ち始め)   # 答えを待った秒も枠の秒に数える
+                # 切れたつながりを捨てる（httplib2 は送る所で切れたつながりを持ち続ける＝次の頼みも同じ赤で落ちる）
+                閉じる = getattr(getattr(req, "http", None), "close", None)
+                if callable(閉じる):
+                    閉じる()
             try:
                 状態 = int(getattr(getattr(e, "resp", None), "status", None))
             except (TypeError, ValueError):

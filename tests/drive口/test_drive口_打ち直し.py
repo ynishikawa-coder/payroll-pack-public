@@ -1,5 +1,6 @@
 """drive口/_google.py の _実行: 429（打ちすぎ）・5xx は待って打ち直し、上限で頭打ち・1 分の枠が戻った後の 1 回で止まる。ほかの赤はすぐ上げる。
 本物の Google には触らない（頼みの作り物で照らす）。"""
+import ssl
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -125,17 +126,22 @@ def test_状態の無い赤も打ち直さず上げる():
     assert r.打った == 1
 
 
-@pytest.mark.parametrize("赤", [BrokenPipeError, ConnectionResetError, TimeoutError])
+@pytest.mark.parametrize("赤", [BrokenPipeError, ConnectionResetError, TimeoutError, ssl.SSLError, ssl.SSLEOFError])
 def test_つながりが途中で切れた赤は5xxと同じに打ち直し_二つできる頼みは打ち直さない(赤):
-    """長い命令（写しを作る）で使い回すつながりが切れても 1 回の切れで止まらない。届いたか分からないので二つできる頼みは上げる。"""
+    """長い命令（写しを作る）で使い回すつながりが切れても 1 回の切れで止まらない。届いたか分からないので二つできる頼みは上げる。
+    切れるたびに頼みのつながりを閉じる（切れたつながりを次の打ちで使い回さない・二つできる頼みも閉じてから上げる）。"""
     眠り = []
     r = _頼み([赤("作り物"), 赤("作り物")])
+    r.http = SimpleNamespace(閉じた=0)
+    r.http.close = lambda: setattr(r.http, "閉じた", r.http.閉じた + 1)
     assert _google._実行(r, 眠る=眠り.append, 乱=lambda: 0.5) == "済"
-    assert r.打った == 3 and 眠り == [1, 2]
+    assert r.打った == 3 and 眠り == [1, 2] and r.http.閉じた == 2
     r = _頼み([赤("作り物")])
+    r.http = SimpleNamespace(閉じた=0)
+    r.http.close = lambda: setattr(r.http, "閉じた", r.http.閉じた + 1)
     with pytest.raises(赤):
         _google._実行(r, 眠る=lambda s: None, 二つできる=True)
-    assert r.打った == 1
+    assert r.打った == 1 and r.http.閉じた == 1
 
 
 def test_答えない時は待った秒も数え_残りを言って止める():
