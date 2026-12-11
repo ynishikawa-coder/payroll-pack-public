@@ -51,8 +51,6 @@ def 格子たち(t: "qa.表") -> dict:
     if t.調べの記録:
         from 入口 import 調べの記録 as 調べ
         out["11_調べの記録"] = [調べ.見出し(), *([調べ.タブへ(r)[h] for h in 調べ.見出し()] for r in t.調べの記録)]
-    for f in t.振り分けたち:
-        out[qa.Driveのタブ("振り分け")].append(qa._行の値("振り分け", f))
     return out
 
 

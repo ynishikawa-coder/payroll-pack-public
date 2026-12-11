@@ -11,12 +11,12 @@ _s = importlib.util.spec_from_file_location("有給_支給月の字", _p)
 _s.loader.exec_module(有給)
 
 
-@pytest.mark.parametrize("字", ["2026.11支給", "2026-11", "2026/11", "2026年11月"])
+@pytest.mark.parametrize("字", ["2026.11支給", "2026-11", "２０２６．１１支給", "202611"])
 def test_受ける字は同じ月(字):
     assert 有給._月(字, "試験") == "2026-11"
 
 
-@pytest.mark.parametrize("字", ["", None, "来月", "2026.13支給"])
+@pytest.mark.parametrize("字", ["", None, "来月", "2026.13支給", "2026/11", "2026年11月"])   # 別の書き方は読み替えない
 def test_読めない字は止める(字):
     with pytest.raises(ValueError):
         有給._月(字, "試験")

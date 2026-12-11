@@ -11,7 +11,7 @@ _spec = importlib.util.spec_from_file_location("有給_揃えた日", ここ.par
 有給 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(有給)
 
-揃える, 初回は入社日 = 有給.揃える値
+揃える, 初回は入社日 = "揃えた日", "2回目から揃えた日"
 
 
 def _日たち(入社日, 初回は法の日):

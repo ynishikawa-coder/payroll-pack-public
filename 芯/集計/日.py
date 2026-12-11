@@ -11,6 +11,7 @@ from .形 import (足りない, 名と引く, 決まり, 法の線, 形の誤り
 from 芯 import 設定
 from 芯 import 払う休み
 from 芯 import 軸
+from 芯.字 import そろえる
 from 芯.形 import 区分を読む, 在れば
 
 勤務の日 = ("勤務", "休日勤務")
@@ -41,12 +42,11 @@ def 有給の半日を読む(v):
         return True
     if s == "使わない":
         return False
-    import re
-    import unicodedata
-    m = re.fullmatch(r"(\d{1,2}):([0-5]\d)", unicodedata.normalize("NFKC", s))
-    if not m:
-        raise 形の誤り(f"有給.半日 の形でない: {v!r}（使う・使わない か 1 日の時間を h:mm で書く。例 4:00）")
-    x = int(m.group(1)) * 60 + int(m.group(2))
+    from 芯 import 時間の字   # h:mm の読みの正本（写しを持たない）
+    try:
+        x = 時間の字.時刻の分(s)
+    except 時間の字.読めない時間の字:
+        raise 形の誤り(f"有給.半日 の形でない: {v!r}（使う・使わない か 1 日の時間を h:mm で書く。例 4:00）") from None
     if x <= 0:
         raise 形の誤り(f"有給.半日 の時間が 0:00: {v!r}（0:00 より長い時間を h:mm で書く）")
     return x
@@ -201,7 +201,7 @@ def 退勤の境の休憩(境たち, 退勤: int | None, 決: 決まり, 出勤:
         return 0, None, 0
     区分 = 区分を読む(決.引く("人.区分")) or frozenset()
     性別の名, 性別の値 = 名と引く(決, "人.性別")
-    性別 = 設定.性別の語().get(設定.揃える(性別の値))
+    性別 = 設定.性別の語().get(そろえる(性別の値))
     理由 = None
     if 性別 is None and any(b.性別 for b in 境たち):
         理由 = 設定.足りない訳の字(性別の名, "無い", 訳="時間.休憩の表 の退勤の境が性別で分かれる。性別の付いた境を引かずに数えた")
