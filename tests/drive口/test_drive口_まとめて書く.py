@@ -269,8 +269,21 @@ def test_記録は途中で書き出さず_終わりの1回で足して読み直
     assert 数["表へ足す"] == 1 and 数["表を読む"] == 1 and 口.待ちの数() == 0
     行たち = [r for i, x in d.物.items() if x.get("タブ", {}).get(drive口.書いた記録のタブ) is not None
             for r in d.表を読む(i, drive口.範囲(drive口.書いた記録のタブ))[1:]]
-    assert len(行たち) == 61 and 行たち[-1][5] == "表へまとめて書く" and "範囲たち" in 行たち[-1][7]
-    assert "61" not in 行たち[-1][7].replace(_範囲(61), "")   # 値は記録に書かない（範囲の字だけ）
+    assert len(行たち) == 61 and 行たち[-1][5] == "表へまとめて書く" and 行たち[-1][7].endswith("範囲の数 1")
+    assert "61" not in 行たち[-1][7]   # 値も範囲も記録に書かない（数だけ）
+
+
+def test_まとめ書きの記録は範囲の数だけ_セルの上限を越えない():
+    d = 作り物のDrive()
+    根 = d.根を作る()
+    s = d.シートを作る(根, "作り物の表", ["タブ"])
+    口 = drive口.記録する口(d, "道具/作り物.py")
+    口.根を決める(根)
+    口.表へまとめて書く(s, [(drive口.範囲("タブ", f"{drive口.列の字(c)}{r}"), [["x"]]) for c in range(1, 7) for r in range(1, 1001)])
+    口.書き出す()
+    行 = [r for i, x in d.物.items() if x.get("タブ", {}).get(drive口.書いた記録のタブ) is not None
+          for r in d.表を読む(i, drive口.範囲(drive口.書いた記録のタブ))[1:]][-1]
+    assert 行[7].endswith("範囲の数 6000") and max(len(str(c)) for c in 行) < 50000
 
 
 def test_書き出しの読み直しで見えなければ待ちを残して止める(monkeypatch):

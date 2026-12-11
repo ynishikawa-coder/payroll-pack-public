@@ -547,10 +547,11 @@ def _記録の所(操作: str, args: tuple, kw: dict, 返り) -> tuple[str, str]
     except (TypeError, AttributeError):
         引数 = {str(i): a for i, a in enumerate(args)} | dict(kw)
     並び = [(k, v) for k, v in 引数.items() if k not in _記録に書かない引数]
-    if isinstance(引数.get("書く"), (list, tuple)):   # まとめ書き: 値は書かず範囲の字だけ
-        並び.append(("範囲たち", [x[0] for x in 引数["書く"] if isinstance(x, (list, tuple)) and x]))
-    if isinstance(引数.get("行たち"), (list, tuple)):   # まとめ消し: 読んだ行は書かず行番号だけ
-        並び.append(("行番号たち", [x[0] for x in 引数["行たち"] if isinstance(x, (list, tuple)) and x]))
+    # まとめ書き・まとめ消しは数だけ（範囲・行番号を並べると 1 つのセルが Sheets の上限 5 万字を越え、記録が書けない）
+    if isinstance(引数.get("書く"), (list, tuple)):
+        並び.append(("範囲の数", len(引数["書く"])))
+    if isinstance(引数.get("行たち"), (list, tuple)):
+        並び.append(("行の数", len(引数["行たち"])))
     ids = [str(v) for k, v in 並び if k.endswith("id")]
     file = 返り if 操作 in _作る操作 and isinstance(返り, str) else (ids[0] if ids else "")
     # 範囲は名と範囲の字だけ（Drive の id を入れない＝口の一覧.md の決まり）。file の欄だけが id（点検が版の履歴と突き合わせる）
