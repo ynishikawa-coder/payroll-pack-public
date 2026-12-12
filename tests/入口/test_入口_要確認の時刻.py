@@ -69,4 +69,6 @@ def test_カードの月のメモは最後の日の原本の時間へ():
     r = AIの読み.PDFタイムカード([カード], 作.文脈())
     A = {a["日付"]: a for a in r.日 if a["NO"] == "1" and a["原本の時間"]}
     assert A["2026-11-03"]["原本の時間"] == "夜休憩の回数=3"
-    assert any("月のメモ 読めない 三回" in a["備考"] for a in r.日 if a["NO"] == "1")
+    # 数でない値は日に当てない（論点 G）: その人の日付の無い要確認 1 つで、日の 備考 には載せない
+    assert any("読めない 三回" in x for x in _理由(r, "1", ""))
+    assert not any("三回" in a["備考"] for a in r.日 if a["NO"] == "1")

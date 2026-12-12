@@ -65,7 +65,8 @@ def 分(v) -> Fraction | None:
     raise 読めない時間の字(f"時間の字として読めない: {v!r}（{書き方}）")
 
 
-_時刻 = re.compile(r"(-?)(\d+):([0-5]\d)(?::00)?")
+時刻の形 = r"\d+:[0-5]\d(?::00)?"   # h:mm の形の正本（芯/設定 の 休憩の表 の字の中の h:mm もこれで探す＝写しを持たない）
+_時刻 = re.compile(r"(-?)(" + 時刻の形 + ")")
 
 
 def 時刻の分(v, 負も: bool = False) -> int:
@@ -77,8 +78,20 @@ def 時刻の分(v, 負も: bool = False) -> int:
     m = _時刻.fullmatch(s)
     if not m or (m.group(1) and not 負も):
         raise 読めない時間の字(f"時刻の形でない（h:mm）: {v!r}")
-    x = int(m.group(2)) * 60 + int(m.group(3))
+    時, 分の字 = m.group(2).split(":")[:2]
+    x = int(時) * 60 + int(分の字)
     return -x if m.group(1) else x
+
+
+def 時刻の字を照らす(v, 負も: bool = False) -> tuple[int | None, str]:
+    """h:mm の照らし（例外を投げない形）。通る時 (0:00 からの分, "")／空は (None, "")＝無い／外れは (None, 訳)。
+    読みは `時刻の分` の 1 つ（h は何桁でもよい＝`7:20` も通す・秒は `:00` だけ）。初期設定 が 選べる値の外の返り に包む口。"""
+    if 空か(v):
+        return None, ""
+    try:
+        return 時刻の分(v, 負も), ""
+    except 読めない時間の字 as e:
+        return None, str(e)
 
 
 def 時間(v) -> Fraction | None:

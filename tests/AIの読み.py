@@ -213,7 +213,8 @@ def 表の人(表: dict, 時間数の語: str = "", 書き方: str = "分") -> l
         if n not in 人:
             人[n], 順 = [], 順 + [n]
         人[n].append(r)
-    誰の = {k: 口.名の出た人(k, 順) for k in メモ}
+    # 誰の事かを決めるのは AI（論点 G）。この作り物の手は、字に表記が出る人・出なければ表の全員のメモとして渡す
+    誰の = {k: [n for n in 順 if n and n in k] or list(順) for k in メモ}
     out = []
     for n in 順:
         p = {"勤怠の表記": n, "原本の名前": 表.get("原本の名前", ""), "日": 日たち(人[n])}

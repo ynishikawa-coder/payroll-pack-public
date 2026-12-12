@@ -165,6 +165,8 @@ def 締めた勤怠の取り込み(締めた勤怠: dict[str, dict[str, Decimal]
         try:
             時間の書き方を読む(時間の書き方)
         except ValueError as e:
+            if getattr(e, "返り", None) is not None:
+                raise   # 選べる値の外＝返り（選べる値の外の返り）を持ったまま呼ぶ側（LLM）へ返す（訳を包み直して返りを落とさない）
             raise ValueError(f"分の欄 {'・'.join(分の欄)} を書くのに 時間の書き方 が使えない: {e}") from None
     人 = _締めた勤怠を読む(締めた勤怠, 支給月)
     外す = {str(x) for x in 渡さない人}

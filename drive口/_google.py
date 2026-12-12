@@ -395,9 +395,10 @@ class Googleの口:
         while True:
             r = self._打つ(self._d.files().list(
                 q=f"'{_引用(フォルダid)}' in parents and trashed = false",
-                fields="nextPageToken, files(id, name, mimeType)", pageSize=1000, pageToken=token,
+                fields="nextPageToken, files(id, name, mimeType, createdTime)", pageSize=1000, pageToken=token,
                 includeItemsFromAllDrives=True, **_全部のドライブ))
-            out += [{"id": f["id"], "name": f["name"], "mimeType": f["mimeType"]} for f in r.get("files", [])]
+            out += [{"id": f["id"], "name": f["name"], "mimeType": f["mimeType"], "createdTime": f.get("createdTime", "")}
+                    for f in r.get("files", [])]
             token = r.get("nextPageToken")
             if not token:
                 return out

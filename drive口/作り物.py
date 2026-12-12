@@ -80,6 +80,7 @@ class 作り物のDrive:
 
     def __init__(self) -> None:
         self._番号 = itertools.count(1)
+        self._作った順 = itertools.count(1)   # createdTime の元（作った順に増える）
         self.物: dict[str, dict] = {}  # id → {"id","name","mimeType","親","版","中身" or "タブ"}
         self.版の履歴: dict[str, list[dict]] = {}  # id → [{"いつ","誰"}]（作る・変えるたびに 1 つ・実の revisions と同じ形）
         self.誰 = "作り物の道具"   # 版の履歴の「誰」（試験が人の手の書き込みを作る時に替える）
@@ -88,6 +89,12 @@ class 作り物のDrive:
     # 試験で組む時の手伝い
     def _新しいid(self) -> str:
         return f"作り物-{next(self._番号)}"
+
+    def _作った時(self) -> str:
+        """作った順に増える ISO の時刻の字（実の Drive の createdTime と同じ形・字の順＝作った順）。"""
+        from datetime import datetime, timedelta, timezone
+        n = next(self._作った順)
+        return (datetime(2000, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
     def 根を作る(self, 名: str = "根", *, 共有ドライブ: bool = False) -> str:
         """親の無い根（共有ドライブ=True は共有ドライブの頭＝親を読む の ドライブ が自分の id・既定はマイドライブの根＝ドライブ None）。"""
@@ -108,7 +115,7 @@ class 作り物のDrive:
         if 親id not in self.物:
             raise 見つからない("親が無い")
         i = self._新しいid()
-        self.物[i] = {"id": i, "name": 名, "mimeType": mime, "親": 親id, "版": 1, **他}
+        self.物[i] = {"id": i, "name": 名, "mimeType": mime, "親": 親id, "版": 1, "createdTime": self._作った時(), **他}
         self._履歴を足す(i)
         return i
 
@@ -148,7 +155,7 @@ class 作り物のDrive:
 
     # Drive口
     def 子を並べる(self, フォルダid: str) -> list[dict]:
-        return [{"id": x["id"], "name": x["name"], "mimeType": x["mimeType"]}
+        return [{"id": x["id"], "name": x["name"], "mimeType": x["mimeType"], "createdTime": x.get("createdTime", "")}
                 for x in self.物.values() if x["親"] == フォルダid]
 
     def 名で引く(self, 親id: str, 名: str) -> dict | None:

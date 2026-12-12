@@ -17,7 +17,7 @@ from typing import Protocol, runtime_checkable
 
 @runtime_checkable
 class Drive口(Protocol):
-    def 子を並べる(self, フォルダid: str) -> list[dict]: ...  # {"id","name","mimeType"}
+    def 子を並べる(self, フォルダid: str) -> list[dict]: ...  # {"id","name","mimeType","createdTime"}（createdTime＝作った時の ISO の字・字の順＝作った順）
     def 名で引く(self, 親id: str, 名: str) -> dict | None: ...  # 子の 1 つ（無ければ None・2 つ以上なら LookupError）
     def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False) -> list[list[str]]: ...  # A1 記法。式で=True は計算結果でなくセルの式を読む
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None: ...  # 読んだ版＝版を読む の返り（違えば 版が違う で書かずに止める）

@@ -209,14 +209,28 @@ def test_前の番号の形が残れば赤(tmp_path):
 
 
 _AI_の枝 = re.compile(r"^claude/(\d{8}-.+)$")
+_話題のある名 = re.compile(r"^\d{8}-.+$")
+
+
+def 仕事の根(名: str) -> str | None:
+    """<YYYYMMDD>-<話題>-<段> の最後の段を外した <YYYYMMDD>-<話題>（話題が残らない名は根を持たない）。
+    段に分けた仕事（親の枝 …-hub と段の枝 …-1a）は、段の断片をこの根の下の名で足し、親の枝で束ねる。"""
+    根_ = 名.rsplit("-", 1)[0] if "-" in 名 else ""
+    return 根_ if _話題のある名.match(根_) else None
 
 
 def 枝の名と違う断片(枝: str, 足した: list[str]) -> list[str]:
-    """AI の窓の枝 claude/<YYYYMMDD>-<話題> で足した断片が <YYYYMMDD>-<話題>.txt でなければ、その path（人の枝は見ない）。"""
+    """AI の窓の枝 claude/<YYYYMMDD>-<話題> で足した断片が <YYYYMMDD>-<話題>.txt でも、その枝の仕事の根の下の名
+    （<根>-<段>.txt）でもなければ、その path（人の枝は見ない）。"""
     m = _AI_の枝.match(枝 or "")
     if not m:
         return []
-    return [p for p in 足した if p.startswith("CHANGELOG.d/") and p.endswith(".txt") and p != f"CHANGELOG.d/{m.group(1)}.txt"]
+    根_ = 仕事の根(m.group(1))
+
+    def 合う(p: str) -> bool:
+        名 = p.removeprefix("CHANGELOG.d/").removesuffix(".txt")
+        return 名 == m.group(1) or (根_ is not None and 仕事の根(名) == 根_)
+    return [p for p in 足した if p.startswith("CHANGELOG.d/") and p.endswith(".txt") and not 合う(p)]
 
 
 def _足した断片() -> list[str] | None:
@@ -249,6 +263,14 @@ def test_枝の名と違う断片を見つけられる():
     assert 枝の名と違う断片("claude/20990101-sakumono", ["CHANGELOG.d/20990101-sakumono.txt"]) == []
     assert 枝の名と違う断片("claude/20990101-sakumono", ["CHANGELOG.d/20990101-hoka.txt"]) == ["CHANGELOG.d/20990101-hoka.txt"]
     assert 枝の名と違う断片("人の枝", ["CHANGELOG.d/20990101-hoka.txt"]) == []
+    # 段に分けた仕事: 親の枝（…-hub）は同じ仕事の根の段の断片を束ねてよい。根の違う断片・段の下をさらに掘った名は通さない。
+    束ね = ["CHANGELOG.d/20990101-sakumono-9dan-1a.txt", "CHANGELOG.d/20990101-sakumono-9dan-7.txt"]
+    assert 枝の名と違う断片("claude/20990101-sakumono-9dan-hub", 束ね) == []
+    assert 枝の名と違う断片("claude/20990101-sakumono-9dan-1a", ["CHANGELOG.d/20990101-sakumono-9dan-1a.txt"]) == []
+    assert 枝の名と違う断片("claude/20990101-sakumono-9dan-hub", ["CHANGELOG.d/20990101-hoka-9dan-0.txt"]) == ["CHANGELOG.d/20990101-hoka-9dan-0.txt"]
+    assert 枝の名と違う断片("claude/20990101-sakumono-9dan-hub", ["CHANGELOG.d/20990101-sakumono.txt"]) == ["CHANGELOG.d/20990101-sakumono.txt"]
+    assert 枝の名と違う断片("claude/20990101-sakumono-9dan-hub", ["CHANGELOG.d/20990101-sakumono-9dan-1-x.txt"]) == ["CHANGELOG.d/20990101-sakumono-9dan-1-x.txt"]
+    assert 仕事の根("20990101-sakumono") is None   # 話題 1 つの枝は根を持たず、名がそのまま一致する物だけ通る
     assert 呼び口を変えたのに_changelog_が無い(["tests/有給/test_x.py", "docs/a.md"]) == []
 
 
