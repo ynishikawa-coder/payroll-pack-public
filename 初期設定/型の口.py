@@ -55,6 +55,12 @@ def 項目たち() -> list[dict]:
     return json.loads((ここ / "項目.json").read_text(encoding="utf-8"))["項目"]
 
 
+def 移した名() -> dict[str, str]:
+    """消した項目の名 → 値を移す先の今の項目（正本は 項目.json の 移した名 の 1 か所）。"""
+    d = json.loads((ここ / "項目.json").read_text(encoding="utf-8"))["移した名"]
+    return {k: v for k, v in d.items() if k != "説明"}
+
+
 def 項目(名: str) -> dict:
     for it in 項目たち():
         if it["項目"] == 名:
