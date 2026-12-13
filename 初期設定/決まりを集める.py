@@ -81,14 +81,6 @@ def _辞書() -> dict:
     return {it["項目"]: it for it in 口.項目たち()}
 
 
-def 読み(v):
-    """選べる値の語を空白と後ろの括弧を除いて読む（`4 週 4 休（起算日つき）` と `4週4休` を同じに。芯/集計 の読みと同じ）。"""
-    if v is None:
-        return None
-    s = "".join(str(v).split())
-    return s.split("（", 1)[0] if s.endswith("）") and not s.startswith("（") else s
-
-
 def _事務所の値(入力: dict) -> dict:
     rows = 段.行たち(入力.get("事務所") or ())
     if not rows:
@@ -108,49 +100,31 @@ def 効く値(名: str, 入力: dict):
     return None
 
 
-def _条件たち(it: dict) -> list[dict]:
-    """要る時 → 条件の並び（1 つの {項目, 値} か、その並び＝全部を満たす時に要る）。"""
-    要る = it.get("要る時")
-    return [] if not 要る else [要る] if isinstance(要る, dict) else list(要る)
+def _値の組たち(入力: dict) -> list[dict]:
+    """要るかを読む値の組: 人ごとの値（`_人の値`＝会社 → 勤務の型 → 人）。人の行が無ければ 勤務の型ごと（会社 → 勤務の型）、
+    型の行も無ければ会社の値 1 つ。"""
+    人 = [v for _, v in _人の値(入力)]
+    if 人:
+        return 人
+    会社 = {k: (x["値"] if isinstance(x, dict) and "値" in x else x) for k, x in (入力.get("会社の値") or {}).items()}
+    return [{**会社, **段.空を除いて重ねる({"勤務の型": r})} for r in 入力.get("勤務の型") or ()] or [会社]
 
 
-def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = False, 見た: frozenset = frozenset()):
-    if "どれか" in 要る:   # {"どれか": [条件…]}＝1 つでも満たせば要る
-        答え = [_条件を満たすか(c, 入力, 芯の条件=芯の条件, 見た=見た) for c in 要る["どれか"]]
-        return True if True in 答え else (None if None in 答え else False)
-    if "部品" in 要る:   # 人の給与の部品で言う条件（芯/設定.部品で満たすか）: 人の行の 1 人でも当たれば要る・読めない区分が在れば決まらない
-        答え = [_芯の設定.部品で満たすか(要る, r.get(要る["項目"])) for r in 入力.get("人") or ()]
-        # 人の行がまだ無い会社は聞く（区分の空と同じ＝今までどおり。人.区分 は会社の 1 問にならず、待たせると聞く所が無くなる）
-        return True if True in 答え or not 答え else (None if None in 答え else False)
-    読む = (lambda v: _芯の設定.条件の値(要る["項目"], v)) if 芯の条件 else (lambda v: 読み(_芯の設定.JSONの形(v)))
-    値たち = {読む(効く値(要る["項目"], 入力))}
-    for 段名 in ("勤務の型", "人"):
-        for r in 入力.get(段名) or ():
-            値たち.add(読む(r.get(要る["項目"])))
-    値たち -= {None, ""}
-    if not 値たち:
-        # 条件の項目が空でも、その項目がこの会社の誰にも要らない（要るか False）なら、その値で決まる名も要らない
-        # （芯/設定.要るか と同じ辿り方＝要る時の表 1 つを辿る。例 委託だけの会社の 時間.月の所定時間）
-        項目の行 = _辞書().get(要る["項目"])
-        return False if 項目の行 and 要るか(項目の行, 入力, 見た) is False else None
-    return bool(値たち & {読む(v) for v in 要る["値"]})
-
-
-def 要るか(it: dict, 入力: dict, 見た: frozenset = frozenset()):
-    """要る時 の条件 → True（要る）／False（要らない）／None（条件の値がまだどこにも無い＝決まってから要るかが決まる）。
-    条件が並ぶ時は全部を満たす時に要る（1 つでも外れれば False・外れが無く値の無い条件があれば None）。
-    条件の項目の値が無く、その項目そのものが要らない時は False（要る時を辿る＝芯/設定.要るか と同じ線）。
-    会社の段の答え（誰か 1 人にでも要れば要る）。人ごとの答えは `要る人` が 芯/設定.要るか で出す。"""
+def 要るか(it: dict, 入力: dict):
+    """名が会社の誰か 1 人にでも要るか → True（要る）／False（誰にも要らない）／None（要るか決まらない人が居る＝条件の値がまだ無い）。
+    人ごとの答えは 芯/設定.要るか（要る時の表 1 つ）。会社の答えは人ごとの答えを「誰かが要る」でまとめる（評価を写さない）。
+    人の行がまだ無い会社は 給与の部品 の条件で待たず聞く（人.区分 は会社の 1 問にならず、待たせると聞く所が無くなる）。"""
     名 = it.get("項目")
-    if 名 in 見た:
-        return None   # 要る時が輪になる（表の書き違い）＝決まらない側＝聞く側
-    見た = 見た | {名}
-    答え = [_条件を満たすか(要る, 入力, 見た=見た) for 要る in _条件たち(it)]
-    if False in 答え:
+    組 = _値の組たち(入力)
+    答え = [_芯の設定.要るか(名, v) for v in 組]
+    if True in 答え:
+        return True
+    if None not in 答え:
         return False
-    if 名 and False in (_条件を満たすか(要る, 入力, 芯の条件=True, 見た=見た) for 要る in _芯の設定.要る時(名)):
-        return False   # 芯の表の 要る時（正本）で会社の決まりに当たらないと分かった名は聞かない。分からない間は聞く（止める側）
-    return None if None in 答え else True
+    if not _人の値(入力) and all("部品" in c for v in 組 for c in _芯の設定.要る時(名)
+                                if _芯の設定._条件を満たすか(c, v) is None):
+        return True
+    return None
 
 
 def _人の値(入力: dict) -> list[tuple[str, dict]]:
@@ -170,28 +144,16 @@ def _人の値(入力: dict) -> list[tuple[str, dict]]:
 
 
 def 要る人(名: str, 入力: dict) -> list[str] | None:
-    """名がその人に要るか（芯/設定.要るか＝要る時の表 1 つ）が False でない人の NO の並び。人の行が無ければ None（人で絞れない）。
-    項目.json だけに要る時を持つ名（芯の表に無い名）も、同じ条件を人の値で読む。"""
+    """名がその人に要るか（芯/設定.要るか＝要る時の表 1 つ）が False でない人の NO の並び。人の行が無ければ None（人で絞れない）。"""
     人 = _人の値(入力)
     if not 人:
         return None
-    it = _辞書().get(名) or {}
-    条件 = _芯の設定.要る時(名) if 名 in _芯の表() else _条件たち(it)
-
-    def 要らない(v):
-        if 名 in _芯の表():
-            return _芯の設定.要るか(名, v) is False
-        答え = [_芯の設定._条件を満たすか(c, v) for c in 条件]
-        return False in 答え
-    return [NO for NO, v in 人 if not 要らない(v)]
+    return [NO for NO, v in 人 if _芯の設定.要るか(名, v) is not False]
 
 
 def 待つ条件の項目(it: dict, 入力: dict) -> str:
-    """要るか が None の名の、まだ値の無い最初の条件の項目。"""
-    def 項目たち(要る):
-        return [x for c in 要る["どれか"] for x in 項目たち(c)] if "どれか" in 要る else [要る]
-    return next(c["項目"] for 要る in _条件たち(it) if _条件を満たすか(要る, 入力) is None
-                for c in 項目たち(要る) if _条件を満たすか(c, 入力) is None)
+    """要るか が None の名の、まだ値の無い最初の条件の項目（芯/設定.待つ条件の項目 を値の組の順に読む）。"""
+    return next(x for v in _値の組たち(入力) for x in _芯の設定.待つ条件の項目(it["項目"], v))
 
 
 def _下の段で揃う(it: dict, 入力: dict) -> bool:
@@ -441,10 +403,10 @@ def _値の誤り(名: str, v) -> str | None:
     if 段.空(v):
         return None
     try:
-        段.セルを読む(名, v)
+        x = 段.セルを読む(名, v)
     except 段.読めないセル as e:
         return f"の値「{v}」が読めない（{e.書き方 or e.訳}）"
-    t = 段.セルの誤り(名, v)
+    t = 段.読んだセルの誤り(名, x)
     return f"の値「{v}」が読めない（{t}）" if t else None
 
 

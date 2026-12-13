@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from 入口 import 口, 決まった形
 from 芯.字 import 会社の照らし字, 同じ会社か  # (会社の照らしの正本)
+from 芯.字 import 落とした字 as _字
 
 移行 = "移行"   # 原本の種別の語（型.json の「原本の種別」の 種類 に在る。無ければ読み込みで止まる）
 if 移行 not in 口.原本の種別たち:
@@ -24,9 +25,6 @@ if 移行 not in 口.原本の種別たち:
 class 移行の誤り(ValueError):
     """渡した移行の勤怠が決まった形・確かめ済みでない（訳を持つ）。"""
 
-
-def _字(v) -> str:
-    return "" if v is None else str(v).strip()
 
 
 def _行たち(表, 列: list[str], 何: str) -> list[dict]:

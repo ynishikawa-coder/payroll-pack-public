@@ -18,6 +18,7 @@ if str(ここ.parent) not in sys.path:
 
 from 初期設定 import 型の口 as 口  # noqa: E402
 from 入口 import 調べの記録 as 記録  # noqa: E402
+from 芯.字 import 字にする as _字  # noqa: E402
 
 シート = "質問と回答"
 問いのタブ = ("1_問い", "問い")
@@ -32,9 +33,6 @@ from 入口 import 調べの記録 as 記録  # noqa: E402
 
 
 # --- 読む ---------------------------------------------------------------------------------------------------------
-
-def _字(v) -> str:
-    return "" if v is None else str(v)
 
 
 def _格子(本: dict, 名たち) -> list:

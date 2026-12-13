@@ -34,7 +34,7 @@ from 月次.口の入口 import 拒む  # noqa: E402
 from 月次 import 締めの関所 as 関  # noqa: E402  締まった勤怠の見出し・締めた の字の正本
 from 芯 import 支給月の字  # noqa: E402  支給月の字の読み書きの正本
 from 芯.字 import 同じ会社か  # noqa: E402  会社の照らしの正本
-from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
+from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
 
 日本時間 = timezone(timedelta(hours=9))
 目安の人数, 目安の分 = 25, 30   # 条件 5: 25 人あたり 30 分で締める
@@ -51,9 +51,6 @@ def _数(v) -> Decimal | None:
     except InvalidOperation:
         return None
 
-
-def _字(v) -> str:
-    return _値の字(v).strip()   # 升の字の読みの正本は 台帳の形.値の字
 
 
 def _前の締めた人(前の締まった勤怠, 会社: str, 前の月) -> tuple[dict[str, dict], bool]:

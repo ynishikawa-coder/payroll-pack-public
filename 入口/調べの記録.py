@@ -19,6 +19,7 @@ import re
 from 初期設定 import 型の口   # 本とタブの名は型の 1 か所（入口の中の読み方は 入口/口.py と同じこの 1 つ）
 from 芯 import 調べの記録 as 芯の記録
 from 芯.字 import 会社の照らし字
+from 芯.字 import 落とした字 as _字
 
 月の区切り = ","
 _月の形 = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
@@ -36,9 +37,6 @@ def 見出し() -> list[str]:
     換 = _読み替え()
     return [換.get(c, c) for c in 芯の記録.列たち]
 
-
-def _字(v) -> str:
-    return "" if v is None else str(v).strip()
 
 
 def 月を読む(セル) -> tuple[list[str], list[str]]:

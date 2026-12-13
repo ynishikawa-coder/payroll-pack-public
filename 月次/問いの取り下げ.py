@@ -50,7 +50,7 @@ if str(根) not in sys.path:
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 from 入口.口 import 読んだ時刻の確認か  # noqa: E402  (読んだ時刻の確認の問いの見分けは入口の 1 か所・K19)
 from 初期設定 import 型の口  # noqa: E402  (Drive の名の正本)
-from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
+from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
 
 
 def _読み込む(名: str, path: Path):
@@ -110,9 +110,6 @@ def 訳を読む(訳) -> tuple[str, str, str]:
                         f"（ほかの訳なら種類 {選べる} から選ぶ）")
     return "", 補足, f"取り下げの訳「{s}」の種類が {選べる} のどれでもない（`<種類>` か `<種類>：<補足>` で渡す）"
 
-
-def _字(v) -> str:
-    return _値の字(v).strip()   # 升の字の読みの正本は 台帳の形.値の字
 
 
 def _鍵(番号) -> str:

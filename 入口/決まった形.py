@@ -30,6 +30,7 @@ from decimal import Decimal, InvalidOperation
 
 from . import 口
 from 芯.時間の字 import 整数の分, 読めない時間の字
+from 芯.字 import 落とした字 as _字
 
 from .口 import 日の材料, 分, 外の値, 時刻, 日の種類たち, 行の組みの型, 長すぎる日またぎ
 
@@ -100,9 +101,6 @@ def 日またぎの照らし(長さたち, 勤務の型: str, 文脈) -> list[st
     線 = 日またぎの線(勤務の型, 文脈)
     return [f"{名}を日またぎと読むと {時刻(長さ)} になる（長すぎる・線 {時刻(線)}）" for 名, 長さ in 長さたち if 長さ > 線]
 
-
-def _字(v) -> str:
-    return str(v if v is not None else "").strip()
 
 
 def _長さ(v) -> int | None:
