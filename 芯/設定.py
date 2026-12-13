@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import importlib
 import json
 import re
 from dataclasses import dataclass
@@ -143,46 +144,34 @@ def 種(e: dict) -> str:
     return x
 
 
+# 芯/設定の表.json が `芯.<module>:<名>` で指せる module の並び（式の登録 と 読み手 の 1 つの表）。
+# module は字で書く（芯の境 の照らしが import の名を字で読めるように。式の file を足したらここに 1 行足す）。
+# 計算・集計が先に 設定 を読むので、引く時に読む。
+_芯の置き場 = {
+    "芯.式の語": lambda: importlib.import_module("芯.式の語"),
+    "芯.形": lambda: importlib.import_module("芯.形"),
+    "芯.暦": lambda: importlib.import_module("芯.暦"),
+    "芯.引く口": lambda: importlib.import_module("芯.引く口"),
+    "芯.払う休み": lambda: importlib.import_module("芯.払う休み"),
+    "芯.計算.支給控除": lambda: importlib.import_module("芯.計算.支給控除"),
+    "芯.計算.委託": lambda: importlib.import_module("芯.計算.委託"),
+    "芯.計算.平均賃金": lambda: importlib.import_module("芯.計算.平均賃金"),
+    "芯.計算.賞与": lambda: importlib.import_module("芯.計算.賞与"),
+    "芯.集計.月": lambda: importlib.import_module("芯.集計.月"),
+    "芯.集計.日": lambda: importlib.import_module("芯.集計.日"),
+}
+
+
 def _登録を引く(名: str, 登録: str):
     """`芯.<module>:<名>`（芯/計算 の物は `芯.計算.<module>:<名>`・計算と集計が共有する 芯の根の物は `芯.<module>:<名>`。読み手 と同じ書き方）→ その物。
-    下の並びに無い module・無い名は ValueError（開発の穴）。
-    module は字で書いた並びから引く（芯の境 の照らしが import の名を字で読めるように。式の file を足したらここに 1 行足す）。
-    計算のやり方の語の並びは 芯/式の語.py の 1 つ（import を持たない芯の根の file＝読んでも 芯/計算 を読み込まない）。
-    前の 9 つの `芯.計算.<…>の式` と前の置き場 `芯.計算.式の語` の名で書いた登録もそこを指す（名は見出し）。"""
-    import importlib
-    式の語 = importlib.import_module("芯.式の語")
-    並び = {  # 計算が先に 設定 を読むので、引く時に読む
-        "芯.式の語": lambda: 式の語,
-        "芯.計算.式の語": lambda: 式の語,
-        "芯.計算.休みの式": lambda: 式の語,
-        "芯.計算.平均賃金": lambda: importlib.import_module("芯.計算.平均賃金"),
-        "芯.引く口": lambda: importlib.import_module("芯.引く口"),
-        "芯.計算.割増の式": lambda: 式の語,
-        "芯.計算.委託": lambda: importlib.import_module("芯.計算.委託"),
-        "芯.計算.委託の式": lambda: 式の語,
-        "芯.形": lambda: importlib.import_module("芯.形"),
-        "芯.計算.支払の式": lambda: 式の語,
-        "芯.計算.支給控除": lambda: importlib.import_module("芯.計算.支給控除"),
-        "芯.払う休み": lambda: importlib.import_module("芯.払う休み"),
-        "芯.計算.日割の式": lambda: 式の語,
-        "芯.計算.時間の式": lambda: 式の語,
-        "芯.暦": lambda: importlib.import_module("芯.暦"),
-        "芯.計算.欠勤の式": lambda: 式の語,
-        "芯.計算.社保の式": lambda: 式の語,
-        "芯.計算.端数の式": lambda: 式の語,
-        "芯.計算.賞与": lambda: importlib.import_module("芯.計算.賞与"),
-        # 前の置き場（芯/計算 から芯の根へ移した）の名で書いた登録も同じ物を指す
-        "芯.計算.引く口": lambda: importlib.import_module("芯.引く口"),
-        "芯.計算.形": lambda: importlib.import_module("芯.形"),
-        "芯.計算.払う休み": lambda: importlib.import_module("芯.払う休み"),
-        "芯.計算.暦": lambda: importlib.import_module("芯.暦"),
-    }
+    `_芯の置き場` に無い module・無い名は ValueError（開発の穴）。
+    計算のやり方の語の並びは 芯/式の語.py の 1 つ（import を持たない芯の根の file＝読んでも 芯/計算 を読み込まない）。"""
     m, _, f = str(登録 or "").partition(":")
     if not m.startswith("芯.") or not m[len("芯."):] or not f:
         raise ValueError(f"{名} の 式の登録「{登録}」は 芯.<module>:<名> の形でない（芯/設定の表.json）")
-    if m not in 並び:
+    if m not in _芯の置き場:
         raise ValueError(f"{名} の 式の登録「{登録}」の module が 式の並び に無い（芯/設定の表.json）")
-    mod = 並び[m]()
+    mod = _芯の置き場[m]()
     if not hasattr(mod, f):
         raise ValueError(f"{名} の 式の登録「{登録}」が その module に無い（読み替えられない計算のやり方＝開発の穴。パックを直さずに止め、決まり「計算」の 3 択をオーナーに聞く）")
     return getattr(mod, f)
@@ -912,15 +901,10 @@ def 芯の外の形() -> dict:
 
 def 読み手(e: dict):
     """表の行の `読み手`（`芯.<module>:<関数>`）→ その関数。値 → 読めた形か None。芯の中の関数だけ（計算が読むのと同じ 1 つを指す）。"""
-    from 芯.計算 import 支給控除, 委託   # 計算が先に 設定 を読むので、ここで読む
-    from 芯 import 形 as 計の形, 暦, 引く口
-    from 芯.集計 import 月, 日
     m, _, f = str(e["読み手"]).partition(":")
-    置き場 = {"芯.形": 計の形, "芯.計算.支給控除": 支給控除, "芯.暦": 暦,
-            "芯.計算.委託": 委託, "芯.引く口": 引く口, "芯.集計.月": 月, "芯.集計.日": 日}
-    if m not in 置き場 or not callable(getattr(置き場[m], f, None)):
+    if m not in _芯の置き場 or not callable(getattr(_芯の置き場[m](), f, None)):
         raise ValueError(f"{e['名']} の 読み手「{e['読み手']}」は 芯/設定.py の 読み手 が知る 芯.<module>:<関数> でない")
-    return getattr(置き場[m], f)
+    return getattr(_芯の置き場[m](), f)
 
 
 def _JSONの字を読む(v):

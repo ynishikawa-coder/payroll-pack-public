@@ -51,7 +51,7 @@ def test_取り込みの赤は締めを止めない():
 
 def test_委託の答え待ちは締めの問いで聞く():
     源 = inspect.getsource(月次._締めの取り込み)
-    assert "_委託を載せるかの仮(" in 源 and '"会社の問い"' in 源 and '"仕事": "締め"' in 源
+    assert "_委託を載せるかの止め(" in 源 and '"会社の問い"' in 源 and '"仕事": "締め"' in 源
 
 
 def test_締めた人は取り込みか訳つきで返る():

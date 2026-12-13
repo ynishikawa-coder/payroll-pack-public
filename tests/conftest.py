@@ -65,8 +65,8 @@ def pytest_runtest_makereport(item, call):
 def 丸めを確かめた会社(request, monkeypatch):
     if request.node.get_closest_marker("丸めの根拠を見る"):
         return
-    from 初期設定 import 段の解決   # 段の解決のどの写しも 正の module の 丸めの仮 を通る（1 か所で外す）
-    monkeypatch.setattr(段の解決, "丸めの仮", lambda *a, **k: {})
+    from 初期設定 import 段の解決   # 段の解決のどの写しも 正の module の 確かめ待ちの丸め を通る（1 か所で外す）
+    monkeypatch.setattr(段の解決, "確かめ待ちの丸め", lambda *a, **k: {})
 
 
 def 固定月給の判定の表(決まり=None, 人=None) -> dict:

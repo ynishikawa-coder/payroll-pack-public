@@ -20,7 +20,7 @@ from 芯.字 import 会社と番号の表, 会社の照らし字 as _社字  # n
 from 芯 import 字  # noqa: E402  (字のそろえ方の正本)
 
 
-def 仮の値か(r: 行) -> bool:
+def 確定でないか(r: 行) -> bool:
     """状態が `確定` で値がある時だけ確定。ほか（`止まった`・空・知らない語）は全部確定でない（その人を外す）に数える。"""
     return r.状態 != 確定 or r.値 is None
 
@@ -60,7 +60,7 @@ class 関所を通った:
             raise TypeError("関所を通った は 出口.関所.通す だけが作る")
         外した = self.外した人の鍵()
         for r in self.行たち:
-            if not isinstance(r, 行) or 仮の値か(r) or _人の鍵(r.人) in 外した:
+            if not isinstance(r, 行) or 確定でないか(r) or _人の鍵(r.人) in 外した:
                 raise ValueError(f"関所を通った に確定でない行か外した人の行がある: {getattr(r, '鍵', r)}")
 
     def 人たち(self) -> list[tuple[str, str, str]]:
@@ -120,13 +120,13 @@ def 通す(rows, 人の状態: dict, 人の訳: dict | None = None) -> 関所を
     落ちたち: dict[tuple, list[dict]] = {}
     for d, r in zip(rows, rs):
         足 = [] if isinstance(d, 行) else list(d.get("足りない物") or ())
-        if 仮の値か(r) or 足:
+        if 確定でないか(r) or 足:
             外す行.setdefault(_人の鍵(r.人), []).append(r)
         for a in 足:
             訳 = f"{a.get('項目') or r.項目}: {a.get('訳') or '足りない'}"
             行の足りない.setdefault(_人の鍵(r.人), []).append(訳)
             落ちたち.setdefault(_人の鍵(r.人), []).append(_落ち(_表の名(d), a.get("項目") or r.項目, 訳))
-        if 仮の値か(r):
+        if 確定でないか(r):
             for 訳 in _行の訳(r):
                 落ちたち.setdefault(_人の鍵(r.人), []).append(_落ち(_表の名(d), r.項目, 訳))
     人の状態の字: dict = {}

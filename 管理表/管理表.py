@@ -51,7 +51,7 @@ class 拒む(Exception):
 
 
 def 型() -> dict:
-    return json.loads((ここ / "型.json").read_text(encoding="utf-8"))
+    return 型の口._管理表の型()   # 管理表/型.json を読む 1 か所は 型の口（写さない）
 
 
 def タブ(名: str) -> dict:
