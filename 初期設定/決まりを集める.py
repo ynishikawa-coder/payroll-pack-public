@@ -379,7 +379,53 @@ def 網の入力(タブ: dict, 会社: str, 支給月: str) -> dict:
             continue
         人.append({**r, **{_社員の列(k): v for k, v in 下の値.get(("人", str(r.get("NO", "")).strip()), {}).items()}})
     型たち = [{**r, **下の値.get(("勤務の型", str(r.get("型の名", "")).strip()), {})} for r in その会社(タブ.get("勤務の型"))]
-    return {"最初の支給月": 支給月, "会社": 会社, "会社の値": 会社の値, "勤務の型": 型たち, "人": 人, "事務所の段": 事務所の段}
+    return {"最初の支給月": 支給月, "会社": 会社, "会社の値": 会社の値, "勤務の型": 型たち, "人": 人, "事務所の段": 事務所の段,
+            "会社の段": dict(下の値.get(("会社", ""), {}))}   # 会社の段だけの値（事務所の既定を敷く前・会社の事実を含む）
+
+
+# ── 網の入力を読む口（設問 も月次と同じ所を読む） ──────────────────────
+# なぜ在るか（2026-12-13）: 設問.まとめる は前、会社のタブの 項目／今の値 の列と勤務の型・社員の生の列（v0.87 より前の形）を
+# 自分で読み、締めのルール・計算のルール の縦の行に置いた値を「置かれていない」と読んで、決まっている名を差し戻していた。
+# 今は 網の入力（月次と同じ 1 つ）で作った入力を、下の口で読む（設問は読み方を写さない）。
+
+def 人ごとの値(入力: dict) -> dict[str, dict]:
+    """網の入力 → {NO: その人の値}（事務所 → 会社 → 勤務の型 → 人 の順に重ねた値＝_人の値 と同じ 1 本）。"""
+    return dict(_人の値(入力))
+
+
+def 型の値(入力: dict) -> dict[str, dict]:
+    """網の入力 → {型の名: その型の値}（事務所 → 会社 → 勤務の型 の順に重ねた値。空の値は上の段を消さない）。"""
+    会社 = {k: (x["値"] if isinstance(x, dict) and "値" in x else x) for k, x in (入力.get("会社の値") or {}).items()}
+    out = {}
+    for r in 入力.get("勤務の型") or ():
+        名 = str(r.get(口.段の鍵["勤務の型"], "") or "").strip()
+        if 名:
+            out[名] = {**会社, **段.空を除いて重ねる({"勤務の型": r})}
+    return out
+
+
+def 欠けか(名: str, 入力: dict, *, 型たち=None, NOたち=None, 網の答え: dict | None = None) -> bool:
+    """名がその範囲（型たち・NOたち。どちらも無ければ会社の全体）で 網 の 欠け に当たるか（網の答えは月次と同じ 1 本）。
+    条件待ち の名・網の名の外の名（支給控除の項目の列に置く名など）は欠けでない（網が聞かない物は設問も足りないと言わない）。"""
+    答え = 網の答え if 網の答え is not None else 網(入力)
+    rows = [r for r in 答え["欠け"] if r["項目"] == 名]
+    if not rows:
+        return False
+    人の型 = {str(p.get("NO", "") or "").strip(): str(p.get("勤務の型", "") or "").strip() for p in 入力.get("人") or ()}
+    範囲の人 = ({str(n) for n in NOたち} if NOたち else
+              ({n for n, t in 人の型.items() if t in 型たち} if 型たち is not None else None))
+    範囲の型 = (set(型たち) if 型たち is not None else
+              ({人の型[n] for n in 範囲の人 if n in 人の型} if 範囲の人 is not None else None))
+    for r in rows:
+        誰 = r.get("誰") or []
+        if not 誰 or "（無い）" in 誰:
+            return True
+        if r["段"] == "勤務の型":
+            if 範囲の型 is None or 範囲の型 & set(誰):
+                return True
+        elif 範囲の人 is None or 範囲の人 & set(誰):
+            return True
+    return False
 
 
 def 集める名() -> list[str]:
