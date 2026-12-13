@@ -126,6 +126,15 @@ def 無いか(v) -> bool:
     return isinstance(v, str) and v.strip() == 無いの字
 
 
+def 無いの答え(e: dict, v) -> str | None:
+    """v が「無い」の答えで、選べる値に「無い」の無い名の時の扱い: 表の `無い`（値の無い時の道）を持つ名は ""（値を外して読み手の道へ渡す）・
+    ほかは 無いの道が無い訳。「無い」の答えでない・選べる値に「無い」が在る（その値として照らす）時は None。
+    読む側（照らす）と書く側（形で読めない訳）の 1 か所（片方だけが受けると、書けない「無い」か読めない「無い」が出る）。"""
+    if not 無いか(v) or 無いの字 in 選べる語(e):
+        return None
+    return "" if e.get("無い") else 無いの道が無い訳
+
+
 def 種(e: dict) -> str:
     """表の行の種（形の決まり・名の並び・計算のやり方の語）。無ければ 形の決まり。外の字は ValueError（表の書き違い）。"""
     x = e.get("種") or "形の決まり"
@@ -533,9 +542,10 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
             e = 表().get(名)
             if e is None or 読む所 not in e["読む所"] or _空(x):
                 continue
-            if 無いか(x) and 無いの字 not in 選べる語(e):
+            無い訳 = 無いの答え(e, x)
+            if 無い訳 is not None:
                 d.pop(名)   # 値の無い道へ渡す（空と同じに読み手へ流れる。止めるかは外れの有無で決まる）
-                if not e.get("無い"):
+                if 無い訳:
                     書き = 照らしの外れの言葉(e, None)[1] if 照らす形の名(e) in 照らす形 else ""
                     外.append(外れ(名, x, None, 型, 無いの道が無い訳,
                                    書き方="その事実（値）を書く" + (f"（{書き}）" if 書き else "")))
@@ -584,8 +594,21 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
 要る人だけ = tuple(sorted(n for n, e in 表().items() if e.get("要る人だけ")))
 
 
+def JSONの形(v):
+    """{形, …} の JSON の値（dict か JSON の字）→ その 形 の語。ほかは v のまま（要る時 は JSON の値をその 形 で読む
+    ＝例 割増.固定残業 の {形: 額で, 時間} を 額で と読む。芯の値たち（読んだ dict）と網の値（マスタの字）が同じ語になる）。"""
+    x = v
+    if isinstance(v, str) and v.strip().startswith("{"):
+        try:
+            x = json.loads(v)
+        except ValueError:
+            return v
+    return x["形"] if isinstance(x, dict) and isinstance(x.get("形"), str) else v
+
+
 def 条件の値(名: str, v) -> str:
-    """要る時の語を読む。説明の括弧を許す項目だけ括弧を除く（数え方を分ける括弧は値の一部）。"""
+    """要る時の語を読む。説明の括弧を許す項目だけ括弧を除く（数え方を分ける括弧は値の一部）。{形, …} の JSON の値は 形 で読む。"""
+    v = JSONの形(v)
     if _空(v):
         return ""
     字 = "".join(str(v).split())
@@ -938,6 +961,9 @@ def 形で読めない訳(名: str, v) -> str:
         return "値が空"
     if 決まっていない:
         return 決まっていない
+    無い訳 = 無いの答え(e, v)   # 「無い」の答えは 照らす と同じ 1 つで決める（表の `無い` を持つ名＝退職日・取得日など は書ける）
+    if 無い訳 is not None:
+        return 無い訳
     if e.get("段の直し") == "日のそろえ":   # 計算の 照らす と同じ 1 つ（芯/暦.日の字を照らす）
         from 芯 import 暦
         return 暦.日の字を照らす(v)[1]
