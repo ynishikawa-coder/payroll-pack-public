@@ -40,11 +40,11 @@ def test_答えの置き場は反映先として読める():
         assert 口.反映先の字たち(先), 先
 
 
-def test_締まっていない人の行は締めの仮の行からだけ組む():
-    # 締めの仮 を回す内包は、その行（q）の外の NO を読まない（外の NO は回しの途中の名で、無い時は落ちる）
+def test_締まっていない人の行は締めの止めの行からだけ組む():
+    # 締めの止め を回す内包は、その行（q）の外の NO を読まない（外の NO は回しの途中の名で、無い時は落ちる）
     for n in ast.walk(_関数("_回す")):
         if isinstance(n, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp)) and any(
-                isinstance(g.iter, ast.Name) and g.iter.id == "締めの仮" for g in n.generators):
+                isinstance(g.iter, ast.Name) and g.iter.id == "締めの止め" for g in n.generators):
             縛る = {t.id for g in n.generators for t in ast.walk(g.target) if isinstance(t, ast.Name)}
             読む = {x.id for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)}
             assert "NO" not in 読む - 縛る, ast.unparse(n)

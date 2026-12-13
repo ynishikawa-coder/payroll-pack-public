@@ -298,9 +298,14 @@ def Driveの列の読み替え(シート: str) -> dict[str, str]:
     raise KeyError(シート)
 
 
+def Driveの列の戻し(シート: str) -> dict[str, str]:
+    """シートの Drive の列の名 → 道具の内の列の名（`Driveの列の読み替え` の逆の 1 か所・写さない。例 マスタ: 顧客ID→会社・社員ID→NO・NO→旧NO）。"""
+    return {v: k for k, v in Driveの列の読み替え(シート).items()}
+
+
 def 内の見出し(シート: str, 頭) -> list[str]:
-    """Drive の見出しの並び → 道具の内の名の並び（`Driveの列の読み替え` の逆。例 マスタ: 顧客ID→会社・社員ID→NO・NO→旧NO）。"""
-    戻し = {v: k for k, v in Driveの列の読み替え(シート).items()}
+    """Drive の見出しの並び → 道具の内の名の並び（`Driveの列の戻し` で読む）。"""
+    戻し = Driveの列の戻し(シート)
     return [戻し.get(_字(c), _字(c)) for c in (頭 or [])]
 
 
@@ -619,8 +624,7 @@ def 項目の行の答えを読む(名_) -> tuple[str, str] | None:
     if not 行 or "/" in 行 or not 列:
         return None
     列たち = 見出し(名("マスタ"), 項目の行の答えのタブ)
-    戻し = {v: k for k, v in Driveの列の読み替え(名("マスタ")).items()}
-    列 = 戻し.get(列, 列)
+    列 = Driveの列の戻し(名("マスタ")).get(列, 列)
     if 列 not in 列たち:
         it = next((x for x in 項目たち() if x["項目"] == 列), None)
         列 = _置く所の列(it) if it else ""
