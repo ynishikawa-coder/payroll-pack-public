@@ -51,11 +51,12 @@ def 当てる(f: Path, *足す: str, tmp: Path, 問い: list[dict]) -> subproces
     _qa.読む(格子)
     t = tmp / "質問と回答.json"
     t.write_text(json.dumps(格子, ensure_ascii=False), encoding="utf-8")
-    env = {**os.environ, "PAYROLL_QA_ROWS": str(t), "PAYROLL_PACK_DIR": str(tmp / "無いパックの場所")}   # 道具は値の表の repo の根から引く（環境に頼らない）
-    env.pop("PAYROLL_QA_COMPANY", None)
-    env.pop("PAYROLL_QA_MONTH", None)
-    return subprocess.run(["node", 道具(), str(f), *足す, "--run-prior",
-                           "--values", str(根 / "config" / "skill-values.json")], capture_output=True, text=True, env=env, cwd=tmp)
+    # 命令は窓が打つ口（確認ページ.py の 土台の検査）と同じ 1 か所で組む。cwd は命令のパックの根（ページは tmp に置いたまま）
+    命令 = _口.土台の検査の命令(str(f), {"env": {"PAYROLL_QA_ROWS": str(t)}}, 道具=道具())
+    env = {**os.environ, "PAYROLL_PACK_DIR": str(tmp / "無いパックの場所")}   # 道具は値の表の repo の根から引く（環境に頼らない）
+    for k in ("PAYROLL_QA_ROWS", "PAYROLL_QA_COMPANY", "PAYROLL_QA_MONTH"):
+        env.pop(k, None)
+    return subprocess.run([*命令["argv"], *足す], capture_output=True, text=True, env={**env, **命令["env"]}, cwd=命令["cwd"])
 
 
 # ── LLM の代わり（試験だけ）: 作る の返した 問い から qa-html の型で html を書く ─────────
