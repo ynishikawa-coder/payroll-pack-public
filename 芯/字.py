@@ -20,6 +20,16 @@ def 空(v, 器も: bool = False) -> bool:
     return v is None or (isinstance(v, str) and not v.strip()) or (器も and (v == {} or v == []))
 
 
+def 字にする(v) -> str:
+    """セルの値 → 字（None は空の字・空白は残す）。セルを字にする正本（層ごとに `_字` を書かない）。"""
+    return "" if v is None else str(v)
+
+
+def 落とした字(v) -> str:
+    """`字にする` の前後の空白を落とした字（名・鍵・語を読む所）。"""
+    return 字にする(v).strip()
+
+
 def そろえる(字, 大小も: bool = True, 空白も: bool = True) -> str:
     """字 → そろえた字。None は空の字。空白も=False は空白を 1 つの半角の空白にまとめて残す（語の切れ目を見る所）。"""
     s = "".join(c for c in unicodedata.normalize("NFKC", "" if 字 is None else str(字))

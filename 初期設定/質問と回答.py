@@ -35,6 +35,7 @@ if str(ここ.parent) not in sys.path:
     sys.path.insert(0, str(ここ.parent))
 from 芯.字 import 列の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
+from 芯.字 import 字にする as _字  # noqa: E402
 from 初期設定 import 型の口 as 口  # noqa: E402
 from 初期設定 import _書く口の証 as _証  # noqa: E402  (証を出す・照らすただ 1 か所)
 from 初期設定 import 答えの表  # noqa: E402  (1_問い と 11_調べの記録 の答えの行の読みと計算で出す値の正本・docs/設計/答えの表.md)
@@ -154,9 +155,6 @@ def 原本の置き場() -> str:
 
 
 # --- 読む ---------------------------------------------------------------------------------------------------------
-
-def _字(v) -> str:
-    return "" if v is None else str(v)
 
 
 def _タブの役(名: str) -> str | None:

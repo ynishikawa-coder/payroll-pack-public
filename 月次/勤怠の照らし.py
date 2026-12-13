@@ -61,7 +61,7 @@ if str(_根) not in sys.path:   # 支給月の字の正本（芯/支給月の字
 from 芯 import 支給月の字  # noqa: E402
 from 芯 import 時間の字  # noqa: E402  (h:mm の読みの正本)
 from 芯.字 import 会社の照らし字  # noqa: E402  (会社の照らしの正本)
-from 月次.台帳の形 import 値の字 as _値の字  # noqa: E402  (升の字の読みの正本)
+from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
 
 
 def _台帳の名():
@@ -124,9 +124,6 @@ class 照らしの結果:
 
 
 # ---- 読む ----
-
-def _字(v) -> str:
-    return _値の字(v).strip()   # 升の字の読みの正本は 台帳の形.値の字
 
 
 def _読める列(名: str) -> tuple | None:

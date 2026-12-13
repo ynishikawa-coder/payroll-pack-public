@@ -40,6 +40,7 @@ import drive口  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 入口 import 調べの記録 as 入口の記録  # noqa: E402
 from 芯 import 調べの記録 as 芯の記録  # noqa: E402
+from 芯.字 import 字にする as _字  # noqa: E402
 from 出口.出す import 伏せる  # noqa: E402  訳から id を伏せる正本
 
 前の列 = "社員ID"   # v0.87 より前の形だけが持つ列（今の型では 段＝人 の 対象）
@@ -65,9 +66,6 @@ def タブの名() -> str:
 def 控えのタブの名(今) -> str:
     return f"{タブの名()}{控えの頭}{今:%Y%m%d_%H%M%S}"
 
-
-def _字(v) -> str:
-    return "" if v is None else str(v)
 
 
 def 訳を伏せる(訳: str) -> list[str]:

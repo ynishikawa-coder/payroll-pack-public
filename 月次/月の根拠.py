@@ -544,7 +544,6 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
     賞与は支給一覧が分母で、給与の締め日・勤怠期間・年の有給台帳を必要としない。
     """
     import 月次
-    from drive口 import 置き場 as 置
     from 出口 import 出す
     from 芯 import 暦
     from 芯.集計.法の線の橋 import 法の線を引く
@@ -556,9 +555,10 @@ def 入力を読む(口, 置き場: dict, 支給年月: str, 回: str) -> dict:
     try:
         if 回 not in ("月", "賞与"):
             raise ValueError("月の回が月・賞与のどちらか未確認")
-        マスタ = {t: 置.マスタを読む(口, p, t) for t in 型の口.マスタのタブたち()}
-        if p.get("事務所"):
-            マスタ["事務所"] = 置.タブを読む(口, p["事務所"], 型の口.管理表の役, "既定")
+        赤: list[str] = []
+        マスタ = 出す.マスタのタブを読む(口, p, 赤)   # 月を回す と同じ 1 本（同じタブを読む＝根拠と計算の元がずれない）
+        if 赤:
+            raise ValueError("／".join(赤))
         out["マスタ"] = マスタ
         if not p.get("台帳"):
             raise ValueError("当年の台帳の登録が無い")

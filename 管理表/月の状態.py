@@ -13,6 +13,7 @@ from __future__ import annotations
 from copy import deepcopy
 import json
 import re
+from 芯.字 import 落とした字 as _字
 
 # 9 工程の並びの正本（文書は写さずここを指す）。管理表の列は名で引く＝列の並びは 管理表/型.json が持ち、この並びに頼らない
 工程たち = (
@@ -31,9 +32,6 @@ import re
 class 根拠の誤り(ValueError):
     """根拠の数・範囲が不正。黙って丸めて完了にしない。"""
 
-
-def _字(v) -> str:
-    return str(v if v is not None else "").strip()
 
 
 def _並び(v) -> list[str]:

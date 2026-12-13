@@ -40,7 +40,7 @@ def test_月を回す読み口は出すの物を共有する():
     # 出口.出す から使う名は読む口だけ（書く所を呼ばない）
     使う = {n.attr for n in ast.walk(木) if isinstance(n, ast.Attribute)
            and isinstance(n.value, ast.Name) and n.value.id == "出す口"}
-    assert 使う <= {"出す置き場へ", "読んで回す", "_締まった勤怠を読む"}, 使う
+    assert 使う <= {"出す置き場へ", "読んで回す", "_締まった勤怠を読む", "マスタのタブを読む"}, 使う
     # 読んで回す は 置き場 の会社の字・月の回で呼ぶ
     c = next(c for c in ast.walk(_関数("月を回す")) if isinstance(c, ast.Call) and ast.unparse(c.func) == "出す口.読んで回す")
     assert ast.unparse(c.args[2]) == "置き場['会社']" and ast.unparse(c.args[4]) == "'月'", ast.unparse(c)

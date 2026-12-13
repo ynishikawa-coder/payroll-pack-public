@@ -527,6 +527,24 @@ def 照らしの外れの言葉(e: dict, v) -> tuple[str, str]:
     return "選べる値の外", ""
 
 
+def _読む時も書く時も(e: dict, x) -> tuple[bool, object, str, str]:
+    """読む時（`照らす`）と書く時（`形で読めない訳`）が同じに照らす 2 つの形 → (当たるか, 直した値 か None, 訳, 書き方)。
+    日のそろえ（締め日・支給日）: 照らしの正本は 芯/暦.日の字を照らす（範囲で照らさない＝末日・31 を落とさない。有限でない数の訳は数の形と同じ 1 つ）。
+    照らす形: `_照らし` と 照らしの外れの言葉。ほかの形は当たらない＝(False, x, "", "")（読む時と書く時で厳しさが違う＝呼ぶ側が照らす）。"""
+    if e.get("段の直し") == "日のそろえ":
+        from 芯 import 暦
+        if 有限でない数がある(x):
+            return True, None, 有限でない訳, ""
+        y, 訳 = 暦.日の字を照らす(x)
+        return True, y, 訳 or "", ""
+    形 = 照らす形の名(e)
+    if 形 in 照らす形:
+        y = _照らし[形](e, x)
+        訳, 書き方 = 照らしの外れの言葉(e, x) if y is None else ("", "")
+        return True, y, 訳, 書き方
+    return False, x, "", ""
+
+
 def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
     """値たち（`分野.名` → 値・`勤務の型` → {型: {…}}）の、読む所（`集計`／`計算`）が読む項目を全部照らす。
 
@@ -550,12 +568,11 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
                     外.append(外れ(名, x, None, 型, 無いの道が無い訳,
                                    書き方="その事実（値）を書く" + (f"（{書き}）" if 書き else "")))
                 continue
-            訳 = None
-            if e.get("段の直し") == "日のそろえ":   # 締め日・支給日の字の照らしの正本は 芯/暦.日の字を照らす（範囲で照らさない＝末日・31 を落とさない）
-                from 芯 import 暦
-                y, 訳 = (None, 有限でない訳) if 有限でない数がある(x) else 暦.日の字を照らす(x)   # 有限でない数の訳は数の形と同じ 1 つ
-                訳 = 訳 or None
-            elif 照らす形の名(e) in 数の形:
+            当たる, y, 訳, 書き方 = _読む時も書く時も(e, x)
+            訳 = 訳 or None
+            if not 当たる and 照らす形の名(e) not in 数の形:
+                continue
+            if not 当たる:
                 訳 = 有限でない訳 if 有限でない数がある(x) else 範囲の外(e, x) or None
                 y = None if 訳 else x
                 if 訳 and 訳 != 有限でない訳 and isinstance(x, dict):
@@ -569,17 +586,12 @@ def 照らす(値たち: dict, 読む所: str) -> tuple[dict, list[外れ]]:
                     字 = json.dumps(x, ensure_ascii=False, default=str)
                     外.append(外れ(名, 字, None, 型, f"{'・'.join(悪い)} が{訳}"))
                     continue
-            elif 照らす形の名(e) in 照らす形:
-                y = _照らし[照らす形の名(e)](e, x)
-                訳, 書き方 = 照らしの外れの言葉(e, x) if y is None else (None, "")
-            else:
-                continue
             if y is not None:
                 d[名] = y
                 continue
             d.pop(名)
             字 = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, default=str)
-            外.append(外れ(名, 字, None, 型, *((訳,) if 訳 else ()), **({"書き方": 書き方} if 照らす形の名(e) in 照らす形 else {})))
+            外.append(外れ(名, 字, None, 型, *((訳,) if 訳 else ()), **({"書き方": 書き方} if 書き方 else {})))
 
     照らす一つ(out, None)
     if isinstance(out.get("勤務の型"), dict):
@@ -607,12 +619,14 @@ def JSONの形(v):
 
 
 def 条件の値(名: str, v) -> str:
-    """要る時の語を読む。説明の括弧を許す項目だけ括弧を除く（数え方を分ける括弧は値の一部）。{形, …} の JSON の値は 形 で読む。"""
+    """要る時の語を読む。説明の括弧を許す項目と 区分 の形の項目（芯/形.区分を読む と同じく後ろの説明を除いて読む）だけ括弧を除く
+    （数え方を分ける括弧は値の一部）。{形, …} の JSON の値は 形 で読む。"""
     v = JSONの形(v)
     if _空(v):
         return ""
     字 = "".join(str(v).split())
-    return re.split(r"[（(]", 字, maxsplit=1)[0] if (表().get(名) or {}).get("括弧") else 字
+    e = 表().get(名) or {}
+    return re.split(r"[（(]", 字, maxsplit=1)[0] if e.get("括弧") or e.get("形") == "区分" else 字
 
 
 def 部品で満たすか(条件: dict, 区分) -> bool | None:
@@ -647,8 +661,11 @@ def _条件を満たすか(条件: dict, v: dict, 見た: frozenset = frozenset(
 def 要る時(名: str) -> list[dict]:
     """表の `要る時`（[{項目, 値}]＝全部を満たす時に要る・値はどれか 1 つ。{"どれか": [条件…]} は 1 つでも満たせば。
     {"項目": "人.区分", "部品": [給与の部品…]} はその人の給与の部品がどれかを持てば＝部品で満たすか）→ その並び。無ければ []＝いつも要る。
-    要るかの条件の正本はこの表 1 か所（芯の 足りない名 と 初期設定の網・人ごとの足りない物 が同じ条件で読む）。"""
-    return list((表().get(名) or {}).get("要る時") or [])
+    要るかの条件の正本はこの表 1 か所（芯の 足りない名 と 初期設定の網・人ごとの足りない物 が同じ条件で読む）。
+    芯の表に無い名（初期設定/項目.json だけの名）は項目.json の行の 要る時 を読む（印を持つ所は項目.json 1 つ）。"""
+    行 = 表().get(名) or next((it for it in _項目の辞書()["項目"] if it["項目"] == 名), None) or {}
+    要る = 行.get("要る時")
+    return [] if not 要る else [要る] if isinstance(要る, dict) else list(要る)
 
 
 def 要るか(名: str, 値たち: dict, 見た: frozenset = frozenset()) -> bool | None:
@@ -964,15 +981,10 @@ def 形で読めない訳(名: str, v) -> str:
     無い訳 = 無いの答え(e, v)   # 「無い」の答えは 照らす と同じ 1 つで決める（表の `無い` を持つ名＝退職日・取得日など は書ける）
     if 無い訳 is not None:
         return 無い訳
-    if e.get("段の直し") == "日のそろえ":   # 計算の 照らす と同じ 1 つ（芯/暦.日の字を照らす）
-        from 芯 import 暦
-        return 暦.日の字を照らす(v)[1]
+    当たる, y, 訳, 書き方 = _読む時も書く時も(e, v)   # 日のそろえ・照らす形 は計算の 照らす と同じ 1 つ
+    if 当たる:
+        return "" if y is not None else f"{訳}（{書き方}）" if 書き方 else 訳
     形 = 照らす形の名(e)
-    if 形 in 照らす形:
-        if _照らし[形](e, v) is not None:
-            return ""
-        訳, 書き方 = 照らしの外れの言葉(e, v)
-        return f"{訳}（{書き方}）" if 書き方 else 訳
     if e.get("読み手"):   # 計算が読むのと同じ関数で照らす（JSON の字は先に読む・形 字 でも読み手があれば読める）
         try:
             ok = 読み手(e)(_JSONの字を読む(v)) is not None
