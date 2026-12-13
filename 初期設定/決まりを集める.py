@@ -122,7 +122,7 @@ def _条件を満たすか(要る: dict, 入力: dict, *, 芯の条件: bool = F
         答え = [_芯の設定.部品で満たすか(要る, r.get(要る["項目"])) for r in 入力.get("人") or ()]
         # 人の行がまだ無い会社は聞く（区分の空と同じ＝今までどおり。人.区分 は会社の 1 問にならず、待たせると聞く所が無くなる）
         return True if True in 答え or not 答え else (None if None in 答え else False)
-    読む = (lambda v: _芯の設定.条件の値(要る["項目"], v)) if 芯の条件 else 読み
+    読む = (lambda v: _芯の設定.条件の値(要る["項目"], v)) if 芯の条件 else (lambda v: 読み(_芯の設定.JSONの形(v)))
     値たち = {読む(効く値(要る["項目"], 入力))}
     for 段名 in ("勤務の型", "人"):
         for r in 入力.get(段名) or ():
