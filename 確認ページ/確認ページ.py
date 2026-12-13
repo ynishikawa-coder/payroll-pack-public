@@ -846,11 +846,28 @@ def _根拠(行: dict) -> list[dict]:
 
 def _リンクの表(行: dict) -> dict:
     """`資料のリンク`（資料の Drive の URL を、で並べる・資料・探した資料 と同じ順・無い物は「（リンク無し: 訳）」）→
-    {資料の名: {url, no_url}}。"""
+    {資料の名: {url, no_url}}。名とリンクは位置で組むので、数が違えば 1 つも組まない（ずれた組で別の資料のリンクを付けない＝
+    どの資料もリンクが無い赤で止まる）。"""
     out = {}
-    for 名, v in zip(_資料の名たち(行), 読点で分ける(行.get("資料のリンク"))):
+    名たち, 字たち = _資料の名たち(行), 読点で分ける(行.get("資料のリンク"))
+    if len(名たち) != len(字たち):
+        return out
+    for 名, v in zip(名たち, 字たち):
         m = re.fullmatch(r"（リンク無し(?:[:：]\s*(.*))?）", v.strip())
         out[名] = {"url": "", "no_url": (m.group(1) or "").strip() or "訳なし"} if m else {"url": v.strip(), "no_url": ""}
+    return out
+
+
+def _行の資料の元(行: dict) -> dict:
+    """行の資料 → {名: {名, url, no_url, 置き場, 親}}。url・no_url の正本は行の `資料のリンク` の字（問いの行の列）。置き場・親 は
+    行の `資料の元`（設問.まとめる が 質問と回答.資料の元 で組んだ物）の同じ名・同じ url の物からだけ取る（前の版で聞いた行は
+    資料の元 が無い＝置き場・親 は空のまま＝リンクの検査が赤で止める）。"""
+    元 = {x["名"]: x for x in map(qa.資料の元, 行.get("資料の元") or []) if x["名"]}
+    out = {}
+    for 名, v in _リンクの表(行).items():
+        x = 元.get(名) or {}
+        場 = {k: x[k] for k in ("置き場", "親")} if v["url"] and x.get("url") == v["url"] else {}
+        out[名] = {**qa.資料の元(名), **v, **場}
     return out
 
 
@@ -1097,29 +1114,30 @@ def _読んだ資料(入力: dict, 行たち: list[dict]) -> tuple[list[dict], l
     問いが指すのに一覧に無い資料の名を足して知らせる。鍵は d1・d2… の順。"""
     資料, 知らせ = [], []
     for d in 入力.get("読んだ資料") or []:
-        if isinstance(d, dict):
-            名 = str(d.get("名", "")).strip()
-            添え = "・".join(str(d[k]).strip() for k in ("期間", "受け取った日") if str(d.get(k) or "").strip())
-            資料.append({"名": 名, "字": 名 + (f"（{添え}）" if 添え else ""),
-                       "url": str(d.get("url") or "").strip(), "no_url": str(d.get("no_url") or "").strip(),
-                       "置き場": str(d.get("置き場") or "").strip().strip("/"), "親": str(d.get("親") or "").strip()})
-        elif str(d).strip():
-            資料.append({"名": str(d).strip(), "字": str(d).strip(), "url": "", "no_url": "", "置き場": "", "親": ""})
+        if not (isinstance(d, dict) or str(d).strip()):
+            continue
+        元 = qa.資料の元(d)   # 名・url・no_url・置き場・親 を組むのは 質問と回答.資料の元 の 1 か所
+        添え = "・".join(str(d[k]).strip() for k in ("期間", "受け取った日") if isinstance(d, dict) and str(d.get(k) or "").strip())
+        資料.append({**元, "字": 元["名"] + (f"（{添え}）" if 添え else "")})
     ある = {d["名"] for d in 資料}
     for 行 in 行たち:
         for 名 in _資料の名たち(行):
             if 名 not in ある:
-                資料.append({"名": 名, "字": 名, "url": "", "no_url": "", "置き場": "", "親": ""})
+                資料.append({**qa.資料の元(名), "字": 名})
                 ある.add(名)
                 知らせ.append(f"読んだ資料に「{名}」が無かったので一覧に足した（読んだ資料 に期間・受け取った日を付けて渡す）")
-    # 資料のリンク: 読んだ資料の url が無ければ行の `資料のリンク` の列から（質問と回答を読み直した行）
+    # 資料のリンク: 読んだ資料にリンクが無ければ行の 資料の元（質問と回答を読み直した行＝置き場・親 まで持つ）から写す。
+    # 資料の元 を持たない前の版の行は 資料のリンク の字から url・no_url だけ（置き場・親 は無い＝リンクの検査が赤で止める）
     for d in 資料:
-        if not (d["url"] or d["no_url"]):
-            for 行 in 行たち:
-                x = _リンクの表(行).get(d["名"])
-                if x:
-                    d["url"], d["no_url"] = x["url"], x["no_url"]
-                    break
+        for 行 in 行たち:
+            x = _行の資料の元(行).get(d["名"])
+            if not x:
+                continue
+            if not (d["url"] or d["no_url"]):
+                d.update({k: x[k] for k in ("url", "no_url", "置き場", "親")})
+            elif d["url"] and d["url"] == x["url"]:   # 同じ file: 殻が渡さなかった 置き場・親 だけ行から埋める
+                d.update({k: x[k] for k in ("置き場", "親") if not d[k]})
+            break
     for i, d in enumerate(資料, 1):
         d["鍵"] = f"d{i}"
     return 資料, 知らせ
