@@ -26,9 +26,7 @@ import json
 import re
 import sys
 from dataclasses import dataclass, field, fields, is_dataclass, replace
-from datetime import date
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 ここ = Path(__file__).resolve().parent
 if str(ここ.parent) not in sys.path:
@@ -72,7 +70,7 @@ class 振り分け:
     選択肢: str = ""     # 空＝答えから書いた行。空でない＝答えが来る前の候補の行（その見出しを選んだ時の振り分け・反映しない）
     行: int | None = None   # 読んだ表の行の番号（1 始まり・見出しが 1）。書き足す前の物は None
     原本リンク: str = ""   # この行を決めた答えの行の原本（出所.資料）。同じ問いの送り直しを区別する
-    適用する確認範囲: str = ""   # 当該原本から確定した subset。問いの必要範囲とは別
+    適用する範囲: str = ""   # 当該原本から確定した範囲（種.範囲の字 の形）。問いの範囲とは別
     回答日: str = ""   # この行を決めた答えの行の日付（原本リンク の答えの 回答日 を写す）。候補の行・待ちの行は空
 
 
@@ -89,7 +87,6 @@ class 問い:
     仕事: str = ""   # 締め・計算（型.json の選べる値）。振り分けの 反映先 がこの仕事の物かを照らす元
     月ごと: str = ""   # 毎月・一度（空は毎月と同じに読む＝`_月ごとの読み`）。問いを足す が設問の問いの行から書く
     行: int | None = None
-    確認範囲: str = ""   # 型付き JSON 配列。空は旧記録（本文から意味を推さない）
     範囲: str = ""   # 1_問い の列 範囲（種.範囲の字 の形）。状態を出す元＝種.範囲を読む で読む。空は 答えた にならない
     前提: str = ""   # 確認ページの前提（対象・理由・資料・場所・AIの読み・くわしく など）の正本＝`前提の字`。空は前の版の問い（出し直せない）
     取り下げ: str = ""   # 答えの表の列（docs/設計/答えの表.md §1）。空＝生きている問い
@@ -106,11 +103,11 @@ class 表:
 
 # 属性 → 型の列の名（列の並びは型.json の見出しが正本＝ここは名の対応だけ）
 問いの列 = {"鍵": "問いの鍵", "顧客ID": "顧客ID", "聞いた支給月": "聞いた支給月", "聞いた日": "聞いた日", "文": "問いの文",
-           "リンク": "確認ページへのリンク", "仕事": "仕事", "月ごと": "月ごと", "確認範囲": "確認範囲",
+           "リンク": "確認ページへのリンク", "仕事": "仕事", "月ごと": "月ごと",
            "前提": "前提", "取り下げ": "取り下げ", "範囲": "範囲"}
 振り分けの列 = {"鍵": "問いの鍵", "顧客ID": "顧客ID", "対象": "対象", "反映先": "反映先", "何を": "何を", "値": "値",
               "効く月": "効く月", "反映済み": "反映済み", "反映した日": "反映した日", "選択肢": "選択肢", "原本リンク": "答えの原本へのリンク",
-              "適用する確認範囲": "適用する確認範囲", "回答日": "回答日"}
+              "適用する範囲": "適用する範囲", "回答日": "回答日"}
 _列 = {"問い": 問いの列, "振り分け": 振り分けの列}
 _形 = {"問い": 問い, "振り分け": 振り分け}
 
@@ -190,7 +187,6 @@ def _タブを読む(タブ: str, 格子) -> list:
             値[属] = v.strip()
         if タブ == "問い":
             値["聞いた支給月"] = _聞いた支給月を読む(値["聞いた支給月"], f"{Driveのタブ('問い')} の {i} 行目（問いの鍵 {値['鍵'] or '空'}）")
-            値["確認範囲"] = 確認範囲の字(値["確認範囲"])
         out.append(_形[タブ](**値, 行=i))
     return out
 
@@ -407,8 +403,8 @@ def 行で受ける(タブ: str, x):
             out[a] = v
         elif a == "選択肢の振り分け":
             out[a] = {k: [行で受ける("振り分け", f) for f in fs] for k, fs in (v or {}).items()}
-        elif a in ("確認範囲", "適用する確認範囲"):
-            out[a] = 確認範囲の字(v)
+        elif a in ("範囲", "適用する範囲"):
+            out[a] = 範囲の字(v)
         elif a == "訂正元":
             out[a] = 訂正元の字(v)
         else:
@@ -431,79 +427,17 @@ def _配列を読む(v, 名: str) -> list:
     return list(v)
 
 
-def _範囲の日の字(v, 単位: str, 名: str) -> str:
-    s = _字(v).strip()
-    if not s:
-        return ""
-    if 単位 in ("継続", "支給月"):
-        s = 月の形(s)
-        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", s):
-            raise ValueError(f"{名} は支給月 YYYY-MM で渡す")
-    elif 単位 == "日付":
-        try:
-            if date.fromisoformat(s).isoformat() != s:
-                raise ValueError(s)
-        except ValueError as e:
-            raise ValueError(f"{名} は日付 YYYY-MM-DD で渡す") from e
-    elif 単位 == "年度" and not re.fullmatch(r"\d{4}", s):
-        raise ValueError(f"{名} は年度 YYYY で渡す（支給月と読み替えない）")
-    return s
-
-
-def 確認範囲を読む(v) -> list[dict]:
-    """対象×項目×適用範囲の配列を読む。本文・番号・受領順から範囲を作らない。旧空は []。"""
-    out = []
-    for i, r in enumerate(_配列を読む(v, "確認範囲"), 1):
-        if not isinstance(r, dict) or set(r) - {"段", "対象", "項目", "適用", "場面", "原本参照", "対象箇所", "効く月"}:
-            raise ValueError(f"確認範囲の {i} 個目は 段・対象・項目・適用 と任意の 場面・原本参照・対象箇所・効く月 で渡す")
-        段, 対, 項 = (_字(r.get(k)).strip() for k in ("段", "対象", "項目"))
-        if 段 not in ("会社", "勤務の型", "人") or not 項 or (段 != "会社" and not 対):
-            raise ValueError(f"確認範囲の {i} 個目に 段・対象・項目 が足りないか、段が読めない")
-        if 段 == "会社":
-            if 対 not in ("", "会社"):
-                raise ValueError("会社段の確認範囲の対象は 会社（型・人の範囲へ広げない）")
-            対 = "会社"
-        適用 = r.get("適用")
-        if not isinstance(適用, dict) or set(適用) - {"単位", "開始", "終了"}:
-            raise ValueError("確認範囲の 適用 は 単位・開始・終了 で渡す")
-        単位 = _字(適用.get("単位")).strip()
-        if 単位 not in ("継続", "支給月", "日付", "年度"):
-            raise ValueError("確認範囲の 適用の単位 は 継続・支給月・日付・年度 のどれか")
-        始 = _範囲の日の字(適用.get("開始"), 単位, "確認範囲の開始")
-        終 = _範囲の日の字(適用.get("終了"), 単位, "確認範囲の終了")
-        if 単位 != "継続" and not 始:
-            raise ValueError("継続でない確認範囲には適用の開始が要る")
-        if 単位 != "継続" and not 終:
-            終 = 始
-        if 始 and 終 and 始 > 終:
-            raise ValueError("確認範囲の終了が開始より前")
-        x = {"段": 段, "対象": 対, "項目": 項, "適用": {"単位": 単位}}
-        x["適用"].update({k: w for k, w in (("開始", 始), ("終了", 終)) if w})
-        x.update({k: _字(r[k]).strip() for k in ("場面", "原本参照", "対象箇所") if _字(r.get(k)).strip()})
-        if 月 := _範囲の日の字(r.get("効く月"), "支給月", "確認範囲の効く月"):
-            if 単位 in ("継続", "支給月") and 終 and 月 > 終:
-                raise ValueError("確認範囲の効く月が適用の終了より後")
-            x["効く月"] = 月
-        if x not in out:
-            out.append(x)
-    return out
-
-
-def 確認範囲の字(v) -> str:
-    xs = 確認範囲を読む(v)
-    return json.dumps(xs, ensure_ascii=False, sort_keys=True, separators=(",", ":")) if xs else ""
-
-
 def 訂正元を読む(v) -> list[dict]:
     """受領原本に明示された訂正関係。旧原本が未特定でも範囲は保持する。"""
     out = []
     for r in _配列を読む(v, "訂正元"):
         if not isinstance(r, dict) or set(r) - {"問いの鍵", "原本リンク", "範囲"}:
             raise ValueError("訂正元は 問いの鍵・原本リンク・範囲 の配列で渡す")
-        範囲 = 確認範囲を読む(r.get("範囲"))
+        範囲 = 範囲の字(r.get("範囲"))
         if not 範囲:
-            raise ValueError("訂正元には訂正する対象・項目・適用範囲が要る")
-        x = {"問いの鍵": _字(r.get("問いの鍵")).strip(), "原本リンク": _字(r.get("原本リンク")).strip(), "範囲": 範囲}
+            raise ValueError("訂正元には訂正する範囲（種.範囲の字 の形）が要る")
+        x = {"問いの鍵": _字(r.get("問いの鍵")).strip(), "原本リンク": _字(r.get("原本リンク")).strip(),
+             "範囲": json.loads(範囲)}
         if x not in out:
             out.append(x)
     return out
@@ -512,157 +446,6 @@ def 訂正元を読む(v) -> list[dict]:
 def 訂正元の字(v) -> str:
     xs = 訂正元を読む(v)
     return json.dumps(xs, ensure_ascii=False, sort_keys=True, separators=(",", ":")) if xs else ""
-
-
-def 原本の参照(v) -> str:
-    """原本の同一性。Drive の同じ file id の URL 表記だけそろえ、名・回答日から同一視しない。"""
-    s = _字(v).strip()
-    p = urlparse(s)
-    if p.hostname in ("drive.google.com", "docs.google.com"):
-        m = re.search(r"/(?:d|folders)/([^/]+)", p.path)
-        k = m.group(1) if m else (parse_qs(p.query).get("id") or [""])[0]
-        if k:
-            return "drive:" + k
-    return s
-
-
-def _範囲の軸(s: dict) -> tuple:
-    return s["段"], s["対象"], s["項目"]
-
-
-def _範囲の期間(s: dict) -> tuple[str, str, str]:
-    p = s["適用"]
-    単位 = "支給月" if p["単位"] == "継続" else p["単位"]
-    始 = max(p.get("開始", ""), s.get("効く月", "")) if 単位 == "支給月" else p.get("開始", "")
-    return 単位, 始, p.get("終了", "9999-99-99")
-
-
-def 確認範囲が重なる(a: dict, b: dict, *, 支給月: str = "") -> bool:
-    """同じ段・対象・項目で期間が重なるか。原本が変わっても影響の重なりは消さない。"""
-    a, b = 確認範囲を読む([a])[0], 確認範囲を読む([b])[0]
-    if 支給月 and (not _範囲の月に当たる(a, 月の形(支給月)) or not _範囲の月に当たる(b, 月の形(支給月))):
-        return False
-    if _範囲の軸(a) != _範囲の軸(b) or (a.get("場面") and b.get("場面") and a["場面"] != b["場面"]):
-        return False
-    au, ab, ae = _範囲の期間(a)
-    bu, bb, be = _範囲の期間(b)
-    return au == bu and max(ab, bb) <= min(ae, be)
-
-
-def 確認範囲が覆う(a: dict, b: dict, *, 支給月: str = "") -> bool:
-    """a が b の全範囲を満たすか。限定した場面・別の原本読取りを全体へ広げない。"""
-    a, b = 確認範囲を読む([a])[0], 確認範囲を読む([b])[0]
-    if not 確認範囲が重なる(a, b, 支給月=支給月) or (a.get("場面") and a.get("場面") != b.get("場面")):
-        return False
-    if b.get("原本参照") and 原本の参照(a.get("原本参照")) != 原本の参照(b["原本参照"]):
-        return False
-    if b.get("対象箇所") and a.get("対象箇所") != b["対象箇所"]:
-        return False
-    if not 支給月 and a["適用"]["単位"] not in ("継続", "支給月") and a.get("効く月", "") > b.get("効く月", ""):
-        return False
-    _, ab, ae = _範囲の期間(a)
-    _, bb, be = _範囲の期間(b)
-    return ab <= bb and ae >= be
-
-
-def _範囲の月に当たる(s: dict, 支給月: str) -> bool:
-    if 支給月 and s.get("効く月", "") > 支給月:
-        return False
-    if not 支給月 or s["適用"]["単位"] not in ("継続", "支給月"):
-        return True   # 日付と年度を支給月へ推し替えない。日→月は締めの口が渡す範囲で絞る
-    _, 始, 終 = _範囲の期間(s)
-    return 始 <= 支給月 <= 終
-
-
-def _期間の数(s: dict) -> tuple[int, int]:
-    単位, 始, 終 = _範囲の期間(s)
-
-    def 数(v, 空):
-        if not v or v == "9999-99-99":
-            return 空
-        if 単位 == "日付":
-            return date.fromisoformat(v).toordinal()
-        if 単位 == "年度":
-            return int(v)
-        年, 月 = (int(x) for x in v.split("-"))
-        return 年 * 12 + 月 - 1
-
-    return 数(始, -10**9), 数(終, 10**9)
-
-
-def _期間を替える(s: dict, 始: int, 終: int) -> dict:
-    単位 = s["適用"]["単位"]
-
-    def 字(v):
-        if 単位 == "日付":
-            return date.fromordinal(v).isoformat()
-        if 単位 == "年度":
-            return f"{v:04d}"
-        年, 月 = divmod(v, 12)
-        return 口.支給月の字.字にする(年, 月 + 1, "中")   # 継続・支給月 の単位＝支給月の字
-
-    p = {"単位": 単位}
-    if 始 > -10**9:
-        p["開始"] = 字(始)
-    if 終 < 10**9:
-        p["終了"] = 字(終)
-    return {**s, "適用": p}
-
-
-def 確認範囲の重なり(必要な範囲, 満たす範囲, *, 支給月: str = "") -> list[dict]:
-    """必要範囲へ確定範囲を交差する。原本・場面を失わず、支給月と勤務日/年度を混ぜない。"""
-    月 = 月の形(支給月)
-    out = []
-    for s in 確認範囲を読む(必要な範囲):
-        for c in 確認範囲を読む(満たす範囲):
-            if not 確認範囲が重なる(s, c) or not _範囲の月に当たる(s, 月) or not _範囲の月に当たる(c, 月):
-                continue
-            if c.get("場面") and c.get("場面") != s.get("場面"):
-                continue
-            if s.get("原本参照") and 原本の参照(c.get("原本参照")) != 原本の参照(s["原本参照"]):
-                continue
-            if s.get("対象箇所") and c.get("対象箇所") != s["対象箇所"]:
-                continue
-            ab, ae = _期間の数(s)
-            bb, be = _期間の数(c)
-            x = _期間を替える(s, max(ab, bb), min(ae, be))
-            if 効く := max(s.get("効く月", ""), c.get("効く月", "")):
-                x["効く月"] = 効く
-            if x not in out:
-                out.append(x)
-    return out
-
-
-def 確認範囲から引く(範囲, 済んだ範囲, *, 支給月: str = "") -> list[dict]:
-    """対象×項目ごとに満たした期間だけを引く。問い全体の取り下げ・最新日時で消さない。"""
-    out = 確認範囲を読む(範囲)
-    月 = 月の形(支給月)
-    for cut in 確認範囲を読む(済んだ範囲):
-        残り = []
-        for s in out:
-            if not 確認範囲が重なる(s, cut) or not _範囲の月に当たる(cut, 月):
-                残り.append(s)
-                continue
-            if cut.get("場面") and cut.get("場面") != s.get("場面"):
-                残り.append(s)   # 条件つきの回答で無条件の問いを閉じない
-                continue
-            if s.get("原本参照") and 原本の参照(cut.get("原本参照")) != 原本の参照(s["原本参照"]):
-                残り.append(s)
-                continue
-            if s.get("対象箇所") and cut.get("対象箇所") != s["対象箇所"]:
-                残り.append(s)
-                continue
-            if s["適用"]["単位"] not in ("継続", "支給月") and not 月 and cut.get("効く月", "") > s.get("効く月", ""):
-                残り.append(s)   # 下限だけの 2 軸で「効く月より前」を失わない。月を持つ呼出し側で限定する
-                continue
-            始, 終 = _期間の数(s)
-            切始, 切終 = _期間の数(cut)
-            if 始 < 切始:
-                残り.append(_期間を替える(s, 始, min(終, 切始 - 1)))
-            if 終 > 切終:
-                残り.append(_期間を替える(s, max(始, 切終 + 1), 終))
-        out = 残り
-    return out
 
 
 起きた時に確かめる = "起きた時に確かめる"
@@ -725,15 +508,12 @@ def 範囲の字(v) -> str:
 
 
 def 問いの人(行: dict) -> list[str]:
-    """問いの人＝範囲の 段＝人 の 対象（並びの順・重ねない）。範囲の無い前の版の行だけ 確認範囲 から読む。
-    問いの欄 対象 は札だけで、人をそこから読まない。"""
+    """問いの人＝範囲の 段＝人 の 対象（並びの順・重ねない）。問いの欄 対象 は札だけで、人をそこから読まない。"""
     try:
-        if 字 := 範囲の字(行.get("範囲")):
-            return list(dict.fromkeys(r.誰.対象 for r in _種.範囲を読む(字) if r.誰.段 == "人"))
-        範囲 = 確認範囲を読む(行.get("確認範囲"))
+        字 = 範囲の字(行.get("範囲"))
     except ValueError:
-        範囲 = []
-    return list(dict.fromkeys(str(r["対象"]) for r in 範囲 if r["段"] == "人"))
+        return []
+    return list(dict.fromkeys(r.誰.対象 for r in _種.範囲を読む(字) if r.誰.段 == "人")) if 字 else []
 
 
 def まとまり(行: dict) -> str:
@@ -789,9 +569,7 @@ def _行の値(タブ: str, x, 頭: list[str] | None = None) -> list[str]:
     out = []
     for 列名 in 頭 or 見出し(タブ):   # 頭＝型と違う並びで組む時だけ渡す
         v = getattr(x, 逆[列名]) if 列名 in 逆 else ""
-        if 列名 in ("確認範囲", "適用する確認範囲"):
-            v = 確認範囲の字(v)
-        elif 列名 == "範囲":
+        if 列名 in ("範囲", "適用する範囲"):
             v = 範囲の字(v)
         elif 列名 == "訂正元":
             v = 訂正元の字(v)
@@ -853,7 +631,7 @@ def 同じ文か(文, 質問) -> bool:
 
 
 def 同じ問いたち(今の表: 表 | None, 顧客ID: str | None, 文: str, 月: str, 月ごと: bool, *,
-            確認範囲=None, 仕事: str = "", 範囲=None) -> list[問い]:
+            仕事: str = "", 範囲=None) -> list[問い]:
     """「同じ問いか」の決まりの 1 か所（設問の照らし `設問._同じ問いたち` と 問いを足す の両方がこれを使う）。
     取り下げていない・同じ顧客（顧客ID が空の問いも含む・顧客ID が None なら全部）・同じ文の問いを聞いた順に。
     月ごと（毎月同じ文で聞く問い＝原本の事実・その月だけの物）は同じ支給月に聞いた問いだけを同じと見る。
@@ -867,12 +645,6 @@ def 同じ問いたち(今の表: 表 | None, 顧客ID: str | None, 文: str, �
         return [q for q in 今の表.問いたち if q.状態 != 取り下げ and _字(q.範囲).strip()
                 and (顧客ID is None or _社字(q.顧客ID) == _社字(顧客ID)) and (not 仕事 or not q.仕事 or q.仕事 == 仕事)
                 and any(a.寄るか(b) for a in _種.範囲を読む(q.範囲) for b in rs)
-                and (not 月ごと or 月の形(q.聞いた支給月) == 月)]
-    範囲 = 確認範囲を読む(確認範囲)
-    if 範囲:
-        return [q for q in 今の表.問いたち if q.状態 != 取り下げ
-                and (顧客ID is None or _社字(q.顧客ID) == _社字(顧客ID)) and (not 仕事 or not q.仕事 or q.仕事 == 仕事)
-                and any(確認範囲が重なる(a, b) for a in 確認範囲を読む(q.確認範囲) for b in 範囲)
                 and (not 月ごと or 月の形(q.聞いた支給月) == 月)]
     return [q for q in 今の表.問いたち if q.状態 != 取り下げ
             and (顧客ID is None or _社字(q.顧客ID) in (_社字(顧客ID), ""))
@@ -910,11 +682,11 @@ def _行の証が在る(証たち, タブ: str, 値たち) -> bool:
     return _証.合う(証たち, "質問と回答の書く口:" + タブ, [_字(v).strip() for v in 値たち])
 
 
-_証の列 = ("会社", "支給月", "質問", "月ごと", "確認範囲", "範囲")   # 配送番号は意味と別。範囲の差し替えを証で照らす
+_証の列 = ("会社", "支給月", "質問", "月ごと", "範囲")   # 配送番号は意味と別。範囲の差し替えを証で照らす
 
 
 def _月ごとの値(問いの行: dict) -> list[str]:
-    return [確認範囲の字(問いの行.get(k)) if k == "確認範囲" else 範囲の字(問いの行.get(k)) if k == "範囲" else
+    return [範囲の字(問いの行.get(k)) if k == "範囲" else
             (_字(問いの行.get(k)) if k != "月ごと" else repr(問いの行.get(k))) for k in _証の列]
 
 
@@ -951,7 +723,7 @@ def 問いを足す(今の表: 表, 顧客ID: str, 聞いた支給月: str, 聞�
     if 問いの行 is not None and 鍵 is not None and _字(問いの行.get("問いの鍵")).strip() not in ("", _字(鍵).strip()):
         raise ValueError(f"問いの行の 問いの鍵 {問いの行.get('問いの鍵')!r} と 鍵 {鍵!r} が違う（その問いの行を渡す）")
     return _問いを足す(今の表, 顧客ID, 聞いた支給月, 聞いた日, 文, リンク, 選択肢の振り分け, 鍵, _行の月ごと(問いの行, 文),
-                     _行の仕事(問いの行), 確認範囲=(問いの行 or {}).get("確認範囲"), 前提=前提の字(問いの行),
+                     _行の仕事(問いの行), 前提=前提の字(問いの行),
                      範囲=(問いの行 or {}).get("範囲"))
 
 
@@ -996,11 +768,10 @@ def _行の仕事(問いの行: dict | None) -> str:
 
 def _問いを足す(今の表: 表, 顧客ID: str, 聞いた支給月: str, 聞いた日: str, 文: str, リンク: str,
             選択肢の振り分け: dict[str, list[振り分け]] | None, 鍵: str | None,
-            月ごと: bool, 仕事: str, *, 確認範囲=None, 前提: str = "", 範囲=None) -> tuple[問い, list[dict]]:
+            月ごと: bool, 仕事: str, *, 前提: str = "", 範囲=None) -> tuple[問い, list[dict]]:
     """問いを足す の中身（月ごと は `_行の月ごと` が問いの行から読んだ値だけを受ける。前提 は `前提の字` の字）。"""
     網 = 範囲の字(範囲)   # 1_問い の列 範囲（状態を出す元）
-    範囲 = 確認範囲の字(確認範囲)
-    外 = _問いの決まりの外(今の表, 顧客ID, 聞いた支給月, 文, 鍵, 月ごと, 確認範囲=範囲, 仕事=仕事)
+    外 = _問いの決まりの外(今の表, 顧客ID, 聞いた支給月, 文, 鍵, 月ごと, 仕事=仕事)
     if 外:
         raise ValueError(外[0])
     鍵 = 鍵を振る(今の表) if 鍵 is None else _字(鍵).strip()
@@ -1016,14 +787,14 @@ def _問いを足す(今の表: 表, 顧客ID: str, 聞いた支給月: str, 聞
     if 外 := 前提の空の外(鍵, 前提):   # 何を読んで・なぜ足りないかの無い問いは書かない
         raise ValueError(外[0])
     前提 = _前提に候補を入れる(鍵, 前提, 振)
-    q = 問い(鍵, 顧客ID, 聞いた支給月, 聞いた日, 文, リンク, 聞いている if _字(リンク).strip() else まだ聞いていない, 振, 仕事=仕事, 月ごと=_月ごとの字[月ごと], 確認範囲=範囲,
+    q = 問い(鍵, 顧客ID, 聞いた支給月, 聞いた日, 文, リンク, 聞いている if _字(リンク).strip() else まだ聞いていない, 振, 仕事=仕事, 月ごと=_月ごとの字[月ごと],
            前提=_字(前提), 範囲=網)
     return q, _問いを書く([q])
 
 
 セルの字の上限 = 50000   # 表の 1 つのセルに入る字の上限（表の側の決まり＝緩めない。超える前提は切り抜きを小さくして出し直す）
-# 前提に持たない列: 1_問い のほかの列が正本の物（鍵・文・確認範囲・聞いた日・支給月・月ごと・仕事）と、設問だけが付ける証
-_前提に持たない = ("問いの鍵", "質問", "確認範囲", "聞いた日", "支給月", "月ごと", "仕事", "月ごとの証")
+# 前提に持たない列: 1_問い のほかの列が正本の物（鍵・文・範囲・聞いた日・支給月・月ごと・仕事）と、設問だけが付ける証
+_前提に持たない = ("問いの鍵", "質問", "範囲", "聞いた日", "支給月", "月ごと", "仕事", "月ごとの証")
 振り分けあり = "振り分けあり"   # 前提の選択肢の印＝問いの行でこの選択肢が振り分けを持っていた（候補が前提の 振り分けの候補 に要る）
 
 
@@ -1167,7 +938,7 @@ _月ごとの字 = {True: "毎月", False: "一度"}   # 1_問い の列 月ご�
 _月ごとの読み = {**{v: k for k, v in _月ごとの字.items()}, "": True}
 
 
-def _問いの決まりの外(今の表: 表 | None, 顧客ID: str, 聞いた支給月, 文, 鍵, 月ごと: bool, *, 確認範囲=None, 仕事="") -> list[str]:
+def _問いの決まりの外(今の表: 表 | None, 顧客ID: str, 聞いた支給月, 文, 鍵, 月ごと: bool, *, 仕事="") -> list[str]:
     """1_問い へ新しい問いを足してよいかの決まりの正本 → 足せない訳の並び（空なら足せる・先に当たる訳が頭）。
     `_問いを足す` と、書く手順を当てる が書いた後の 1_問い の新しい行を照らす `書いた後の表の外の訳` が同じこれで拒む
     （手で組んだ 行を足す も同じ決まり＝道によって照らしが割れない）。鍵 None は振る前（照らさない）。"""
@@ -1889,7 +1660,7 @@ def _新しい問いの行の外(今の表: 表, d: dict, 証たち: set) -> lis
         外.append(f"月ごと「{q.月ごと}」は 毎月・一度・空 のどれでもない")
     elif q.月ごと and not _行の証が在る(証たち, "問い", _行の値("問い", q)):
         外.append(_証.合わない時の文("月ごと の付いた問いの行の証"))
-    外 += _問いの決まりの外(今の表, q.顧客ID, q.聞いた支給月, q.文, q.鍵, _月ごとの読み[q.月ごと], 確認範囲=q.確認範囲, 仕事=q.仕事)
+    外 += _問いの決まりの外(今の表, q.顧客ID, q.聞いた支給月, q.文, q.鍵, _月ごとの読み[q.月ごと], 仕事=q.仕事)
     今の表.問いたち.append(q)   # 同じ命令で続けて足す行も、先に足した行と照らす（同じ鍵・同じ問い）
     return 外
 
