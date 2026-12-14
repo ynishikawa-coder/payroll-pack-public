@@ -69,6 +69,12 @@ def 移した名() -> dict[str, str]:
     return {k: v for k, v in d.items() if k != "説明"}
 
 
+def 畳んだ名() -> dict[str, str]:
+    """前の版で項目の辞書から外した名 → 外した訳（正本は 項目.json の 畳んだ名 の 1 か所）。どこも読まない＝残った行は読まず知らせる。"""
+    d = json.loads((ここ / "項目.json").read_text(encoding="utf-8"))["畳んだ名"]
+    return {k: v for k, v in d.items() if k != "説明"}
+
+
 def 項目(名: str) -> dict:
     """項目.json の 1 項目。`支給控除の項目:<行>/<列>`（項目の行のタブの 1 つのセルへの答え・`項目の行の答えを読む`）は
     項目.json に並べず、その列の 1 項目をここで組む（段 会社・書く先 2_マスタ/支給控除の項目・置く所 その列＝選べる値は

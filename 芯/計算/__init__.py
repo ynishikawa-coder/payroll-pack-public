@@ -9,6 +9,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from 芯 import 支給月の字, 設定
 from 芯.字 import 会社と番号の表, 会社の照らし字
+from 芯.集計 import 形 as 集計の形  # 月の数字の語の形の正本（写さない）
 
 from . import 要る値
 from 芯 import 暦
@@ -103,14 +104,22 @@ def 計算する(月の数字, *, 決まり: dict | None = None, 人: dict | Non
             人たち.setdefault(_鍵(r), {})
             使わない月の数字.append(dict(r))   # 数・確認状態を読み替えず保持（給与は使わない。空や不明も0にしない）
             continue
-        if r.get("項目") == "年休を取った日":
+        try:   # 形は 芯/集計/形.py の 語の単位 の 1 か所から引く（項目の名・値の型で推さない）
+            数の語 = 集計の形.数の語か(str(r.get("項目", "")))
+        except 集計の形.形の誤り as e:   # 形の引けない語＝その人だけ、その語を読む式で止める（会社ごと落とさない）
+            人たち.setdefault(_鍵(r), {})[r.get("項目")] = (None, "", str(e))
+            continue
+        if not 数の語:   # 数でない語（年休を取った日 の日付）は支給控除の数に読まない
             人たち.setdefault(_鍵(r), {})
             continue
         状態 = r.get("状態")
         if 状態 is None and isinstance(月の数字, dict):   # §11.8: 芯/集計 の行は状態を持たない＝人の 締めで足りない物 が空の人の行だけが締まった勤怠
             p = 集計の人.get(_鍵(r))
             状態 = 確定 if p is not None and not p.get("締めで足りない物") else ""
-        人たち.setdefault(_鍵(r), {})[r["項目"]] = (数(r.get("値")), 状態 or "", r.get("問い") or "")
+        try:
+            人たち.setdefault(_鍵(r), {})[r["項目"]] = (数(r.get("値")), 状態 or "", r.get("問い") or "")
+        except 形の誤り as e:   # 数の語の値が数でない＝その人だけ、その語を読む式で止める（確定でない語として訳を持つ）
+            人たち.setdefault(_鍵(r), {})[r["項目"]] = (None, "", f"月の数字の形が崩れている: {e}")
     for k, p in 集計の人.items():
         人たち.setdefault(k, {})
         if "払う休みの時間" in p and k[1:] not in 固定の人:   # 固定月給の管理用勤怠は給与へ入れない
@@ -508,11 +517,13 @@ def _回す(鍵たち, 決まり: dict, 人の値: dict, 集計の人: dict, 判
                 一つで止める(鍵, 理由(f"決まりの値が読めない: {e}", "", "値が読めない人は計算しない（ほかの人は計算する）",
                                    "その値を選べる値の形で書き直す"), getattr(e, "名", None) or "全部")
             continue
-        except Exception:
-            if not 事前:
-                raise
+        except Exception as e:   # 止める単位は人＝1 人の式の崩れで会社の月を落とさない。訳（型と文）を持ってその人だけ止める（黙って通さない）
             崩れを残す(会社, x)
-            事前で止める()   # 欠けた値の先で起きた崩れ＝事前の足りない物で止める（黙って通さない）
+            if 事前:
+                事前で止める()   # 欠けた値の先で起きた崩れ＝事前の足りない物で止める
+            else:
+                一つで止める(鍵, 理由(f"計算が崩れた: {type(e).__name__}: {e}", "", "式がこの人の値で崩れた（ほかの人は計算する）",
+                                   "この人の決まりの値と月の数字を確かめる。直らなければパックの式の誤りとして知らせる"))
             continue
         崩れを残す(会社, x)
         止める項目 = [(名, y) for 名, y in 帳.項目.items() if y.止まる]

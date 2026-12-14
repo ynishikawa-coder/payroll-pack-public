@@ -57,6 +57,7 @@ from 芯 import 支給月の字  # noqa: E402  (支給月の字の読み書き�
 from 芯 import 設定 as 芯の設定  # noqa: E402  (当たる時の正本)
 from 芯.字 import 会社と番号の表, 会社の照らし字, 会社の照らし字 as _社字, 同じ会社か as _この会社か  # noqa: E402  (会社の照らしの正本)
 from 芯.集計 import 集計する  # noqa: E402
+from 芯.集計 import 形 as 集計の形  # noqa: E402  (月の数字の語の形の正本)
 from 芯.計算 import 勤務の無い理由の答え, 計算する, 賞与を計算する  # noqa: E402
 from 芯 import 形 as 計算の形  # noqa: E402  (人.区分 の読み方の正本)
 
@@ -550,7 +551,8 @@ def _締めの取り込み(締: dict, 会社名: str, 月: str, 出口: dict, �
                 "NO": "会社", "仕事": "締め", "問いの鍵": "",
                 "何が": f"{委託の訳[0][1]}（取り込みに載せていない委託の人: {'・'.join(外す)}）"}]
         out["取り込み"] = _取り込みへ(値, 会社名, 月, 出口, タブ, 対応表, 決まり, 勤怠だけ=True)
-    except (ValueError, TypeError, KeyError) as e:   # 締めの保存は済んでいる＝赤で返し、出口が非 0 で止まって知らせる
+    except Exception as e:   # 取り込みの崩れは型を問わず締めを崩さない（締めた人は締めた）＝赤で返し、出口が非 0 で止まって知らせる。
+        # 1 人の値の崩れは取り込みへ来る前に `_数えた月の数` がその人だけを止める（ここへ来るのは会社の形・欄の対応の崩れ）
         out.pop("取り込み", None)
         赤.append(f"取り込みを組めない: {type(e).__name__}: {e}")
     if 赤:
@@ -1635,15 +1637,32 @@ def 月を締める(支給月: str, 会社名: str, タブ: dict, *, 締めた�
     return _回す(支給月, 会社名, タブ, _締めの口=(締めた日, パックの版), **kw)
 
 
-def _数えた月の数(集: dict, 会社名: str) -> dict[str, dict]:
-    """芯/集計 の行 → {NO: {項目: 値}}（締めの返りの 月の数。締まった勤怠 へは書かない＝締めの報告が前の月の数え直しと比べるだけ）。"""
+def _数えた月の数(集: dict, 会社名: str) -> tuple[dict[str, dict], dict[str, list[dict]]]:
+    """芯/集計 の行 → ({NO: {項目: 数}}, {NO: [足りない物]})（締めの返りの 月の数。締まった勤怠 へは書かない＝取り込みと締めの報告が読む）。
+    項目の形は 芯/集計/形.py の 語の単位 の 1 か所から読む（値の型で推さない）: 数の語（日・回・分）だけを Decimal で入れ、
+    数でない語（年休を取った日 の日付）は月の数に入れない（数でない＝取り込み・前月との差の数に載らない）。
+    数の語の値が数でない・同じ数の語が 2 行ある・形の引けない語は、その人だけの足りない物（項目・訳）にして返す
+    （その人だけ締めない＝1 人の値で会社の締めを崩さない。黙って捨てない）。"""
     out: dict[str, dict] = {}
+    崩れ: dict[str, list[dict]] = {}
     for r in 集.get("行") or ():
         if not _この会社か(r.get("会社", 会社名), 会社名):
             continue
-        d, k = out.setdefault(str(r.get("NO", "")), {}), str(r.get("項目", ""))
-        d[k] = [*(d[k] if isinstance(d[k], list) else [d[k]]), r.get("値")] if k in d else r.get("値")
-    return out
+        NO, k = str(r.get("NO", "")), str(r.get("項目", ""))
+        d = out.setdefault(NO, {})
+        try:
+            if not 集計の形.数の語か(k):
+                continue
+            v = 集計の形.数(r.get("値"))
+        except 集計の形.形の誤り as e:
+            崩れ.setdefault(NO, []).append({"項目": k, "訳": f"月の数の形が崩れている: {e}"})
+            continue
+        if k in d:
+            崩れ.setdefault(NO, []).append({"項目": k, "訳": "月の数の同じ語に値が 2 つある（黙って足さない）"})
+            continue
+        if v is not None:
+            d[k] = v
+    return out, 崩れ
 
 
 def _締めの返り(支給月: str, 会社名: str, 集: dict, 止め: dict, 氏名: dict, 締めた日, パックの版,
@@ -1656,6 +1675,9 @@ def _締めの返り(支給月: str, 会社名: str, 集: dict, 止め: dict, �
     寄せ: dict[str, list] = {}
     for NO, 訳 in 止め.items():
         寄せ.setdefault(str(NO), []).append(str(訳))
+    月の数, 数の崩れ = _数えた月の数(集, 会社名)   # 締める前に数える＝数の崩れた人はその人だけ締めない
+    for NO, xs in 数の崩れ.items():
+        寄せ.setdefault(NO, []).extend(xs)
     人たち, 見た = [], set()
     for a in 集["人"]:
         if not _この会社か(a.get("会社", 会社名), 会社名):
@@ -1672,11 +1694,12 @@ def _締めの返り(支給月: str, 会社名: str, 集: dict, 止め: dict, �
             人[締めの関所.足りない物の欄] = [*xs, *寄せ.get(NO, ())]
         人たち.append(人)
     # 集計へ渡らなかった止めた人も締めない人として返す（黙って消さない）
-    止めた = [{"NO": NO, "氏名": 氏名.get(NO, ""), "訳": xs} for NO, xs in sorted(寄せ.items()) if NO not in 見た]
+    止めた = [{"NO": NO, "氏名": 氏名.get(NO, ""), "訳": 締めの関所.足りない訳({締めの関所.足りない物の欄: xs})}
+           for NO, xs in sorted(寄せ.items()) if NO not in 見た]
     z = 締めの関所.締める(会社名, 支給月, 人たち, 締めた日=締めた日, パックの版=パックの版)
     if z.get("赤"):
         return z
-    return {**z, "止めた人": [*z["止めた人"], *止めた], "月の数": _数えた月の数(集, 会社名),
+    return {**z, "止めた人": [*z["止めた人"], *止めた], "月の数": {NO: v for NO, v in 月の数.items() if NO not in 数の崩れ},
             "勤怠を給与に使わない人": sorted(str(a["NO"]) for a in 集["人"] if a.get("勤怠を給与に使わない")),
             "給与に使わない勤怠": 集.get("給与に使わない勤怠", {}),
             "未確認の支給指示": list(未確認の支給指示),

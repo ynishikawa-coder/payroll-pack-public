@@ -23,7 +23,7 @@
 """
 import sys
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
 ここ = Path(__file__).resolve().parent
@@ -34,6 +34,7 @@ from 月次.口の入口 import 拒む  # noqa: E402
 from 月次 import 締めの関所 as 関  # noqa: E402  締まった勤怠の見出し・締めた の字の正本
 from 芯 import 支給月の字  # noqa: E402  支給月の字の読み書きの正本
 from 芯.字 import 同じ会社か  # noqa: E402  会社の照らしの正本
+from 芯.集計 import 形 as 集計の形  # noqa: E402  月の数字の語の形の正本（数の語か・数の読み）
 from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
 
 日本時間 = timezone(timedelta(hours=9))
@@ -41,17 +42,6 @@ from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の�
 
 
 # ---- 前月との差 ----
-
-def _数(v) -> Decimal | None:
-    s = str(v if v is not None else "").strip().replace(",", "")
-    if not s:
-        return None
-    try:
-        return Decimal(s)
-    except InvalidOperation:
-        return None
-
-
 
 def _前の締めた人(前の締まった勤怠, 会社: str, 前の月) -> tuple[dict[str, dict], bool]:
     """前の支給月に 締めた の人 {NO: 行}（同じ NO は後の行＝`締めの関所.締まった人` と同じ読み）と、前の支給月の行が在るか。
@@ -66,13 +56,19 @@ def _前の締めた人(前の締まった勤怠, 会社: str, 前の月) -> tup
 
 
 def _人の差(a: dict, b: dict) -> tuple[list[dict], Decimal]:
-    """1 人の月の数の差たちと大きさ（変わった項目の |差| ÷ max(|前|, 1) の最大。数でない項目が変わったら 1）。"""
+    """1 人の月の数の差たちと大きさ（変わった項目の |差| ÷ max(|前|, 1) の最大。数でない語・片方だけの語が変わったら 1）。"""
     差たち, 大 = [], Decimal(0)
     for k in [*b, *[k for k in a if k not in b]]:
         x, y = a.get(k), b.get(k)
         if _字(x) == _字(y):
             continue
-        nx, ny = _数(x), _数(y)
+        try:   # 語の形は 芯/集計/形.py の 語の単位 の 1 か所から引く（値の字が数に読めるかで推さない）
+            数の語 = 集計の形.数の語か(str(k))
+            nx, ny = (集計の形.数(x), 集計の形.数(y)) if 数の語 else (None, None)
+        except 集計の形.形の誤り as e:   # 形の引けない語・数の語に数でない値＝差を数えず訳を出す（黙って 0 や字の差に読まない）
+            差たち.append({"項目": k, "前": _字(x), "後": _字(y), "差": None, "訳": f"月の数の形が崩れている: {e}"})
+            大 = max(大, Decimal(1))
+            continue
         if nx is not None and ny is not None:
             if nx == ny:
                 continue

@@ -113,8 +113,9 @@ def 通った行の値(通った: 関所を通った, 会社: str, 支給月: st
 
 
 def _締めた勤怠を読む(締めた勤怠, 支給月: str) -> dict[str, dict[str, Decimal]]:
-    """締めた勤怠の値 {NO: {項目: 値}} を確かめて読む。関所を通った（計算の行）は受けない＝取り込みは締めた勤怠から締めの時に出し、計算を待たない。
-    同じ項目に値が 2 つ（list）なら止める（黙って足さない）。出さない項目は載せない。"""
+    """締めた勤怠の値 {NO: {項目: 数}} を確かめて読む。関所を通った（計算の行）は受けない＝取り込みは締めた勤怠から締めの時に出し、計算を待たない。
+    値は数（Decimal）だけを受ける: 項目の形は 芯/集計/形.py の 語の単位 の 1 か所で渡す側（月次 `_数えた月の数`・`通った行の値`）が分け、
+    数でない語（日付）は載せない。ここで値の型から形を推して字を数に直さない（数でない値は渡す側の形の誤り＝止める）。出さない項目は載せない。"""
     支給月を確かめる(支給月)
     if isinstance(締めた勤怠, 関所を通った) or not isinstance(締めた勤怠, dict):
         raise TypeError("取り込み の入力は 締めた勤怠 の値 {NO: {項目: 値}}"
@@ -128,9 +129,9 @@ def _締めた勤怠を読む(締めた勤怠, 支給月: str) -> dict[str, dict
         for k, v in vals.items():
             if k in 出さない or v is None:
                 continue
-            if isinstance(v, (list, tuple, set)):
-                raise ValueError(f"締めた勤怠 の {no} の「{k}」に値が幾つもある（黙って足さない）")
-            d[str(k)] = v if isinstance(v, Decimal) else Decimal(str(v))
+            if isinstance(v, bool) or not isinstance(v, (Decimal, int)):
+                raise TypeError(f"締めた勤怠 の {no} の「{k}」が数でない（{type(v).__name__}）＝形は 芯/集計/形.py の 語の単位 で分けて数だけを渡す")
+            d[str(k)] = Decimal(v)
     return 人
 
 
