@@ -59,7 +59,13 @@ def test_目次の行の物が在る():
 # scripts/・.github/ の path は、同じ行で土台（agent-foundation-public）の物と言う時は土台の path なので見ない（tests/ はいつもこの repo）。
 _指す_path = re.compile(r"(?<![\w/.])((?:tests|scripts|\.github)/[^\s`'\"）)、。｜|:,〔（(＝<>*]+?\.(?:py|md|json|yml|sh|txt|mjs))(?![\w.])")
 # まだ直していない外れ（文書, path）。直したら行を消す（当たらなくなった行も赤＝消し忘れを残さない）。
-_指す_path_の外し: set[tuple[str, str]] = set()   # 文書が無い path を指してよい組（入ったら消す・当たらなくなれば下の試験が赤）
+_指す_path_の外し: set[tuple[str, str]] = {   # 文書が無い path を指してよい組（入ったら消す・当たらなくなれば下の試験が赤）
+    # 2026-12-14 に作り物の試験を畳んだ。指す文書は本筋の README（この枝の許しの外）で、直す窓が直したら消す
+    ("入口/README.md", "tests/AIの読み.py"),
+    ("月次/README.md", "tests/月次/test_台帳へ書く.py"),
+    ("月次/README.md", "tests/月次/test_年の台帳の束C.py"),
+    ("確認ページ/README.md", "tests/確認ページ/test_確認ページ.py"),
+}
 
 
 def 文書が指す無いpath(根_: Path = 根) -> set[tuple[str, str]]:
