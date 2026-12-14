@@ -1229,6 +1229,14 @@ def 読んだ時刻の印(読んだ) -> str:
 
 # ── ⑤ 集まりへ直す（人ごとの問い → 型・全員の決まりの問い） ─────────────
 
+def _置ける段(名: str) -> set:
+    """項目の名 → 項目.json の 段。社員のタブの決まった列（人.生年月日 など＝項目.json に無い人だけの事実）は人の段だけ
+    （型・全員の決まりに直さない）。"""
+    if 名 in 段.社員の列の名.values() or 名 in 段.社員の列の名:
+        return {"人"}
+    return set(口.項目(名).get("段") or ())
+
+
 def _種の項目(s: dict) -> str | None:
     if s.get("線の名"):
         return s["線の名"]
@@ -1275,7 +1283,7 @@ def 集まりへ直す(種たち, タブ: dict, 会社: str) -> dict:
         先 = 口.反映先を読む(s.get("反映先"))
         人へ = not 先 or _法の線か(s) or any(w.種 == "マスタ" and w.甲 == 口.段のタブ["人"] for w in 先)
         名 = _種の項目(s) if 人へ and len(人) >= 2 and not s.get("足りない") else None
-        段たち = set(口.項目(名).get("段") or ()) if 名 else set()
+        段たち = _置ける段(名) if 名 else set()
         集まり = None
         if 名 and set(人) == 全員 and "会社" in 段たち:
             集まり = ("会社", [])
