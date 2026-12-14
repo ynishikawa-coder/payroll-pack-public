@@ -159,4 +159,4 @@ from 芯.集計 import 集計する
 ## 試験
 
 芯/集計 の試験（作り物の表で集計を回す試験とその器・形の照らしの `tests/集計/`）は 2026-12-14 に畳んだ。芯が外を import しない事だけ `tests/test_芯の境.py` が見る。
-数え方と月の数字の正しさは本番の Drive で月を回した結果で決める（`docs/設計/確かめと仮.md` §5）。入口は `bash scripts/check_all.sh`。
+数え方と月の数字の正しさは本番の Drive で月を回した結果で決める（`docs/設計/確かめと止め.md` §5）。入口は `bash scripts/check_all.sh`。
