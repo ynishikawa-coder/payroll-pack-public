@@ -3,7 +3,7 @@
 1 行 1 語で出す命令。公開の検査（土台の public-guard）が置かない語の表（AF_DENY_WORDS_FILE・1 行 1 語・# の行は読まない）として読む。
 
 使い方:
-  python3 初期設定/人の名たち.py <組> [<組> …] [--根 <id>] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]
+  python3 初期設定/人の名たち.py <組> [<組> …] [--根 <id> | --根の変数名 <変数名> …] [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>]
 
 - 組は管理表「会社」の 組 の字。止めた会社も読む（名は残る）。管理表に無い組は何も足さない（数には入れる）。
 - 読む所（どれも事務所の根から・置き場の道は型の口が決める）:
@@ -14,7 +14,9 @@
 - 標準出力: 名を 1 行 1 つ（並べて重ねない）、最後に `#済 <読んだ組の数>`（公開の検査は # の行を読まない＝読み切った印）。
 - 止める（exit 1・名を出さない・訳から id を伏せる）: 読めない・見出しに要る列が無い・
   立ち上げでない組（置き場に台帳の行が在るか、状態が全部 立ち上げ でない）なのに氏名が 0 件。
-- 根の id は --根 か環境の変数 PAYROLL_OFFICE_ROOT_ID。鍵は環境の変数の名で受ける（値は受けない・出さない）。
+- 根の id は --根 か、根の id が入った環境の変数の名を --根の変数名 で（幾つでも・今の根と移る先の根が並ぶ間は両方を渡す＝
+  名は全部の根から足し合わせる。どれか 1 つでも読めなければ止める）、どちらも無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID。
+  鍵と代理の人も環境の変数の名で受ける（値は受けない・出さない）。UTC の鍵（drive の範囲の委任）でそのまま開く。
 exit: 64＝使い方の誤り／0＝出した／1＝止めた。
 """
 from __future__ import annotations
@@ -33,6 +35,7 @@ import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import drive口  # noqa: E402
 from drive口 import 置き場 as 置  # noqa: E402
+from drive口 import 根を伏せる  # noqa: E402
 from 初期設定 import 型の口  # noqa: E402
 from 芯.字 import 会社の照らし字 as j  # noqa: E402
 from 出口.出す import 伏せる, フォルダのmime  # noqa: E402  訳から id を伏せる正本・フォルダの形
@@ -185,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = 口の引数.引数の読み(description="組の会社の社員の名を Drive から読み 1 行 1 語で出す（公開の検査の置かない語の表）")
     ap.add_argument("組", nargs="+", help="管理表「会社」の 組 の字（1 つ以上）")
     ap.add_argument("--根")
+    ap.add_argument("--根の変数名", action="append", default=[], help="根の id が入った環境の変数の名（幾つでも・値は渡さない）")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     a = ap.parse_args(argv)
@@ -195,12 +199,22 @@ def main(argv: list[str] | None = None) -> int:
 
     if any(not j(c) for c in a.組):
         return 止まる("組が空")
-    根 = a.根 or os.environ.get(drive口.根の変数名の既定)
-    if not 根:
-        return 止まる(f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る")
+    if a.根 and a.根の変数名:
+        return 止まる("根: --根 と --根の変数名 は一緒に渡さない")
+    if a.根の変数名:
+        空 = [v for v in a.根の変数名 if not (os.environ.get(v) or "").strip()]
+        if 空:
+            return 止まる(f"根: 環境の変数 {'・'.join(空)} が空")
+        根たち = list(dict.fromkeys(os.environ[v].strip() for v in a.根の変数名))
+        for 根 in 根たち:   # 既定の変数の名でない根も出す字から伏せる（伏せる正本は drive口/根を伏せる.py）
+            根を伏せる.覚える(根)
+    else:
+        根たち = [r for r in [a.根 or os.environ.get(drive口.根の変数名の既定)] if r]
+    if not 根たち:
+        return 止まる(f"根: --根 か --根の変数名 か 環境の変数 {drive口.根の変数名の既定} が要る")
     try:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
-        名たち = 名たちを読む(口, 根, a.組)
+        名たち = sorted({n for 根 in 根たち for n in 名たちを読む(口, 根, a.組)})
     except 止める as e:
         return 止まる(str(e))
     except Exception as e:  # noqa: BLE001  読めない＝出さない（訳に名を入れない型の名だけ）
