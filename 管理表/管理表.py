@@ -160,15 +160,6 @@ def 列の字(i: int) -> str:
     return 字.列の字(i + 1)
 
 
-def _見出しの違い(名: str, 今: list) -> str:
-    型の = 見出し(名)
-    無い = [c for c in 型の if c not in 今]
-    外 = [c for c in 今 if c not in 型の]
-    違い = [f"型に在って無い列 {無い}" if 無い else "", f"型に無い列 {外}" if 外 else "",
-          "列の並びが型と違う" if not 無い and not 外 else ""]
-    return "・".join(x for x in 違い if x)
-
-
 def 値の字(タブの名: str, 列の名: str, 役: str) -> str:
     """列の 値の役 の役 → 書く字（字の正本は 管理表/型.json・道具は字を写さない）。知らない役は拒む。"""
     for c in タブ(タブの名)["列"]:
@@ -555,18 +546,20 @@ def 立ち上げ(入力: dict) -> dict:
             手順 += [{"する": "タブを足す", "タブ": D, "見出し": list(h), "書き方": 字のまま}, _見出しを書く(D, h)]
             continue
         値 = 今[D] or []
-        見 = [str(c) for c in (値[0] if 値 else [])]
-        残り = [c for c in 見 if c.strip() in 畳んだ列(名)]
-        if 残り:   # 前の版で外した列＝除いて比べる（読まず・書かない・消すかは事務所）
-            知らせ.append(f"{D}: 前の版で外した列 {[c.strip() for c in 残り]} が残っている（口は読まず・書かない。消すかは事務所が決める）")
-            見 = [c for c in 見 if c not in 残り]
-        if not 見 and not 残り and len(値) <= 1:
+        見 = ["" if c is None else str(c) for c in (値[0] if 値 else [])]
+        while 見 and not 見[-1].strip():
+            見.pop()
+        残り = [c for c in 見 if c in 畳んだ列(名)]
+        if 残り:   # 前の版で外した列＝照らしは通す（読まず・書かない・消すかは事務所）
+            知らせ.append(f"{D}: 前の版で外した列 {残り} が残っている（口は読まず・書かない。消すかは事務所が決める）")
+        if not 見 and len(値) <= 1:
             手順.append(_見出しを書く(D, h))   # 空のタブの 1 行目に見出しを置く（畳んだ列だけ在るタブは上から書かない）
-        elif 見 != h:
-            if 名 not in 寄せるタブ:
-                違う.append(f"{名}（{_見出しの違い(名, 見)}）")
-            if 顧客ID in h and 顧客ID not in [c.strip() for c in 見]:
-                列が無い.append(D)
+            continue
+        外 = 型の口.見出しの外(見, h, 畳んだ=畳んだ列(名))   # 見出しの照らしの正本（名で照らす・写さない）
+        if 外 and 名 not in 寄せるタブ:
+            違う.append(f"{名}（{'・'.join(外)}）")
+        if 顧客ID in h and 顧客ID not in 見:
+            列が無い.append(D)
     if 列が無い:
         raise 拒む(f"{'・'.join(列が無い)}: " + _顧客IDの列が無い止め("管理表").split(": ", 1)[1])
     if 違う:

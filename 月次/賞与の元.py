@@ -53,9 +53,9 @@ def 読む(表, 会社名: str, 支給月: str) -> dict:
     xs = list(表 or ())
     if not xs or not isinstance(xs[0], (list, tuple)) or any(not isinstance(r, (list, tuple)) for r in xs):
         raise 賞与の元の誤り(f"{鍵}: 年の台帳の get_values の形（1 行目が見出しの 2 次元の並び）で渡す（見出しの無い表・dict の並びは読まない）")
-    h = [str(c).strip() for c in xs[0]]
-    if h != 形.見出し(鍵):
-        raise 賞与の元の誤り(f"{鍵}: 見出しが型と違う（{h} ≠ {形.見出し(鍵)}）。手順「埋める」で型の形へそろえてから読む")
+    外 = 形.型の口().見出しの外([str(c).strip() for c in xs[0]], 形.見出し(鍵), 畳んだ=形.畳んだ列(鍵))   # 照らしの正本（名で照らす・写さない）
+    if 外:
+        raise 賞与の元の誤り(f"{鍵}: 見出しが型と違う（{'・'.join(外)}）。手順「埋める」で型の形へそろえてから読む")
     誤り: list[str] = []
     行たち = []
     for i, r in enumerate(形.行たち(xs), 2):

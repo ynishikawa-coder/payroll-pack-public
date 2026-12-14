@@ -563,25 +563,25 @@ def 行たち(表) -> list[dict]:
 
 
 def _見出しを照らす(鍵: str, 表) -> None:
-    """読む表の見出しを型の見出し（見出し(鍵)）と照らす。get_values の形は 1 行目の並びを、列名の dict の並びは行ごとの列名の組を
-    （`_` で始まる内の鍵は除く。dict に並びは無い）。列が 1 つ違う・無い・型に無い列（値が空でも）は止める。"""
+    """読む表の見出しを型と照らす（正本は 型の口.見出しの外＝名で照らす・畳んだ列は通す・写さない）。get_values の形は 1 行目を、
+    列名の dict の並びは行ごとの列名を（`_` で始まる内の鍵は除く）。型の列が無い・型に無い列（値が空でも）・同じ名の列は止める。"""
     xs = list(表 or ())
-    型 = 見出し(鍵)
+    型, 畳んだ = 見出し(鍵), 畳んだ列(鍵)
     if xs and isinstance(xs[0], (list, tuple)):
-        h = [str(c).strip() for c in xs[0]]
-        if h != 型:
-            raise 台帳の形の誤り(f"{鍵}: 見出しが型と違う（{h} ≠ {型}）。手順「埋める」で型の形へそろえてから読む")
+        外 = 型の口().見出しの外([str(c).strip() for c in xs[0]], 型, 畳んだ=畳んだ)
+        if 外:
+            raise 台帳の形の誤り(f"{鍵}: 見出しが型と違う（{'・'.join(外)}）。手順「埋める」で型の形へそろえてから読む")
         return
     for i, r in enumerate(xs, 1):
-        h = {str(c).strip() for c in r if not str(c).startswith("_")}
-        if h != set(型):
-            無い, 外 = [c for c in 型 if c not in h], sorted(h - set(型))
-            raise 台帳の形の誤り(f"{鍵}: {i} 行目の見出しが型と違う（型に在って無い列 {無い}・型に無い列 {外}）。手順「埋める」で型の形へそろえてから読む")
+        外 = 型の口().見出しの外([str(c).strip() for c in r if not str(c).startswith("_")], 型, 畳んだ=畳んだ)
+        if 外:
+            raise 台帳の形の誤り(f"{鍵}: {i} 行目の見出しが型と違う（{'・'.join(外)}）。手順「埋める」で型の形へそろえてから読む")
 
 
 def _確定の行(鍵: str, r: dict, 整数の列: tuple) -> dict:
     h = 見出し(鍵)
-    外 = sorted(k for k, v in r.items() if k not in h and not str(k).startswith("_") and 値の字(v).strip())
+    畳んだ = set(畳んだ列(鍵))   # 前の版で外した列は読まない（在る値も問わない）
+    外 = sorted(k for k, v in r.items() if k not in h and k not in 畳んだ and not str(k).startswith("_") and 値の字(v).strip())
     if 外:
         raise 台帳の形の誤り(f"{鍵}: 型の列に無い値 {外}")
     _直した訳を照らす(値の字(r.get(直した訳の列)), f"{鍵}: NO {値の字(r.get('NO'))} {値の字(r.get('日付'))} ")
