@@ -5,6 +5,9 @@
   python3 出口/出す.py --会社 <顧客ID> --支給年月 <YYYYMM> --回 <給与|賞与> [--根 <id>]
                       [--鍵の変数名 GOOGLE_DRIVE_SA_JSON]
                       [--締める YYYY-MM-DD | --締め直す NO… --理由 <訳> | --元 <path|名> [--締めた日 YYYY-MM-DD]]
+                      [--担当の組 <組>]
+- --担当の組（1 つの組だけを受け持つ窓が渡す・--受け取り口を登録する も同じ）: 会社の組が違う・会社が引けなければ何も書かず
+  exit 3（標準出力は空・標準エラーに「担当の組と合わない（…）」）。
 
 - 締めと計算は別の口。--締める は締めで足りない物の無い人だけを年の台帳の 締まった勤怠 へ足し、締めた勤怠から給与ソフトへ渡す
   取り込みを出す（計算は待たない・計算しない）。
@@ -27,7 +30,7 @@
 - 給与の月は有給の値を毎月 {} から組んで渡し、有給休暇管理表を毎月出す（支給控除一覧があるのに組めていない＝exit 2）。
   有給の始めの日が空で数えられない人は給与は出し、有給休暇管理表の行だけ出さない（stdout の 有給の止めた人 に NO と理由・
   始めの日を聞く問いは月次の 問い の 有給 に出る）。
-exit: 64＝使い方の誤り／0＝実行と管理表同期が済んだ（対象外なら飛ばした）／2＝未完了。
+exit: 64＝使い方の誤り／0＝実行と管理表同期が済んだ（対象外なら飛ばした）／2＝未完了／3＝担当の組と合わない（何も書いていない）。
 2 の返りは保存した物・管理表更新・残作業を示し、保存済みの結果を重ねて作らない。月の残件にも処理の中断を残す。
 """
 from __future__ import annotations
@@ -1357,10 +1360,10 @@ def 締め直す(口, 置き場: dict, 支給月: str, NOたち: list[str], 理�
 #   飛ばす＝2 度書かない）。進まないまま
 #   _当てる回数 止まれば止める。止まった訳には進み（何番目まで）と印の無い写しの根が残る事を書く。止まった写しは印が無い
 #   ＝作業中のパックで回らない（片付けは人）。進みは塊・シートごとに標準エラーへ数だけ出す。
-# 出す字は 写しの根: <id> の 1 行と数だけ。名・本番の id・鍵は出さない。写しの根の id は次の命令の --根 に渡す物＝秘密と同じに扱う
+# 出す字は 写しの根の置き場: <file> の 1 行と数だけ（写しの根の id は --写しの根の置き場 の file へ 0600 で書き、出す字に出さない）。名・本番の id・鍵は出さない。写しの根の id は次の命令の --根 に渡す物＝秘密と同じに扱う
 # （出す字を窓の外へ写さない）。版は照らさない（丸ごと写すだけ＝写しの印の照らしは写しへ当てる命令の 事務所の物 の側）。写しは元の版の印のまま写る。
 # 書く物は全部 月次/書く手順を当てる.py の 1 つの道（フォルダを作る・ファイルを写す・値を書く）で書く。
-# 使い方: python 出口/出す.py --写しを作る [--根 <本番の事務所の根の id>]
+# 使い方: python 出口/出す.py --写しを作る --写しの根の置き場 <まだ無い file> [--根 <本番の事務所の根の id>]
 #   写すには --根 があっても札の根 PAYROLL_WRITE_LOCK_ROOT_ID（drive口.札の根の変数名の既定・書く窓の札の置き場）が要る。
 #   終わりの値: 64＝使い方の誤り・0＝写した・2＝止めた。
 ショートカットのmime = "application/vnd.google-apps.shortcut"
@@ -1591,7 +1594,13 @@ def 写しを作るの口(argv: list[str], *, 今: datetime | None = None) -> in
                              description="事務所の Drive を本番の根の外（同じ共有ドライブ）に作る写しの根へ丸ごと写す（本番へは書かない）")
     ap.add_argument("--根", help="本番の事務所の根の id（無ければ環境の変数 PAYROLL_OFFICE_ROOT_ID）")
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）で開く時の、宛名を持つ環境の変数の名")
+    ap.add_argument("--写しの根の置き場", required=True,
+                    help="写しの根の id を書く file（まだ無い file・持ち主だけが読める 0600 で作る・id は出す字に出さない）")
     a = ap.parse_args(argv)
+    置き場 = os.path.abspath(a.写しの根の置き場)
+    if os.path.lexists(置き場) or not os.path.isdir(os.path.dirname(置き場)):
+        print("止めた: --写しの根の置き場 は親のフォルダが在って file がまだ無い所を渡す（上書きしない）", file=sys.stderr)
+        return 2
     try:
         本番の根 = 置き場の口.根を受け取る(a.根)
         口 = drive口.開く(鍵の変数名=drive口.鍵の変数名の既定, 鍵のファイル=None, 代理の人の変数名=a.代理の人の変数名)
@@ -1602,7 +1611,10 @@ def 写しを作るの口(argv: list[str], *, 今: datetime | None = None) -> in
     except Exception as e:  # noqa: BLE001 — 訳に id を出さない（型の名と状態の番号だけ）
         print(f"止めた: {drive口.訳(e, 通す=(_書く手順を当てる().当てられない,))}", file=sys.stderr)
         return 2
-    print(f"写しの根: {写しの根}")
+    fd = os.open(置き場, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(写しの根 + "\n")
+    print(f"写しの根の置き場: {置き場}")
     for k, v in 数.items():
         print(f"{k}: {v}")
     return 0
@@ -1726,12 +1738,21 @@ def 受け取り口を登録するの口(argv: list[str], *, 口=None, 今=None)
     p.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
     p.add_argument("--当てる", action="store_true", help="書く（無ければ並べるだけ）")
     p.add_argument("--印", default=None, help="乾いた回しで出た印（当てる時に案が同じかを照らす）")
+    p.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（会社の組が違う・引けなければ読まずに exit 3）")
     a = p.parse_args(argv)
+    担当 = _担当(a.担当の組)
+    if 担当 == "":
+        print("形: --担当の組 が空", file=sys.stderr)
+        return 2
     try:
         根id = 置き場の口.根を受け取る(a.根)
         間 = 口 if 口 is not None else drive口.開く(代理の人の変数名=a.代理の人の変数名)
+        if 担当 is not None and not _担当と合う(間, 根id, a.顧客ID, 担当):
+            return _担当で断る("書かずに止めた")
         案 = 受け取り口の案を組む(間, 根id, a.顧客ID, a.ID)
     except Exception as e:  # noqa: BLE001 — 訳に id・鍵を入れない
+        if 担当 is not None:
+            return _担当で断る("引けない・書かずに止めた")
         print(f"読めない: {_受け取り口の訳(e)}", file=sys.stderr)
         return 2
     今の印 = 受け取り口の印(案)
@@ -1755,6 +1776,27 @@ def 受け取り口を登録するの口(argv: list[str], *, 口=None, 今=None)
     print(json.dumps(out, ensure_ascii=False, indent=1))
     print(f"{a.顧客ID}: 足す行 {_受け取り口の足す行の数(案)}" if 案["手順"] else f"{a.顧客ID}: 受け取り口は登録済み（足す行は無い）", file=sys.stderr)
     return 0
+
+
+担当と合わない = 3   # --担当の組 の窓へ断った時の終わりの値（確認ページ/前の答えの表を置く.py と同じ）
+
+
+def _担当(v: str | None) -> str | None:
+    """--担当の組 を照らしの字へそろえる（無い＝None・空＝""）。"""
+    from 芯.字 import 会社の照らし字 as j
+    return None if v is None else j(v)
+
+
+def _担当と合う(口, 根: str, 会社: str, 担当: str) -> bool:
+    from drive口 import 置き場 as 置
+    from 芯.字 import 会社の照らし字 as j
+    return j(置.会社の置き場(口, 根, 会社).get("組")) == 担当
+
+
+def _担当で断る(訳: str) -> int:
+    """担当の組と合わない＝何も出さずに止める（標準出力は空・標準エラーに訳・id と名は出さない）。"""
+    print(f"担当の組と合わない（{訳}）", file=sys.stderr)
+    return 担当と合わない
 
 
 def _工程(a) -> str:
@@ -1782,7 +1824,12 @@ def main(argv: list[str] | None = None, *, 口=None, 今=None) -> int:
     何.add_argument("--元", help="1 命令: 確定した勤怠を作る の入力の JSON（手元の path か月の 1_届いた物 の名）から 組む→当てる→締める→出す")
     ap.add_argument("--締めた日", help="--元 の締めの日（YYYY-MM-DD・無ければ今日の日本の日）")
     ap.add_argument("--理由", default="", help="締め直しの理由（--締め直す の時に要る）")
+    ap.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（会社の組が違う・引けなければ何も書かずに exit 3）")
     a = ap.parse_args(argv)
+    担当 = _担当(a.担当の組)
+    if 担当 == "":
+        print(json.dumps({"赤": ["形: --担当の組 が空"]}, ensure_ascii=False))
+        return 2
     if (a.締める or a.締め直す or a.元) and a.回 not in ("月", "給与"):
         print(json.dumps({"赤": ["形: 締めは給与の回だけ（賞与は締めない）"]}, ensure_ascii=False))
         return 2
@@ -1800,7 +1847,14 @@ def main(argv: list[str] | None = None, *, 口=None, 今=None) -> int:
     try:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
-        会社の置き場 = 置.会社の置き場(口, 根, a.会社)
+        try:
+            会社の置き場 = 置.会社の置き場(口, 根, a.会社)
+        except Exception:  # noqa: BLE001
+            if 担当 is not None:
+                return _担当で断る("引けない・書かずに止めた")
+            raise
+        if 担当 is not None and _担当(会社の置き場.get("組")) != 担当:
+            return _担当で断る("書かずに止めた")
         if not a.締め直す:   # 本番対象と明示停止を照らす。旧日付の空欄は実行の条件にしない。
             from 月次 import 段の関所 as 関   # 関所が 出口.出す を読むので、ここで遅れて読む
             try:

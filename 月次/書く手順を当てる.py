@@ -8,7 +8,11 @@
 使い方:
   python3 月次/口.py <口> < 入力.json > 手順.json         # 純な口（Drive を開かない）が 書く手順 を返す
   python3 月次/書く手順を当てる.py --会社 <顧客ID> [--支給年月 YYYYMM [--回 月|賞与]] [--根 <id>]
-                                 [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>] < 手順.json
+                                 [--鍵の変数名 GOOGLE_DRIVE_SA_JSON] [--代理の人の変数名 <変数名>] [--担当の組 <組>] < 手順.json
+
+- --担当の組（1 つの組だけを受け持つ窓が渡す）: 事務所の 管理表 へ当たる手順（`管理表へ当たるか`）が在れば Drive を開かずに、
+  会社の組が違う・会社が引けなければ何も書かずに止める（exit 3・標準出力に何も出さず、標準エラーに「担当の組と合わない（…）」）。
+  下の 飛ばした の exit 3 は標準出力に {"飛ばした"} を出すので、標準出力が空かで分ける。
 
 - --支給年月 の月の置き場へ書く時は、書く前に月次の処理の入口の関所（月次/段の関所.py の 入る）を --回（既定 月）で通る
   （止まり が「止めた」なら止める）。工程の欄（原本受領〜最終納品）は書かない＝その工程を終えた口が
@@ -1591,6 +1595,21 @@ def _当てる(口, 置き場: dict, 入力, *, 支給月, 回=None, 丸ごと�
                **({"知らせ": 知らせ, "知らせの問い": 知らせの問い} if 知らせ else {})}
 
 
+担当と合わない = 3   # --担当の組 の窓へ断った時の終わりの値（確認ページ/前の答えの表を置く.py と同じ）
+
+
+def 管理表へ当たるか(入力) -> bool:
+    """書く手順に事務所の 管理表 へ当たる手順が在るか（_引く.本の名 と同じ引き方: 表へ書く手順・タブを足す で ファイル が
+    無い物は 管理表）。手順の形で読めない入力は当たる側に倒す（担当の窓で書かせない）。"""
+    try:
+        手順 = _手順を読む(入力)
+    except ValueError:
+        return True
+    名たち = (型の口.Driveの名("管理表"), 型の口.名("管理表"))
+    return any(((x.get("ファイル") or "").strip() or 名たち[0]) in 名たち and x["する"] in (*_表を触る, "タブを足す")
+               for x in 手順)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = 口の引数.引数の読み(description="口の返す 書く手順 を会社の置き場の Drive へ当てる")
     ap.add_argument("--会社", required=True)
@@ -1600,11 +1619,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--根")
     ap.add_argument("--鍵の変数名", default=drive口.鍵の変数名の既定)
     ap.add_argument("--代理の人の変数名", help="代わりの人（委任）の宛名が入った環境の変数の名（値は渡さない）")
+    ap.add_argument("--担当の組", help="この組だけを受け持つ窓が渡す（会社の組が違う・事務所の管理表へ当たる手順が在れば当てずに exit 3）")
     a = ap.parse_args(argv)
 
     def 出す(code, out):
         print(json.dumps(out, ensure_ascii=False, indent=1))
         return code
+
+    def 断る(訳):   # 担当の組と合わない（訳に会社の名・id を出さない・何も書かない）
+        print(f"担当の組と合わない（{訳}）", file=sys.stderr)
+        return 担当と合わない
+
+    from 芯.字 import 会社の照らし字 as j
+    担当 = None if a.担当の組 is None else j(a.担当の組)
+    if 担当 is not None and not 担当:
+        return 出す(2, {"当てた": [], "残りの手順": [], "赤": ["形: --担当の組 が空"]})
 
     if a.支給年月 is not None:
         try:
@@ -1615,13 +1644,22 @@ def main(argv: list[str] | None = None) -> int:
         入力 = json.load(sys.stdin)
     except ValueError as e:
         return 出す(2, {"当てた": [], "残りの手順": [], "赤": [f"形: 標準入力が JSON でない（{e}）"]})
+    if 担当 is not None and 管理表へ当たるか(入力):   # 事務所の管理表は全部の組の行を持つ＝担当の窓は当てない（Drive を開かずに止める）
+        return 断る("事務所の管理表へ当たる手順が在る・社内の窓で当てる・開かずに止めた")
     根 = a.根 or os.environ.get(drive口.根の変数名の既定)
     if not 根:
         return 出す(2, {"当てた": [], "残りの手順": [], "赤": [f"根: --根 か 環境の変数 {drive口.根の変数名の既定} が要る"]})
     try:
         口 = drive口.開く(鍵の変数名=a.鍵の変数名, 代理の人の変数名=a.代理の人の変数名)
         from drive口 import 置き場 as 置
-        置き場 = 置.会社の置き場(口, 根, a.会社)
+        try:
+            置き場 = 置.会社の置き場(口, 根, a.会社)
+        except Exception:  # noqa: BLE001  担当の窓は組を照らせない＝合うと言えない（訳に名を出さない）
+            if 担当 is not None:
+                return 断る("引けない・書かずに止めた")
+            raise
+        if 担当 is not None and j(置き場.get("組")) != 担当:
+            return 断る("書かずに止めた")
         if a.支給年月:   # 月の置き場へ書く時は書く前に入口の関所を通る（止めた月は書かない）
             from 月次 import 段の関所 as 関   # 関所が 出口.出す を読むので、ここで遅れて読む
             try:
