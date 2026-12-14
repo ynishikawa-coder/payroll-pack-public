@@ -424,13 +424,13 @@ def test_訳の書き直しは取り下げの列だけを書き_日は前のま�
                     訳の書き直し=True)
     assert o["赤"] == [] and o["管理表の行"] == [], o
     書く = [x for x in o["手順"] if x["する"] == "値を書く"]
-    assert len(書く) == 1 and 書く[0]["タブ"] == "1_問い" and 書く[0]["範囲"] == "J2" and 書く[0]["値"] == [[f"2027-02-01 {新しい訳}"]]
+    assert len(書く) == 1 and 書く[0]["タブ"] == "1_問い" and 書く[0]["範囲"] == "I2" and 書く[0]["値"] == [[f"2027-02-01 {新しい訳}"]]
     置く = [x for x in o["手順"] if x["する"] == "ファイルを作る"]
     assert len(置く) == 1 and 置く[0]["先"] == "9_履歴" and "作り物の人の名" not in 置く[0]["本文"]   # 前の訳は記録に残さない
     assert [(r["問いの鍵"], r["する"], r["訳"]) for r in o["記録"]] == [("Q202702-01", "訳の書き直し", 新しい訳)]
     後 = _当てる(g, o["手順"])
     assert [r for i, r in enumerate(後["1_問い"]) if i != 1] == [r for i, r in enumerate(g["1_問い"]) if i != 1]
-    assert [c for j, c in enumerate(後["1_問い"][1]) if j != 9] == [c for j, c in enumerate(g["1_問い"][1]) if j != 9]
+    assert [c for j, c in enumerate(後["1_問い"][1]) if j != 問い頭.index("取り下げ")] == [c for j, c in enumerate(g["1_問い"][1]) if j != 問い頭.index("取り下げ")]
     assert _状態(後) == _状態(g) == {"Q202702-01": "取り下げ", "Q202702-02": "聞いている"}
     assert any("管理表" in k for k in o["知らせ"])
     # 書いた後の照らし（質問と回答 の 在る行の書き換え）は 取り下げ の 1 列と証で通る
@@ -467,4 +467,4 @@ def test_訳の書き直しの口はCLIの入力で渡せる():
     p = subprocess.run([sys.executable, str(_p)], input=json.dumps({**入力, "訳の書き直し": True}, ensure_ascii=False),
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stdout
-    assert [x["範囲"] for x in json.loads(p.stdout)["手順"] if x["する"] == "値を書く"] == ["J2"]
+    assert [x["範囲"] for x in json.loads(p.stdout)["手順"] if x["する"] == "値を書く"] == ["I2"]
