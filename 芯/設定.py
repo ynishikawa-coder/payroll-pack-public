@@ -860,10 +860,9 @@ def 選べる値の一覧() -> list[dict]:
 
 
 def 書ける列() -> list[str]:
-    """答えをマスタ/社員 の列へ書いてよい名（芯/設定の表.json の行の `書ける`: true。項目 と 芯の外で読む名の形 の両方から・名の順）。
+    """答えをマスタ/社員 の列へ書いてよい名（正本は 初期設定/項目.json の 社員の列 の鍵 1 か所・名の順）。
     書く側はここから引く（列の名を写さない・型.json の列の意味から作らない）。"""
-    行たち = {**芯の外の形(), **表()}
-    return sorted(n for n, e in 行たち.items() if e.get("書ける") is True)
+    return sorted(n for n in _項目の辞書().get("社員の列", {}) if not n.startswith("_"))
 
 
 def 支給の月のずれ() -> dict[str, int]:
