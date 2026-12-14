@@ -1,7 +1,7 @@
 """前の答えを照らす口（qa-prior/1）の試験。表・原本URL・対象はすべて作り物。
 
 防ぐ故障: 11_調べの記録 の答えの行で答え済みを組み、設問.まとめる が網の空で出し直した問いを赤にして窓を行き止まらせる
-（答え済みかは網の空で決まる＝answered はいつも空）。取り下げた問い・確認範囲か会社の無い問いを黙って checked にせず、CLI の保護も保つ。
+（答え済みかは網の空で決まる＝返すのは checked だけ）。取り下げた問い・範囲か会社の無い問いを黙って checked にせず、CLI の保護も保つ。
 """
 import contextlib
 import io
@@ -25,8 +25,8 @@ from 入口 import 調べの記録  # noqa: E402
 
 
 def 範囲(項目, 対象="会社", *, 単位="支給月", 開始="2099-01"):
-    return [{"段": "会社" if 対象 == "会社" else "人", "対象": 対象, "項目": 項目,
-             "適用": {"単位": 単位, **({"開始": 開始} if 開始 else {})}}]
+    """種.範囲の字 の形の 1 欄（単位は作り物の記録に残すだけで、効く月は 開始 の月）。"""
+    return [{"段": "会社" if 対象 == "会社" else "人", "対象": 対象, "項目": 項目, "始め": 開始[:7], "終わり": ""}]
 
 
 休憩 = 範囲("時間.休憩の表")
@@ -69,7 +69,7 @@ def 格子たち(行たち, 取り下げ=()):
         if not any(x[0] == 鍵 for x in 問[1:]):
             状態 = qa.取り下げ if 鍵 in 取り下げ else (qa.答えた if r["回答"] else qa.聞いている)
             q = qa.問い(鍵, r["社"], r["月"], "2099-01-05", r["文"], f"https://example.invalid/question/{鍵}", 状態,
-                       仕事=r["仕事"], 月ごと=r["月ごと"], 確認範囲=qa.確認範囲の字(r["範囲"]),
+                       仕事=r["仕事"], 月ごと=r["月ごと"], 範囲=qa.範囲の字(json.dumps(r["範囲"], ensure_ascii=False)),
                        取り下げ="2099-01-07 作り物の取り下げ" if 鍵 in 取り下げ else "")
             問.append(qa._行の値("問い", q))
         if r["値"] is not None or r["移した"]:
@@ -83,15 +83,15 @@ def rows(extra=()):
 
 
 def 問う(鍵, 文, 確認範囲, *, 社=会社, 仕事="締め"):
-    return {"key": 鍵, "question": 文, "確認範囲": 確認範囲, "顧客ID": 社, "仕事": 仕事}
+    return {"key": 鍵, "question": 文, "範囲": 確認範囲, "顧客ID": 社, "仕事": 仕事}
 
 
 def test_答えの行が在っても答え済みにしない_同じ鍵の出し直しを配れる():
-    """答えたかは網の空で決まる（設問.まとめる が出し直しを組む）＝11_調べの記録 の答えの行で answered を組まない。"""
+    """答えたかは網の空で決まる（設問.まとめる が出し直しを組む）＝11_調べの記録 の答えの行で答え済みを組まない（返すのは checked だけ）。"""
     qs = [{"key": P.鍵("Q1"), "question": ROWS[0]["文"]}, {"key": P.鍵("Q3"), "question": ROWS[2]["文"]},
           問う("L1", "休憩は退勤の時刻の境で引きますか？", 休憩)]
     res = P.照らす(qs, rows())
-    assert res["answered"] == {} and set(res["checked"]) == {"Q1", "Q3", "L1"} and res["詰め直し"] == {}
+    assert set(res) == {"checked"} and set(res["checked"]) == {"Q1", "Q3", "L1"}
 
 
 def test_言い回しだけ変えた問いは照らしたことにせず内部へ差し戻す():
@@ -99,13 +99,13 @@ def test_言い回しだけ変えた問いは照らしたことにせず内部�
         P.照らす([{"key": "L1", "question": "休憩は退勤の時刻の境で引きますか？"}], rows())
     # 範囲と会社が明示されれば照らせる（答え済みかは網の空で決まり、ここでは止めない）。
     res = P.照らす([問う("L1", "休憩は退勤の時刻の境で引きますか？", 休憩)], rows())
-    assert res["answered"] == {} and "L1" in res["checked"]
+    assert set(res) == {"checked"} and "L1" in res["checked"]
 
 
 def test_取り下げた問いは根拠を残しても採用しない():
     行 = P.表の行たち(格子たち(ROWS, 取り下げ={"Q1"}))
     assert any(r["問いの番号"] == "Q1" and r["取り下げ"] for r in 行)
-    assert P.照らす([問う("L1", ROWS[0]["文"], 休憩)], 行)["answered"] == {}
+    assert set(P.照らす([問う("L1", ROWS[0]["文"], 休憩)], 行)) == {"checked"}
     with pytest.raises(ValueError, match="取り下げた問い"):
         P.照らす([{"key": "Q1", "question": ROWS[0]["文"]}], 行)
 
@@ -171,7 +171,7 @@ def test_値の表の命令が_qa_prior_1_を受けて_checked_を返す(tmp_pat
                        capture_output=True, env=env, timeout=60)
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
-    assert out["answered"] == {} and set(out["checked"]) == {"Q1", "Q2"}
+    assert set(out) == {"checked"} and set(out["checked"]) == {"Q1", "Q2"}
     # 配布側が渡す鍵に対応する構造化記録がなければ、既答の再問を通す checked を出さない。
     入["questions"][1]["key"] = "未登録の鍵"
     r = subprocess.run(cmd, shell=True, cwd=根, input=json.dumps(入, ensure_ascii=False), text=True,
@@ -208,5 +208,5 @@ def test_決まらない答えの行が在っても答え済みにしない():
     s = 範囲("退勤の時刻", "3", 単位="日付", 開始="2099-01-06")
     r = 記録("Q10", "作り物 三郎さんの 1 月 6 日の退勤の時刻は何時ですか", s, "まだ分からない")
     res = P.照らす([問う("L1", r["文"], s)], rows([r]))
-    assert res["answered"] == {} and "L1" in res["checked"]
+    assert set(res) == {"checked"} and "L1" in res["checked"]
 
