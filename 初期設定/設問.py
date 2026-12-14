@@ -1352,7 +1352,7 @@ def _マスタで決まる(s: dict, 入力: dict | None) -> tuple[str, str] | No
     return None
 
 
-閉じ方たち = ("マスタ",)   # 閉じた行の 閉じ方（閉じた問いの印＝窓9d との契約・tests/初期設定/test_まとめた問いの形.py）
+閉じ方たち = ("マスタ",)   # 閉じた行の 閉じ方（閉じた問いの印＝窓9d との契約）
 
 
 def 閉じる(種たち, *, 会社: str, 支給月: str, 既にある, タブ: dict | None = None,

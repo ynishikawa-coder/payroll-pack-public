@@ -1,13 +1,7 @@
-"""tests 全体の pytest の設定。
+"""tests 全体の pytest の設定（書く口の証の鍵の置き場・確認ページの道具が無い時の skip）。
 
-パックは既定を持たない＝芯/設定の表.json は答えを持たず、空の決まりは 芯/設定.py の 足りない名 が名を返し、読む所が止める（埋めない）。
-作り物の事務所が「既定」のタブに書いた答えは tests/作り物の事務所の答え.json の 1 か所に置き、`作り物の事務所の答え` で渡す
-（多くの試験は「決まりは答え済み」の前提で 1 つの決まりの振る舞いを見る＝試験ごとに名を書かない）。試験の作る道具が決まりへ重ねて使う。
-
-同じ形で、作り物の会社は 3 つの丸め（初期設定/段の解決.py の `根拠の要る丸め`）を会社に確かめ済み（変更の記録に確認済の会社の行が在る）、
-として回す（`丸めを確かめた会社`）。確かめた記録の無い会社が仮になる事を見る試験は `@pytest.mark.丸めの根拠を見る` を付けて外す。
+作り物の社員・マスタ・勤怠で部品を回す試験は置かない（docs/設計/確かめと仮.md §5）＝作り物の事務所の答え・固定月給の判定の口は畳んだ。
 """
-import json
 import os
 import tempfile
 from pathlib import Path
@@ -16,7 +10,7 @@ import sys
 
 import pytest
 
-# 試験の中の「AI の読み」（tests/AIの読み.py）をどの試験からも import AIの読み で使う
+# tests の手伝い（作り物の顧客ID・作り物の写しの印・確認ページの検査の道具）を import で使う
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
@@ -24,16 +18,6 @@ def pytest_configure(config):
     # 書く口の証の鍵（初期設定/_書く口の証.py）は試験だけの置き場に作る＝手元の本当の鍵を読まない・作らない
     #（試験の file が読み込みの時に証を組むので、集める前に置き場を決める）
     os.environ["XDG_STATE_HOME"] = tempfile.mkdtemp(prefix="証の鍵-")
-    config.addinivalue_line("markers", "既定の答え無し: 作り物の事務所の「既定」の答えを外す（空の決まりを仮＋問いにする事を見る）")
-    config.addinivalue_line("markers", "丸めの根拠を見る: 作り物の会社が丸めを確かめ済みとする前提を外す（記録の無い会社を仮にする事を見る）")
-
-
-_答えの置き場 = Path(__file__).resolve().parent / "作り物の事務所の答え.json"
-
-
-def 作り物の事務所の答え() -> dict:
-    """作り物の事務所の「既定」のタブの答え（名 → 値。呼ぶたびに新しい写し）。"""
-    return json.loads(_答えの置き場.read_text(encoding="utf-8"))["答え"]
 
 
 # ---- 確認ページの道具が手元に無い時（CONTRIBUTING §4）----
@@ -62,20 +46,7 @@ def pytest_runtest_makereport(item, call):
 
 
 @pytest.fixture(autouse=True)
-def 丸めを確かめた会社(request, monkeypatch):
-    if request.node.get_closest_marker("丸めの根拠を見る"):
-        return
+def 丸めを確かめた会社(monkeypatch):
+    """残した試験の会社は 3 つの丸め（初期設定/段の解決.py の `根拠の要る丸め`）を確かめ済みとして回す。"""
     from 初期設定 import 段の解決   # 段の解決のどの写しも 正の module の 確かめ待ちの丸め を通る（1 か所で外す）
     monkeypatch.setattr(段の解決, "確かめ待ちの丸め", lambda *a, **k: {})
-
-
-def 固定月給の判定の表(決まり=None, 人=None) -> dict:
-    """試験だけの口: 段の解決を通さず 集計する・計算する を直に呼ぶ試験へ、`解く` と同じ 1 つ
-    （初期設定/段の解決.固定月給の判定の表）で作った `固定月給の判定` を渡す（重ね方も判定も写さない）。"""
-    from 初期設定.段の解決 import 固定月給の判定の表 as 表
-    return 表(決まり or {}, 人 or {})
-
-
-def 一人の固定月給の判定(v) -> bool | None:
-    """試験だけの口: 値たち 1 人分の 固定月給の判定（段の解決.解く が出す答えと同じ）。"""
-    return 固定月給の判定の表({0: v or {}})[0]
