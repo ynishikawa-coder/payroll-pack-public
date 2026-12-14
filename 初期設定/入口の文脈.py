@@ -512,7 +512,7 @@ def _足りない物の訳(止める物, 会社: str | None = None) -> dict[tupl
       None（既定）は 会社 を必須に読む（無ければ KeyError）＝会社の無い止める物が誰にも当たらず、その人が確認済で出る道を作らない。"""
     訳: dict[tuple[str, str], list[str]] = {}
     for q in 止める物 or ():
-        x = f"{q.get('項目') or '?'}: {q.get('拠り所') or q.get('何が無いか') or '仮の値'}"   # 管理表（Drive）へ出る字は前のまま
+        x = f"{q.get('項目') or '?'}: {q.get('拠り所') or q.get('何が無いか') or '決まらない値'}"   # 管理表（Drive）の自由な字・読み戻す所は無い
         社 = q["会社"] if 会社 is None else q.get("会社", 会社)
         r = 訳.setdefault((_社字(社), str(q["NO"])), [])  # 鍵の会社は照らし字（引く側も同じ字で引く）
         if x not in r:
