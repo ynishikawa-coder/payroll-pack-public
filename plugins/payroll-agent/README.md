@@ -14,7 +14,7 @@
 
 ## 届け方と版
 - marketplace はこの repo の根の `.claude-plugin/marketplace.json`（名 `payroll-pack`）。土台の plugin と同じ届け方で、窓の環境の setup script が版の印を決めて user scope に入れる（手順は `docs/版の出し方.md` の「給与エージェントの plugin」）。
-- 版はパックの版の印そのもの。`.claude-plugin/plugin.json` と根の `.claude-plugin/marketplace.json` に版を書かない（2 か所に版を持たない・書くと試験が赤）。
+- 版はパックの版の印そのもの。`.claude-plugin/plugin.json` と根の `.claude-plugin/marketplace.json` に版を書かない（2 か所に版を持たない）。
 - 公開版へはこの dir も `.claude-plugin/` もそのまま載る（公開版へ出す道具の持っていかない物に入れない・試験 tests/test_公開版へ出す.py が見る。その道具と試験は公開版へ載らないので、ここでは path を引かない）。
 
 ## 線
