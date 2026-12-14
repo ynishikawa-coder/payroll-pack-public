@@ -176,15 +176,26 @@ def 全部の_md_の見出し() -> dict[str, list[str]]:
     return {m["名"]: md_の見出し(m["名"]) for m in 型()["md の雛形"]}
 
 
-def 見出しの違い(シート: str, タブ名: str, 今の見出し: list[str]) -> list[str]:
-    """Drive のシートの 1 行目と型の見出しを照らし、違いを 1 行ずつ返す（無ければ []）。"""
-    型の = 見出し(シート, タブ名)
-    if 今の見出し == 型の:
-        return []
-    out = [f"無い列: {c}" for c in 型の if c not in 今の見出し]
-    out += [f"型に無い列: {c}" for c in 今の見出し if c not in 型の]
-    if not out:
-        out.append("列の並びが型と違う")
+def 見出しの外(頭, 型の頭, *, 畳んだ=(), 要る=None, 空: bool = False) -> list[str]:
+    """表の見出しの並び 頭 を型で照らす正本（Drive へ書く口・読む口の見出しの照らしは全部ここを通す）。違いを 1 行ずつ返す（無ければ []）。
+    名で照らす（列の並びは問わない＝値は見出しの名の列へ置く・読む）。字のまま照らす（前後の空白を落とさない＝空白の付いた
+    見出しを型の列と読まない。空白を落として読む口は落としてから渡す）。後ろの空の見出しは落とす。
+    在る表（空=False）: 通すのは 型の列・畳んだ列（前の版で外した列＝残っていても拒まず、読まず・書かない）・空の見出し。
+    返す行は「型に無い列: c」「同じ名の列が N つ: c」「無い列: c」（要る＝無ければ止める列・既定は型の全列）。
+    空の表へ書く見出し（空=True）: 型の見出しの頭の並び（前の版の短い並びも）だけ通す＝新しく起こす表に畳んだ列を作らない。
+    呼び元は返りの行にどの表かを添えて知らせる（照らしを写さない）。"""
+    頭 = ["" if c is None else str(c) for c in (頭 or [])]
+    while 頭 and not 頭[-1].strip():
+        頭.pop()
+    型の頭 = list(型の頭)
+    if 空:
+        if 頭 == 型の頭[:len(頭)]:
+            return [f"無い列: {c}" for c in (要る or []) if c not in 頭]
+        return [f"空の表へ書く見出しが型の見出しの並びでない: {'・'.join(頭)}"]
+    通す = set(型の頭) | set(畳んだ)
+    out = [f"型に無い列: {c}" for c in 頭 if c.strip() and c not in 通す]
+    out += [f"同じ名の列が {頭.count(c)} つ: {c}" for c in dict.fromkeys(頭) if c.strip() and 頭.count(c) > 1]
+    out += [f"無い列: {c}" for c in (型の頭 if 要る is None else 要る) if c not in 頭]
     return out
 
 
@@ -313,6 +324,12 @@ def Driveの見出し(シート: str, タブ名: str) -> list[str]:
     """Drive のタブの見出しの並び（道具の内の見出しを Drive の列の名へ読み替えた物）。"""
     換 = Driveの列の読み替え(シート)
     return [換.get(c, c) for c in 見出し(シート, タブ名)]
+
+
+def Driveの畳んだ列(シート: str, タブ名: str) -> list[str]:
+    """Drive のタブの畳んだ列の見出し（`畳んだ列` を Drive の列の名へ読み替えた物。例 マスタ「社員」の 旧NO は Drive の NO）。"""
+    換 = Driveの列の読み替え(シート)
+    return [換.get(c, c) for c in 畳んだ列(シート, タブ名)]
 
 
 # --- 反映先（質問と回答の型の列 `反映先`）の字の組み方と読み方の正本。問いを作る側も、答えの行を照らす側

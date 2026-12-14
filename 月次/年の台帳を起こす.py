@@ -93,20 +93,23 @@ def _支給年(鍵: str, 行: dict) -> int:
 
 
 def _表を照らす(鍵: str, 表) -> tuple[list[list[str]], list[str]]:
-    """在る表 → (型の列だけの表, 知らせ)。型の「畳んだ列」（前の版で外した列）は除いて型と比べ、拒まず・読まず
+    """在る表 → (型の列だけの表・型の並び, 知らせ)。見出しは名で照らし（型の口.見出しの外）、型の「畳んだ列」（前の版で外した列）は拒まず・読まず
     （返す表に入れない＝新しい年の台帳へ写さない）、残っている事を知らせに 1 行出す。"""
     if not isinstance(表, (list, tuple)) or not 表 or not isinstance(表[0], (list, tuple)):
         raise 年の台帳の誤り(f"{鍵}: get_values の形（1 行目が見出しの 2 次元の並び）で渡す（dict の並び・見出しの無い表は読まない）")
     if any(not isinstance(r, (list, tuple)) for r in 表):
         raise 年の台帳の誤り(f"{鍵}: 行に 2 次元の並びでない物が混ざる")
     h = [str(c).strip() for c in 表[0]]
-    畳んだ = set(形.畳んだ列(鍵))
+    while h and not h[-1]:
+        h.pop()
+    型, 畳んだ = 形.見出し(鍵), 形.畳んだ列(鍵)
+    外 = 形.型の口().見出しの外(h, 型, 畳んだ=畳んだ)   # 見出しの照らしの正本（名で照らす・写さない）
+    if 外:
+        raise 年の台帳の誤り(f"{鍵}: 見出しが型と違う（{'・'.join(外)}）。手順「埋める」で型の形へそろえてから起こす")
     残り = [c for c in h if c in 畳んだ]
-    使う = [i for i, c in enumerate(h) if c not in 畳んだ]
-    if [h[i] for i in 使う] != 形.見出し(鍵):
-        raise 年の台帳の誤り(f"{鍵}: 見出しが型と違う（{h} ≠ {形.見出し(鍵)}）。手順「埋める」で型の形へそろえてから起こす")
+    使う = [h.index(c) for c in 型]   # 型の並びで写す（在る表の並びは問わない）
     知らせ = [形.畳んだ列の知らせ(鍵, 残り)] if 残り else []
-    return [[h[i] for i in 使う], *[[r[i] if i < len(r) else "" for i in 使う] for r in 表[1:]]], 知らせ
+    return [list(型), *[[r[i] if i < len(r) else "" for i in 使う] for r in 表[1:]]], 知らせ
 
 
 def _空の行か(r) -> bool:
