@@ -69,6 +69,7 @@ if str(ここ.parent) not in sys.path:
 from 月次.口の入口 import 拒む, 知らない口, 回す  # noqa: E402
 from 芯.字 import 同じ会社か  # noqa: E402  (会社の照らしの正本)
 from 芯 import 支給月の字 as _支給月の字  # noqa: E402  (支給月の照らしの正本)
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本＝窓の get_values もここを通す)
 
 # 組んだ原本（1 回目が置き、組んだ原本の印字.印字の合計 が読む JSON）が持つ鍵。読みの引数は在る物だけ
 組んだ原本の鍵 = ("支給月", "会社名", "原本", "原本のリンク", "台帳の名")
@@ -259,7 +260,7 @@ def _移行の前の印(書, 今, 月: dict, 移行: str) -> set[str]:
         h = [str(c).strip() for c in 表[0]]
         if "会社" not in h or "支給月" not in h:
             raise 拒む(f"今の台帳の {タブ} の見出しに 会社・支給月 が無い（今の型の見出しで渡す）")
-        行たち = [{c: (str(r[i]).strip() if i < len(r) else "") for i, c in enumerate(h)} for r in 表[1:]]
+        行たち = [{c: str(v).strip() for c, v in zip(h, r)} for r in 見出しの幅に揃える(表)[1:]]
         return [r for r in 行たち if 同じ会社か(r["会社"], 月["会社"]) and r["支給月"] and 支給月の字.読む(r["支給月"]) == この月]
 
     確定 = その月の行(書.日のタブ[1])
@@ -473,11 +474,12 @@ def _段の外の行を消す(x):
         if not 格子:
             読めない.append(タブ)
             continue
+        格子 = 見出しの幅に揃える(格子)   # 読む格子の形の正本（行の番号は変えない）
         頭 = [str(h).strip() for h in 格子[0]]
         if "項目" not in 頭:
             raise 拒む(f"{タブ}: 見出しに 項目 の列が無い（マスタのタブをそのまま渡す）")
         for i in range(len(格子) - 1, 0, -1):   # 下の行から（消すと下の行の番号が詰まる）
-            r = dict(zip(頭, [*格子[i], *[""] * (len(頭) - len(格子[i]))]))
+            r = dict(zip(頭, 格子[i]))
             if not 同じ会社か(r.get(社, ""), 顧客ID):
                 continue
             訳 = 型の口.ルールの行の段の外(r.get(段の列), r.get("項目"))

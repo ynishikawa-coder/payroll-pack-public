@@ -62,6 +62,7 @@ from 芯 import 支給月の字  # noqa: E402
 from 芯 import 時間の字  # noqa: E402  (h:mm の読みの正本)
 from 芯.字 import 会社の照らし字  # noqa: E402  (会社の照らしの正本)
 from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本)
 from 月次.台帳の形 import 行の鍵の列 as _台帳の行の鍵の列  # noqa: E402  (台帳のタブの行の鍵の正本)
 
 
@@ -140,6 +141,7 @@ def 行に(表, 名: str) -> list[dict]:
     表 = list(表 or ())
     列 = _読める列(名)
     if 表 and not isinstance(表[0], dict):
+        表 = 見出しの幅に揃える(表)   # 読む格子の形の正本
         h = [_字(x) for x in 表[0]]
         if 列 is not None and [c for c in 列 if c not in h]:
             raise 照らしの誤り(f"{名}: 見出しに列（{'・'.join(c for c in 列 if c not in h)}）が無い")

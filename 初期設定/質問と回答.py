@@ -639,7 +639,7 @@ def 同じ文か(文, 質問) -> bool:
 def 同じ問いたち(今の表: 表 | None, 顧客ID: str | None, 文: str, 月: str, 月ごと: bool, *,
             仕事: str = "", 範囲=None) -> list[問い]:
     """「同じ問いか」の決まりの 1 か所（設問の照らし `設問._同じ問いたち` と 問いを足す の両方がこれを使う）。
-    取り下げていない・同じ顧客（顧客ID が空の問いも含む・顧客ID が None なら全部）・同じ文の問いを聞いた順に。
+    閉じていない（`取り下げか` でない）・同じ顧客（顧客ID が空の問いも含む・顧客ID が None なら全部）・同じ文の問いを聞いた順に。
     月ごと（毎月同じ文で聞く問い＝原本の事実・その月だけの物）は同じ支給月に聞いた問いだけを同じと見る。
     仕事 の違う問いは同じと見ない。1_問い の 仕事 は畳んだ列＝読んだ問いの 仕事 は空＝空は分けない。
     範囲（種.範囲）を渡せば、範囲の在る問いは 誰・項目が同じで期間が重なる（種.範囲.寄るか）物を同じと見る。"""
@@ -648,11 +648,11 @@ def 同じ問いたち(今の表: 表 | None, 顧客ID: str | None, 文: str, �
     月 = 月の形(月) if 月ごと else ""
     if 字 := 範囲の字(範囲):
         rs = _種.範囲を読む(字)
-        return [q for q in 今の表.問いたち if q.状態 != 取り下げ and _字(q.範囲).strip()
+        return [q for q in 今の表.問いたち if not 取り下げか(q) and _字(q.範囲).strip()
                 and (顧客ID is None or _社字(q.顧客ID) == _社字(顧客ID)) and (not 仕事 or not q.仕事 or q.仕事 == 仕事)
                 and any(a.寄るか(b) for a in _種.範囲を読む(q.範囲) for b in rs)
                 and (not 月ごと or 月の形(q.聞いた支給月) == 月)]
-    return [q for q in 今の表.問いたち if q.状態 != 取り下げ
+    return [q for q in 今の表.問いたち if not 取り下げか(q)
             and (顧客ID is None or _社字(q.顧客ID) in (_社字(顧客ID), ""))
             and 同じ文か(q.文, 文)
             and (not 月ごと or 月の形(q.聞いた支給月) == 月)]
@@ -665,7 +665,8 @@ def 答えの行たち(t) -> list[dict]:
 
 
 def 取り下げか(q) -> bool:
-    """1_問い の 取り下げ（空か「YYYY-MM-DD 訳」）が在る問いか。前の形の 状態=取り下げ も同じに読む。取り下げを決める 1 か所。"""
+    """1_問い の 取り下げ（空か「YYYY-MM-DD 訳」）が在る＝閉じた問いか（取り下げた問いと、答えを書く が 答えを書いた の印で閉じた問い）。
+    前の形の 状態=取り下げ も同じに読む。閉じたかを決める 1 か所（開いた問いの照らし・同じ問い・出し直しはこれで閉じた問いを外す）。"""
     return bool(_字(getattr(q, "取り下げ", "")).strip()) or getattr(q, "状態", None) == 取り下げ
 
 
@@ -1708,8 +1709,8 @@ def _型の列の行(頭: list[str], r, 型の頭: set) -> dict[str, str]:
     """見出し 頭 の 1 行 r → 型の列だけの {列の名: 値}。照らす口（行で受ける・マスタへ書く行の外の訳）へ渡す行はここで作る
     ＝畳んだ列（型.json「畳んだ列」＝前の版で外した列）と空の見出しの列は落とす（読まない）。在る表に前の版の列が残っていても
     照らしが型に無い名で止まらない（2026-12-14 1_問い に 確認範囲 が残り、取り下げの書き換えが止まった）。"""
-    r = list(r or [])
-    return {k: v for k, v in zip(頭, r + [""] * (len(頭) - len(r))) if k in 型の頭}
+    from drive口 import 見出しの幅に揃える   # 読む格子の形の正本
+    return {k: v for k, v in zip(頭, 見出しの幅に揃える([頭, list(r or [])])[1]) if k in 型の頭}
 
 
 def _型の外の列へ書いた(頭: list[str], 前, 後, 型の頭: set) -> str:
@@ -1852,9 +1853,10 @@ def _原本を作る(本文: str, 回答日: str, 受付: str = "") -> tuple[str
 def _格子を行へ(格子) -> list[dict]:
     if not 格子:
         return []
+    from drive口 import 見出しの幅に揃える   # 読む格子の形の正本
     頭 = [_字(c).strip() for c in 格子[0]]
-    return [{k: _字(r[i]).strip() if i < len(r) else "" for i, k in enumerate(頭)} for r in 格子[1:]
-            if any(_字(c).strip() for c in (r or []))]
+    return [{k: _字(v).strip() for k, v in zip(頭, r)} for r in 見出しの幅に揃える([頭, *格子[1:]])[1:]
+            if any(_字(c).strip() for c in r)]
 
 
 def _鍵の列(シート: str, 頭: list[str]) -> tuple[str | None, str | None]:
@@ -2156,7 +2158,7 @@ def 答えの行を組む(本: dict, 入力: dict) -> dict:
             訳.append(f"問いの鍵 {鍵!r} の問いが 1_問い に {len(xs)} 行")
         else:
             q = xs[0]
-            if q.get("取り下げ", "").strip():
+            if q.get("取り下げ", "").strip() and not _種.答えを書いて閉じたか(q["取り下げ"]):   # 答えを書いて閉じた問いは書き直せる
                 訳.append(f"問い {鍵} は取り下げてある（{q['取り下げ']}）")
     顧客ID = _字(入力.get("顧客ID", q.get("顧客ID") if q else "")).strip()
     if q and _社字(顧客ID) != _社字(q.get("顧客ID")):
@@ -2215,9 +2217,27 @@ def 答えの行を組む(本: dict, 入力: dict) -> dict:
                         "効く月": 行["効く月"] if 答えの表.日の答えか(行["効く月"]) else 答えの表.月の形(行["効く月"]),
                         "方法": 答えの表.答えの方法, "出所": {"資料": リンク, "場所": 鍵, "原文": 原文},
                         "日付": 回答日, "資料の版": 受付 or リンク})
+    閉じる: list[dict] = []
+    if not 訳:   # 問いの鍵つきの答えを書く＝同じ手順で 1_問い の行を 答えを書いた の印で閉じる（開いたまま出し直しに載せ続けない）
+        try:
+            閉じる = _答えを書いて閉じる(本, 鍵, 回答日)
+        except ValueError as e:
+            訳.append(str(e))
     if 訳:
         raise ValueError("答えの行を組む: " + "／".join(dict.fromkeys(訳)))
-    return {"書く手順": 手順, "行たち": 記録の行たち, "顧客ID": 顧客ID}
+    return {"書く手順": 手順 + 閉じる, "行たち": 記録の行たち, "顧客ID": 顧客ID}
+
+
+def _答えを書いて閉じる(本: dict, 鍵: str, 回答日: str) -> list[dict]:
+    """問い 鍵 の 1_問い の行の 取り下げ の列へ「回答日 答えを書いた」（`種.答えを書いた訳`）を書く手順（`_取り下げを書く` と同じ照らしと証）。
+    閉じた問いは 種.状態 で 答えた と出る（取り下げではない）。もう同じ印なら手順を組まない。"""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", 回答日):
+        raise ValueError(f"回答日 {回答日!r} が YYYY-MM-DD でない＝問いの行を閉じる印を書けない")
+    qs = [x for x in 読む(本).問いたち if x.鍵 == 鍵]
+    if len(qs) != 1 or qs[0].行 is None:
+        raise ValueError(f"問いの鍵 {鍵!r} の 1_問い の行を 1 つに決められない＝閉じる印を書けない")
+    印 = f"{回答日} {_種.答えを書いた訳}"
+    return [] if _字(qs[0].取り下げ).strip() == 印 else _取り下げを書く(qs[0], 印)
 
 
 def _行の印(r: dict) -> tuple:

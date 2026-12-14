@@ -33,6 +33,7 @@ if str(_根) not in sys.path:   # 支給月の字の正本（芯/支給月の字
 from 芯 import 支給月の字, 時間の字  # noqa: E402  (h:mm の読みの正本は 芯/時間の字)
 from 芯.字 import 会社の照らし字  # noqa: E402  (会社の照らしの正本)
 from 芯.集計.形 import 日の出勤の扱い  # noqa: E402
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本＝窓の get_values もここを通す)
 
 
 def _台帳の名():
@@ -557,8 +558,9 @@ def 行たち(表) -> list[dict]:
     """タブの値（列名 → 値 の dict の並び、か 1 行目が見出しの 2 次元の並び＝get_values の形）→ dict の並び。"""
     xs = list(表 or ())
     if xs and isinstance(xs[0], (list, tuple)):
+        xs = 見出しの幅に揃える(xs)   # 読む格子の形の正本（窓の get_values は末の空のセルが落ちる）
         h = [str(c).strip() for c in xs[0]]
-        return [{c: (r[i] if i < len(r) else "") for i, c in enumerate(h)} for r in xs[1:]]
+        return [dict(zip(h, r)) for r in xs[1:]]
     return [dict(r) for r in xs]
 
 

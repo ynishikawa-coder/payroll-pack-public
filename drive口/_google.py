@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ中身, 同じ行, 字にする, 範囲, 列の字, 版が違う, 消さない, 開けない, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ中身, 同じ行, 字にする, 範囲, 列の字, 版が違う, 消さない, 開けない, 見つからない, 見出しの幅に揃える
 
 # 求める範囲は drive の 1 つだけ。Sheets v4 の読み書きも drive の範囲で通る。ドメイン全体の委任（代理の人）は
 # 求めた範囲が全部許されていないとトークンを断る＝ここに範囲を足すと、drive だけを委任した事務所では全部の命令が開けなくなる。
@@ -417,7 +417,7 @@ class Googleの口:
         """毎回今の値を読む。_書く=True は書く前の照らし・読み直し（書く枠で数える）。"""
         形 = {**読む形, "valueRenderOption": "FORMULA"} if 式で else 読む形
         r = self._表(self._s.spreadsheets().values().get(spreadsheetId=シートid, range=範囲, **形), 書く=_書く)
-        return [[セルの字(v) for v in row] for row in r.get("values", [])]
+        return 見出しの幅に揃える([[セルの字(v) for v in row] for row in r.get("values", [])])
 
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None:
         self._版を照らす(シートid, 読んだ版)
@@ -434,7 +434,7 @@ class Googleの口:
         vs = r.get("valueRanges", [])
         if len(vs) != len(範囲たち):
             raise RuntimeError(f"まとめて読んだ範囲の数が違う（頼んだ {len(範囲たち)}・返った {len(vs)}）")
-        return [[[セルの字(v) for v in row] for row in x.get("values", [])] for x in vs]
+        return [見出しの幅に揃える([[セルの字(v) for v in row] for row in x.get("values", [])]) for x in vs]
 
     def 表をまとめて読む(self, シートid: str, 範囲たち: list[str]) -> list[list[list[str]]]:
         """同じシートの範囲たちを 1 回の頼み（values.batchGet）で読む＝範囲の数だけ 1 分の枠を使わない。並びは範囲たちのまま。毎回今の値を読む。"""

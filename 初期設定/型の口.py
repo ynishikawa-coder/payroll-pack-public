@@ -898,10 +898,11 @@ def 登録の表を読む(格子, タブ名: str) -> tuple[list[dict], list[str]
     h = [_字(x) for x in 格子[0]]
     欠け = [c for c in _登録の列(タブ名) if c not in h]
     行たち = []
-    for n, r in enumerate(格子[1:], 2):
+    from drive口 import 見出しの幅に揃える   # 読む格子の形の正本
+    for n, r in enumerate(見出しの幅に揃える([h, *格子[1:]])[1:], 2):
         if not any(_字(v) for v in r):
             continue
-        行たち.append({**{c: _字(r[i]) if i < len(r) else "" for i, c in enumerate(h) if c}, "_行": n})
+        行たち.append({**{c: _字(v) for c, v in zip(h, r) if c}, "_行": n})
     return 行たち, 欠け
 
 
@@ -1063,8 +1064,9 @@ def 格子を行へ(表) -> list[dict]:
     """列名の dict の並びか、get_values の形（1 行目が見出しの格子）を dict の並びに（読み方の正本・段の解決.行たち もこれを呼ぶ）。"""
     表 = list(表 or [])
     if 表 and isinstance(表[0], (list, tuple)):
+        from drive口 import 見出しの幅に揃える   # 読む格子の形の正本
         見出し = [str(c) for c in 表[0]]
-        return [{c: (r[i] if i < len(r) else "") for i, c in enumerate(見出し)} for r in 表[1:]]
+        return [dict(zip(見出し, r)) for r in 見出しの幅に揃える([見出し, *表[1:]])[1:]]
     return [dict(r) for r in 表]
 
 

@@ -31,6 +31,7 @@ if str(ここ.parent) not in sys.path:
 from 芯 import 支給月の字  # noqa: E402  支給月の字の正本（鍵の 支給月 はここで読む＝字を写さない）
 from 月次 import 台帳へ書く as _書  # noqa: E402  戻す手順を組む 1 か所（頭の 形を照らす を置く）
 from 芯 import 字  # noqa: E402  字のそろえ方の正本（鍵・状態の字はそろえて比べる＝書く字はそろえない）
+from drive口 import 見出しの幅に揃える  # noqa: E402  読む格子の形の正本
 import 口の引数  # noqa: E402  (使い方の誤りは終わりの値 64)
 
 import importlib.util as _imp  # noqa: E402
@@ -202,7 +203,7 @@ def 今の見出し(名: str, 値: list[list]) -> list[str]:
 def 行の辞書(名: str, 値: list[list]) -> list[dict]:
     """タブの今の値 → 行ごとの {列の名: 値}。列は今の見出しの名で引く（並びに頼らない）。"""
     今 = 今の見出し(名, 値)
-    return [{k: (r[i] if i < len(r) else "") for i, k in enumerate(今) if k} for r in 値[1:]]
+    return [{k: v for k, v in zip(今, r) if k} for r in 見出しの幅に揃える([今, *値[1:]])[1:]]   # 読む格子の形の正本（drive口）
 
 
 def _鍵の値(名: str, k: str, v, 何: str):

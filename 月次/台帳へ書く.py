@@ -89,6 +89,7 @@ from 芯.字 import 列の字  # noqa: E402  列の字の正本（1 始まり・
 from 芯.計算.支給控除 import 立て替えの残り  # noqa: E402  月次が次の月へ書く項目（会社×支給月で全部を置き換える）
 from 月次 import 台帳の名 as _名の正本  # noqa: E402  日のタブの比べない列の正本
 from 月次 import 締めの関所  # noqa: E402  締めの判定（足りない訳）の正本＝確定した勤怠を書いた後に締めた人へだけ当てる
+from drive口 import 見出しの幅に揃える  # noqa: E402  読む格子の形（末の空のセル・見出しの幅）の正本＝窓が渡す get_values もここを通す
 
 字のまま = "RAW"
 台帳のタブ = tuple(k for k, (シート, _) in 形.タブたち.items() if シート == 形.台帳)
@@ -280,7 +281,7 @@ def _年(台帳の名: str) -> int:
 def _格子か(タブ: str, 表, 何: str) -> list[list]:
     if not isinstance(表, (list, tuple)) or not 表 or not all(isinstance(r, (list, tuple)) for r in 表):
         raise 台帳へ書く誤り(f"{タブ}: {何}は get_values の形（1 行目が見出しの 2 次元の並び）で渡す（dict の並び・見出しの無い表は受けない）")
-    return [list(r) for r in 表]
+    return 見出しの幅に揃える([list(r) for r in 表])   # 窓が渡す get_values も末の空のセルが落ちる＝読む格子の形は drive口 の 1 か所
 
 
 def 今の見出しを照らす(タブ: str, 今の値) -> list[str]:
@@ -319,7 +320,7 @@ def 今の自分の行たち(タブ: str, 今の値) -> list[dict]:
     h, 頭 = _今の見出し(タブ, 今の値)
     out = []
     for r in _格子か(タブ, 今の値, "今のタブ")[1:]:
-        d = {c: (_字(r[i]) if i < len(r) else "") for i, c in enumerate(頭)}
+        d = {c: _字(r[i]) for i, c in enumerate(頭)}
         if any(d.get(c) for c in h):   # 畳んだ列だけに値の在る行は読まない
             out.append({c: d.get(c, "") for c in h})
     return out
@@ -335,7 +336,7 @@ def _表を照らす(タブ: str, 表, 年: int) -> list[list[str]]:
     for r in xs[1:]:
         if len(r) > len(h) and any(_字(v) for v in r[len(h):]):
             raise 台帳へ書く誤り(f"{タブ}: 見出しの外の列に値の在る行 {r}")
-        行 = [_字(r[i]) if i < len(r) else "" for i in range(len(h))]
+        行 = [_字(v) for v in r[:len(h)]]   # 見出しは型と同じ＝_格子か が見出しの幅に揃えた
         if not any(行):
             continue
         d = dict(zip(h, 行))
@@ -430,7 +431,7 @@ def _タブの手順(ファイル: str, 通した: _通した表, 今の値, 単
     タブ = getattr(通した, "タブ", "")
     行たち = _通した表か(通した, タブ)
     h, 頭 = _今の見出し(タブ, 今の値)
-    今 = [[_字(r[i]) if i < len(r) else "" for i in range(len(頭))] for r in _格子か(タブ, 今の値, "書く先の今のタブ")[1:]]
+    今 = [[_字(r[i]) for i in range(len(頭))] for r in _格子か(タブ, 今の値, "書く先の今のタブ")[1:]]
     単位 = 単位の列[タブ]
     鍵の列 = 行の鍵の列[タブ]
     if 単位たち is None:
@@ -493,7 +494,10 @@ def _今のタブ(今の台帳, タブ: str):
     if タブ not in 今の台帳:
         raise 台帳へ書く誤り(f"{タブ}: 書く先の台帳にタブが無い（今の台帳に {タブ} の get_values を渡す。無いタブは "
                         "python3 月次/口.py 足りないタブ の手順を 月次/書く手順を当てる.py で当てて足す）")
-    return 今の台帳[タブ]
+    表 = 今の台帳[タブ]
+    if isinstance(表, (list, tuple)) and 表 and all(isinstance(r, (list, tuple)) for r in 表):
+        return 見出しの幅に揃える(表)   # 窓の get_values は行ごとに末の空のセルが落ちる＝口に入る所で見出しの幅へ（形の正本は drive口）
+    return 表
 
 
 # ---------------------------------------------------------------- 口
@@ -855,7 +859,7 @@ def _締めた行を開く(今の締め, 会社: str, 理由, *, 台帳の名: s
     頭 = [_字(c) for c in 今の締め[0]]
     if "NO" not in 頭 or "締めの状態" not in 頭:
         return [], [], []
-    後 = [list(頭), *[[_字(r[j]) if j < len(r) else "" for j in range(len(頭))] for r in 今の締め[1:]]]
+    後 = [list(頭), *[[_字(r[j]) for j in range(len(頭))] for r in 見出しの幅に揃える(今の締め)[1:]]]
     最後 = {}
     for i, r in enumerate(後[1:]):
         d = dict(zip(頭, r))

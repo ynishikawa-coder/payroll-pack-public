@@ -47,6 +47,7 @@ def _読む(名: str, 場所: Path):
 from 芯.字 import 列の字  # noqa: E402
 from 芯.字 import 会社の照らし字 as _社字  # noqa: E402  (会社の照らしの正本)
 from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本)
 
 シート, タブ = 形.マスタ, "社員"
 列たち = ("有給の始めの日", "有給の始めの残り", "有給の始めの繰越")
@@ -114,7 +115,7 @@ def 書く手順(進める, *, 新しい支給年, 今の社員) -> dict:
     ii = [h.index(c) for c in 列たち]
     if ii != list(range(ii[0], ii[0] + len(列たち))):
         raise 有給の進めの誤り(f"{'・'.join(列たち)} が型で並んでいない＝1 つの範囲で書けない")
-    行 = [[_字(r[j]) if j < len(r) else "" for j in range(len(h))] for r in 今の社員[1:]]
+    行 = [[_字(c) for c in r[:len(h)]] for r in 見出しの幅に揃える(今の社員)[1:]]   # 読む格子の形の正本
     後 = [list(h), *[list(r) for r in 行]]
     手順, 進めた, 済み, 足りない = [], [], [], []
     for x in 進める:

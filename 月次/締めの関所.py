@@ -26,6 +26,7 @@ from 芯.字 import 同じ会社か  # noqa: E402  (会社の照らしの正本)
 from 芯.計算 import 勤務の無い理由の答え  # noqa: E402
 from 芯 import 支給月の字  # noqa: E402  支給月は殻の字（YYYY.MM支給）で書く・正本は 芯/支給月の字
 from 月次.台帳の形 import 締めた0日の理由の列, 締めの列, 締めの必須列, 行の鍵の列  # noqa: E402  締めの列と鍵の正本は台帳の形の 1 つ
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本)
 
 締めのタブ = "締まった勤怠"
 鍵 = 行の鍵の列[締めのタブ]   # 人×月の鍵（型.json の 締まった勤怠 の列の "鍵": true）
@@ -117,7 +118,7 @@ def 行たち(表) -> list[dict]:
     欠け = [c for c in (*鍵, *締めの必須列) if c not in h]
     if 欠け:
         raise 拒む(f"{締めのタブ} の見出しに {'・'.join(欠け)} が無い")
-    return [{c: (r[i] if i < len(r) else "") for i, c in enumerate(h)} for r in 表[1:] if isinstance(r, list)]
+    return [dict(zip(h, r)) for r in 見出しの幅に揃える([r for r in 表 if isinstance(r, list)])[1:]]   # 読む格子の形の正本
 
 
 def _同じ月(r: dict, 会社: str, 支給月: str) -> bool:

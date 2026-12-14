@@ -64,6 +64,7 @@ def _台帳へ書く():
 
 from 芯 import 支給月の字  # noqa: E402  (台帳の形 が根を import の道に足す。支給月の字の正本)
 from 初期設定.段の解決 import 人の鍵 as _人の鍵  # noqa: E402  ((会社, NO) の鍵の正本＝解く と同じ字のそろえ方)
+from drive口 import 見出しの幅に揃える  # noqa: E402  (読む格子の形の正本)
 
 # 年の台帳のタブ（型の並び）。名と列は 台帳の形.タブたち（型の口）の 1 か所から
 台帳のタブ = tuple(k for k, (シート, _) in 形.タブたち.items() if シート == 形.台帳)
@@ -109,7 +110,7 @@ def _表を照らす(鍵: str, 表) -> tuple[list[list[str]], list[str]]:
     残り = [c for c in h if c in 畳んだ]
     使う = [h.index(c) for c in 型]   # 型の並びで写す（在る表の並びは問わない）
     知らせ = [形.畳んだ列の知らせ(鍵, 残り)] if 残り else []
-    return [list(型), *[[r[i] if i < len(r) else "" for i in 使う] for r in 表[1:]]], 知らせ
+    return [list(型), *[[r[i] for i in 使う] for r in 見出しの幅に揃える([h, *表[1:]])[1:]]], 知らせ   # 読む格子の形の正本
 
 
 def _空の行か(r) -> bool:
@@ -198,10 +199,10 @@ def _起こす(年: int, 前の年: int, 前の年の台帳, 社員) -> dict:
         畳んだ列の知らせ += 知
         h = 表[0]
         新, 古 = [list(h)], [list(h)]
-        for r in 表[1:]:
+        for r in 見出しの幅に揃える(表)[1:]:   # 読む格子の形の正本（末の空のセル・見出しの幅）
             if _空の行か(r):
                 continue
-            d = {c: (r[i] if i < len(r) else "") for i, c in enumerate(h)}
+            d = dict(zip(h, r))
             y = _支給年(k, d)
             if y == 年:
                 新.append([d[c] for c in h])

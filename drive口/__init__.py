@@ -19,7 +19,7 @@ from typing import Protocol, runtime_checkable
 class Drive口(Protocol):
     def 子を並べる(self, フォルダid: str) -> list[dict]: ...  # {"id","name","mimeType","createdTime"}（createdTime＝作った時の ISO の字・字の順＝作った順）
     def 名で引く(self, 親id: str, 名: str) -> dict | None: ...  # 子の 1 つ（無ければ None・2 つ以上なら LookupError）
-    def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False) -> list[list[str]]: ...  # A1 記法。式で=True は計算結果でなくセルの式を読む
+    def 表を読む(self, シートid: str, 範囲: str, *, 式で: bool = False) -> list[list[str]]: ...  # A1 記法。式で=True は計算結果でなくセルの式を読む。返す格子の形は 見出しの幅に揃える（行の末の空の有無で長さを変えない）
     def 表へ書く(self, シートid: str, 範囲: str, 値: list[list], *, 読んだ版: str | None = None) -> None: ...  # 読んだ版＝版を読む の返り（違えば 版が違う で書かずに止める）
     def 表へ足す(self, シートid: str, 範囲: str, 値: list[list]) -> None: ...
     def タブを並べる(self, シートid: str) -> list[str]: ...
@@ -226,6 +226,22 @@ def 同じ行(a: list, b: list) -> bool:
             x.pop()
         return x
     return 揃える(a) == 揃える(b)
+
+
+def 見出しの幅に揃える(格子: list[list]) -> list[list[str]]:
+    """表を読む口が返す格子の形の 1 か所（実の口・作り物の口が共に通す）。実の Sheets は行ごとに末の空のセルを落として返す＝同じタブでも
+    行の長さが値の有無で変わり、読んだ行と組んだ行（見出しの幅で埋めた行）を dict(zip(見出し, 行)) で比べると、末が空なだけで違う行に
+    見える（締めた人を全員開き直した）。ここで各行の末の空のセルを落とし、1 行目（見出し）の幅まで空の字で埋める。見出しより長い行は
+    切らない（見出しの外の値を黙って捨てない）。窓が get_values で読んでパックの口へ渡す格子も、口に入る所でここを通す
+    （台帳へ書く の 今のタブ・格子の照らし、台帳の形.行たち など）。使う側は行の長さを揃え直さない（写しを置かない）。"""
+    out = []
+    for r in (格子 or []):
+        x = ["" if c is None else c for c in (r or [])]
+        while x and x[-1] == "":
+            x.pop()
+        out.append(x)
+    幅 = len(out[0]) if out else 0
+    return [x + [""] * (幅 - len(x)) for x in out]
 
 
 def 同じ中身(a: list[list], b: list[list]) -> bool:

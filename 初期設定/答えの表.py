@@ -53,10 +53,10 @@ def _行たち(格子, 列たち=None) -> list[dict]:
     頭 = [_字(c).strip() for c in 格子[h]]
     out = []
     for r in 格子[h + 1:]:
-        r = [r.get(c, "") for c in 頭] if isinstance(r, dict) else list(r or [])
+        r = [r.get(c, "") for c in 頭] if isinstance(r, dict) else 見出しの幅に揃える([頭, list(r or [])])[1]   # 読む格子の形の正本
         if not any(_字(c).strip() for c in r):
             continue
-        out.append({c: (_字(r[i]).strip() if i < len(r) else "") for i, c in enumerate(頭) if c})
+        out.append({c: _字(v).strip() for c, v in zip(頭, r) if c})
     return out
 
 
