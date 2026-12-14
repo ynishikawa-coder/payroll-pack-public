@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 
-from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ中身, 同じ行, 字にする, 範囲, 版が違う, 消さない, 開けない, 見つからない
+from drive口 import Googleの物は読めない, シートは読めない, 上限, 上限で書けない, 同じ中身, 同じ行, 字にする, 範囲, 列の字, 版が違う, 消さない, 開けない, 見つからない
 
 # 求める範囲は drive の 1 つだけ。Sheets v4 の読み書きも drive の範囲で通る。ドメイン全体の委任（代理の人）は
 # 求めた範囲が全部許されていないとトークンを断る＝ここに範囲を足すと、drive だけを委任した事務所では全部の命令が開けなくなる。
@@ -763,6 +763,27 @@ class Googleの口:
             raise 見つからない("タブが無い（訳に名を入れない）")
         self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
             "range": {"sheetId": ids[0], "dimension": "ROWS", "startIndex": 行番号 - 1, "endIndex": 行番号}}}]}),
+            二つできる=True, 書く=True)
+
+    def 列を消す(self, シートid: str, タブ: str, 列番号: int, 読んだ列: list) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で「列を消す」が開けた口だけ。"""
+        消さない("列を消す")
+
+    def _列を消す(self, シートid: str, タブ: str, 列番号: int, 読んだ列: list) -> None:
+        """タブの 列番号（1 起点）の列を消す（deleteDimension COLUMNS・右の列は 1 つ左へ詰まる）。消す前に今の列を読み、
+        読んだ列（見出しから下へ）と違えば 版が違う で消さない。2 回届けば 2 列消える＝二つできる頼み（5xx は打ち直さない）。"""
+        from drive口 import 列の値
+        if not isinstance(列番号, int) or isinstance(列番号, bool) or 列番号 < 1:
+            raise ValueError(f"列番号は 1 起点の数（{列番号!r}）")
+        字 = 列の字(列番号)
+        今 = self.表を読む(シートid, 範囲(タブ, f"{字}:{字}"), _書く=True)
+        if 列の値(今, 0) != 列の値([[c] for c in 読んだ列], 0):
+            raise 版が違う(f"タブの {列番号} 列目が読んだ時と違う＝消さない。読み直して組み直す")
+        ids = [i for i, t in self._タブのid(シートid) if t == タブ]
+        if len(ids) != 1:
+            raise 見つからない("タブが無い（訳に名を入れない）")
+        self._表(self._s.spreadsheets().batchUpdate(spreadsheetId=シートid, body={"requests": [{"deleteDimension": {
+            "range": {"sheetId": ids[0], "dimension": "COLUMNS", "startIndex": 列番号 - 1, "endIndex": 列番号}}}]}),
             二つできる=True, 書く=True)
 
     def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
