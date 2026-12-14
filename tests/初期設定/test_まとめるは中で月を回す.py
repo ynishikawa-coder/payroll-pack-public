@@ -5,7 +5,7 @@
 3. 読んで回す（と 出す置き場へ）が赤なら、設問 の まとめる を呼ばずに止める（問いを作らない）
 4. --回さない は締めの前だけ: 締めたかを 読んで回す と同じ読み口で照らし、締めの後なら まとめる を呼ばずに止める
 5. 返りに「月を回したか」を必ず出す（回していない＝計算の問いをまだ作っていない事が窓に見える）
-6. 回した時は返りに 回した の「調べに戻す」「足りない設定」を写す（種にしない LLM へ戻す物が窓に見える）
+6. 返りに「種」を出す（回した時は 回した の種・--回さない の時は網の種＝問いの輪の ① が窓に見える）
 """
 import ast
 import json
@@ -101,13 +101,11 @@ def test_返りに月を回したかを出す():
     assert ast.unparse(v) == "回していない if a.回さない else 回したと言う", ast.unparse(v)
 
 
-def test_返りに調べに戻すと足りない設定を写す():
-    # 窓は 月次.月を回す を呼ばない＝種にならない 調べに戻す・足りない設定 は まとめる の返りでしか見えない
+def test_返りに種を出す():
+    # 窓は 月次.月を回す を呼ばない＝種は まとめる の返りでしか見えない。回した時は 回した の種、回さない時は網の種
     main = _関数("main")
     返り = next(n for n in ast.walk(main) if isinstance(n, ast.Dict)
               and any(isinstance(k, ast.Constant) and k.value == "月を回したか" for k in n.keys))
-    写す = [n for n in ast.walk(main) if isinstance(n, ast.Dict)
-          and {getattr(k, "value", None) for k in n.keys} == {"調べに戻す", "足りない設定"}]
-    assert len(写す) == 1 and 写す[0].lineno < 返り.lineno
-    for v in 写す[0].values:
-        assert "入力['回した']" in ast.unparse(v), ast.unparse(v)
+    assert "種" in [getattr(k, "value", None) for k in 返り.keys]
+    元 = [n for n in ast.walk(main) if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "種たち"]
+    assert len(元) == 1 and "入力['回した'].get('種')" in ast.unparse(元[0].value) and "網の種" in ast.unparse(元[0].value)
