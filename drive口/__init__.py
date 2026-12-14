@@ -547,6 +547,9 @@ def 今のcommit() -> str:
             _commit.append(c + ("+変更あり" if c and 汚れ else ""))
         except Exception:  # noqa: BLE001 — 記録の 1 欄。読めなければ空
             _commit.append("")
+        if not _commit[0] and not (_repoの根() / ".git").exists():   # git の無い写し＝取り出す時に git が刻んだ commit
+            from 出口.版の口 import 刻んだ印
+            _commit[0] = 刻んだ印()[1]
     return _commit[0]
 
 
