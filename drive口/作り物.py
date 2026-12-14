@@ -37,7 +37,7 @@ def _種(c) -> str:
     return "式" if str(c).startswith("=") else "字"
 
 
-_数える口 = frozenset(約束の名() | {"_行を消す", "_タブを消す", "_行をまとめて消す"})   # 呼びの数を数える口＝Drive口 の面と隠れた消し
+_数える口 = frozenset(約束の名() | {"_行を消す", "_タブを消す", "_行をまとめて消す", "_列を消す"})   # 呼びの数を数える口＝Drive口 の面と隠れた消し
 
 
 class 作り物のDrive:
@@ -597,6 +597,27 @@ class 作り物のDrive:
             raise 版が違う(f"タブの {行番号} 行目が読んだ時と違う＝消さない。読み直して組み直す")
         if 行番号 <= len(表):
             del 表[行番号 - 1]
+        self._変えた(シートid)
+
+    def 列を消す(self, シートid: str, タブ: str, 列番号: int, 読んだ列: list) -> None:
+        """既定の口は消さない（消せない で止まる）。消すのは drive口.消しを開く で「列を消す」が開けた口だけ。"""
+        消さない("列を消す")
+
+    def _列を消す(self, シートid: str, タブ: str, 列番号: int, 読んだ列: list) -> None:
+        """実の口と同じ: 今の列が読んだ列と違えば 版が違う で消さない。消した列より右は 1 つ左へ詰まり、格子は 1 列狭まる。"""
+        from drive口 import 列の値
+        if not isinstance(列番号, int) or isinstance(列番号, bool) or 列番号 < 1:
+            raise ValueError(f"列番号は 1 起点の数（{列番号!r}）")
+        表 = self._在るタブ(シートid, タブ)
+        if 列の値(表, 列番号 - 1) != 列の値([[c] for c in 読んだ列], 0):
+            raise 版が違う(f"タブの {列番号} 列目が読んだ時と違う＝消さない。読み直して組み直す")
+        for r in 表:
+            if len(r) >= 列番号:
+                del r[列番号 - 1]
+        格子 = self.物[シートid].get("格子", {})
+        if 格子.get(タブ):
+            行, 列 = 格子[タブ]
+            格子[タブ] = (行, max(列 - 1, 0))
         self._変えた(シートid)
 
     def 行をまとめて消す(self, シートid: str, タブ: str, 行たち: list[tuple[int, list]]) -> None:
