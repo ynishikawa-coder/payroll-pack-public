@@ -42,6 +42,14 @@ if ! env -u GITHUB_ACTIONS -u GITHUB_EVENT_PATH python3 "$af_dir/public-guard/gu
 fi
 echo "公開の検査（土台 $af_ref・中身の全部）: 当たり 0"
 
+# 変更の記録の断片（CHANGELOG.d/）の形。断片の行は版の印の注釈になり、出した版に届く＝崩れたまま印を打たせない。
+python3 scripts/changelog.py check
+cl_rc=$?
+if [ "$cl_rc" -ne 0 ]; then
+  echo "赤: 変更の記録の断片の形が崩れている（終了の値 $cl_rc・上の出力を見る）"
+  exit 1
+fi
+
 log=$(mktemp "${TMPDIR:-/tmp}/payroll-pack-check_all.XXXXXX")
 if [ "$#" -eq 0 ]; then
   set -- tests/
