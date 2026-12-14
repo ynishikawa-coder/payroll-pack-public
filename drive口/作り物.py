@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import itertools
 
-from drive口 import (終わりまで, Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
+from drive口 import (終わりまで, 見出しの幅に揃える, Googleの物は読めない, シートは読めない, 同じ中身, 同じ行, 字にする, 新しいタブの格子, 消さない, 版が違う, 見つからない,
                     塊に割る, 書いた所が同じか, 印が拒まれる, 印の外れ, 行たちを照らす, 読み直しが違う, 途中まで書いた, 約束の名)
 
 フォルダのmime = "application/vnd.google-apps.folder"
@@ -175,7 +175,7 @@ class 作り物のDrive:
         out = [[_字(c) for c in r[列:]] for r in 値[行:]]
         while out and not any(out[-1]):
             out.pop()
-        return out
+        return 見出しの幅に揃える(out)   # 実の口と同じ形（行の末の空を落として見出しの幅に埋める）
 
     def _表示(self, シートid: str, タブ: str) -> list[list]:
         """表示の値。A1 が ARRAYFORMULA で A1 の外に字が在れば、実の Sheets と同じく A1 は #REF!・ほかは残った字

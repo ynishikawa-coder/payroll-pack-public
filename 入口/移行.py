@@ -35,7 +35,8 @@ def _行たち(表, 列: list[str], 何: str) -> list[dict]:
         h = [_字(c) for c in 表[0]]
         if h != 列:
             raise 移行の誤り(f"{何} の見出しが入口の決まった形と違う（{h} ≠ {列}）。製品の形から決まった形へ直してから渡す")
-        行たち = [{c: (r[i] if i < len(r) else "") for i, c in enumerate(h)} for r in 表[1:]]
+        from drive口 import 見出しの幅に揃える   # 読む格子の形の正本
+        行たち = [dict(zip(h, r)) for r in 見出しの幅に揃える([h, *表[1:]])[1:]]
     else:
         行たち = list(表)
     out = []

@@ -15,7 +15,7 @@ from datetime import datetime
 
 import 口の引数  # 根は -m で回す時の cwd（使い方の誤りは終わりの値 64）
 
-from drive口 import Drive口, 根を伏せる, 根の変数名の既定, 記録の根を決める, 範囲, 訳
+from drive口 import Drive口, 根を伏せる, 根の変数名の既定, 記録の根を決める, 範囲, 訳, 見出しの幅に揃える
 from 初期設定 import 型の口
 from 芯.字 import 会社の照らし字, NOの照らし字  # NO の形の正本は 芯/字 の 1 つ（写さない）
 
@@ -339,8 +339,8 @@ def マスタを読む(口: Drive口, 置き場: dict[str, str], タブ: str) ->
     鍵 = 換.get("会社", "会社")
     顧客ID = 会社の照らし字(置き場["顧客ID"])
     out = []
-    for r in 格子[1:]:
-        行 = {c: (r[i] if i < len(r) else "") for i, c in enumerate(h) if c}
+    for r in 見出しの幅に揃える([h, *格子[1:]])[1:]:   # 読む格子の形の正本
+        行 = {c: v for c, v in zip(h, r) if c}
         if 会社の照らし字(行.get(鍵)) != 顧客ID:
             continue
         行 = {戻し.get(c, c): v for c, v in 行.items()}

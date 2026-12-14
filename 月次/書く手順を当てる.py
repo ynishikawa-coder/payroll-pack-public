@@ -605,8 +605,7 @@ def _書いた後の外(口, 引く: "_引く", 置き場: dict, 写し: dict, �
         return 型の.get("タブ") if 型の else None
 
     def 辞書(頭, r):
-        r = list(r or [])
-        return {k: str(v).strip() for k, v in zip(頭, r + [""] * (len(頭) - len(r))) if k}
+        return {k: str(v).strip() for k, v in zip(頭, drive口.見出しの幅に揃える([頭, list(r or [])])[1]) if k}
 
     for w in 写し.values():
         外 += [f"{w['名']}「{w['タブ']}」: {t}"

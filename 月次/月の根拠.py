@@ -48,9 +48,9 @@ def 鍵たち(値) -> list[str]:
 def _行(格子) -> list[dict]:
     if not 格子:
         return []
+    格子 = drive口.見出しの幅に揃える(格子)   # 読む格子の形の正本
     h = [str(c) for c in 格子[0]]
-    return [{k: r[i] if i < len(r) else "" for i, k in enumerate(h) if k}
-            for r in 格子[1:] if any(str(c) for c in r)]
+    return [{k: v for k, v in zip(h, r) if k} for r in 格子[1:] if any(str(c) for c in r)]
 
 
 def 置き場をそろえる(口, 置き場: dict, 支給年月: str) -> dict:

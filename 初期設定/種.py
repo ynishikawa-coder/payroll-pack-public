@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 from dataclasses import dataclass
@@ -29,6 +30,25 @@ from 初期設定 import 型の口 as _型
 
 # 取り下げの訳（「答えた」は訳に使わない＝答えた問いは差し替えでページから外すだけ）。
 取り下げの訳たち = ("要らなくなった", "重なり", "出し直し", "問いの誤り")
+
+# 1_問い の 取り下げ の列は問いが閉じた印の正本（「YYYY-MM-DD 訳」）。取り下げの訳のほかに、問いの鍵つきの答えを
+# `月次/口.py 答えを書く` が書いた時に同じ手順の中で書く 答えを書いた が在る（閉じた＝答えた・取り下げではない）。
+# 範囲が網の外の名（差引支給額 など）の問いは網が埋まらず 答えた にならないので、書いた事を印にする（docs/設計/問いの輪.md §4）。
+答えを書いた訳 = "答えを書いた"
+
+
+def 閉じた印の訳(取り下げの字: str) -> str:
+    """取り下げ の列の字（「YYYY-MM-DD 訳」・「YYYY-MM-DD 訳：補足」）→ 訳の種類（頭の日と補足を外した字）。空は空。"""
+    s = str(取り下げの字 or "").strip()
+    parts = s.split(maxsplit=1)
+    if parts and len(parts[0]) == 10 and parts[0][4] == "-" and parts[0][7] == "-":
+        s = parts[1] if len(parts) > 1 else ""
+    return s.replace(":", "：").split("：", 1)[0].strip()
+
+
+def 答えを書いて閉じたか(取り下げの字: str) -> bool:
+    """取り下げ の列が 答えを書く の書いた閉じた印か（閉じた問い＝答えた）。"""
+    return 閉じた印の訳(取り下げの字) == 答えを書いた訳
 
 
 def _月(v) -> str:
@@ -79,9 +99,28 @@ class 期間:
         return (not self.終わり or o.始め <= self.終わり) and (not o.終わり or self.始め <= o.終わり)
 
 
+@functools.lru_cache(maxsize=None)
+def 会社だけの項目か(項目: str) -> bool:
+    """項目の置ける段（項目.json の 段）が 会社 だけか（勤務の型 にも 人 にも置けない＝会社の決まり）。項目でない名は False。"""
+    try:
+        置ける = set(_型.項目(str(項目).strip()).get("段") or ())
+    except (KeyError, ValueError):
+        return False
+    return "会社" in 置ける and not 置ける & {"勤務の型", "人"}
+
+
+def 答える誰(段: str, 対象: str, 項目: str) -> 誰:
+    """範囲の誰を、その項目の答えを書ける段で決める 1 か所。会社だけに置く項目（`会社だけの項目か`）は、止まった人・型の
+    範囲で渡されても 会社 の誰にする（会社の決まりは人が違っても同じ 1 つの問い・答えは会社の段の 1 行）。ほかは渡したまま。"""
+    if 段 != "会社" and 会社だけの項目か(項目):
+        return 誰("会社", "会社")
+    return 誰(段, 対象)
+
+
 @dataclass(frozen=True)
 class 範囲:
-    """網の欄 1 つ（誰×項目×期間）。問いは必ず網の欄に結ぶ。"""
+    """網の欄 1 つ（誰×項目×期間）。問いは必ず網の欄に結ぶ。誰は `答える誰` で答えを書ける段に置く（会社だけの項目は会社）＝
+    寄るか・範囲の組・問いの鍵 はどれもこの誰で比べる（人ごとの範囲で同じ会社の決まりを別の問いにしない）。"""
     誰: 誰
     項目: str
     期間: 期間
@@ -90,10 +129,16 @@ class 範囲:
         if not str(self.項目 or "").strip():
             raise ValueError("範囲には項目が要る")
         object.__setattr__(self, "項目", str(self.項目).strip())
+        object.__setattr__(self, "誰", 答える誰(self.誰.段, self.誰.対象, self.項目))
 
     def 寄るか(self, o: "範囲") -> bool:
         """② c: 誰・項目が同じで期間が重なれば同じ問いに寄せる。"""
         return self.誰 == o.誰 and self.項目 == o.項目 and self.期間.重なるか(o.期間)
+
+    def 覆うか(self, o: "範囲") -> bool:
+        """誰・項目が同じで、この期間が o の期間を含む（o の答えはこの欄の答えで決まる＝o の問いはこの問いに寄せる）。"""
+        return (self.誰 == o.誰 and self.項目 == o.項目 and self.期間.始め <= o.期間.始め
+                and (not self.期間.終わり or bool(o.期間.終わり) and o.期間.終わり <= self.期間.終わり))
 
     def 字(self) -> dict:
         return {"段": self.誰.段, "対象": self.誰.対象, "項目": self.項目,
@@ -157,13 +202,14 @@ def 問いの鍵(範囲たち: Iterable[範囲]) -> str:
 def 状態(取り下げの字: str, リンク: str, 範囲たち: Iterable[範囲], 埋まったか: Callable[[範囲], bool]) -> str:
     """§4 の 4 つの状態を出す（列に持たない）。
 
-    - 取り下げ の列が空でない → 取り下げ
+    - 取り下げ の列が 答えを書いた の印 → 答えた（問いの鍵つきの答えを書いた時に閉じた）
+    - 取り下げ の列がほかの字で空でない → 取り下げ
     - リンクあり＋範囲の網が全部埋まった → 答えた
     - リンクあり＋網に空きが残る → 聞いている
     - リンク無し → まだ聞いていない
     埋まったか は呼び手が網の読み口（マスタ・確定した勤怠）から渡す。11_調べの記録 に行があるかでは決めない。"""
     if str(取り下げの字 or "").strip():
-        return 取り下げ
+        return 答えた if 答えを書いて閉じたか(取り下げの字) else 取り下げ
     if not str(リンク or "").strip():
         return まだ聞いていない
     rs = 範囲を並べる(範囲たち)

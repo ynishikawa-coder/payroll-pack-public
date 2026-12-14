@@ -170,10 +170,9 @@ def 移す計画(格子: list[list]) -> dict:
     型 = 入口の記録.見出し()
     通った, 移さない = [], []
     会社ごと: dict[str, dict[str, int]] = {}
-    for n, r in enumerate(格子[1:], start=2):
-        r = list(r or [])
+    for n, r in enumerate(drive口.見出しの幅に揃える([頭, *格子[1:]])[1:], start=2):   # 読む格子の形の正本
         外 = [c for c in r[len(頭):] if _字(c).strip()]
-        行 = {h: _字(r[i]) if i < len(r) else "" for i, h in enumerate(頭)}
+        行 = {h: _字(v) for h, v in zip(頭, r)}
         if not 外 and not any(v.strip() for v in 行.values()):
             continue
         顧客 = 行.get("顧客ID", "").strip()
@@ -274,7 +273,7 @@ def _控えた後(口, シートid: str, 名: str, 控え: str, 前, 計画: dic
     else:
         型 = 入口の記録.見出し()
         try:
-            読めた = 入口の記録.タブを読む([{h: _字(r[i]) if i < len(r) else "" for i, h in enumerate(型)} for r in 後[1:]])
+            読めた = 入口の記録.タブを読む([{h: _字(v) for h, v in zip(型, r)} for r in drive口.見出しの幅に揃える([型, *後[1:]])[1:]])
         except ValueError as e:
             外れ.append("入口/調べの記録.タブを読む が通らない: " + "／".join(訳を伏せる(str(e))))
         else:
