@@ -1597,6 +1597,7 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
         型 = 見出し(役)
         if len(頭) < len(型) and 頭 == 型[:len(頭)]:
             頭 = list(型)
+        型の頭 = set(型たち[0])
         try:
             今の表 = 読む({Driveのタブ("問い"): 前})
         except ValueError as e:
@@ -1606,14 +1607,18 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
             if len(r) > len(頭):
                 外.append(f"{どこ}: 見出し {len(頭)} 列より広い行（{len(r)} 列）")
                 continue
-            d = dict(zip(頭, r + [""] * (len(頭) - len(r))))
             if not any(c.strip() for c in r):
                 外.append(f"{どこ}: 在る行を空にしない（行を消すのは〔口: 書く手順を当てる〕の 行を消す）")
-            elif p is None:
+                continue
+            型の外 = _型の外の列へ書いた(頭, p, r, 型の頭)
+            if 型の外:
+                外.append(f"{どこ}: {型の外}")
+                continue
+            d = _型の列の行(頭, r, 型の頭)
+            if p is None:
                 外 += [f"{どこ}: {t}" for t in _新しい問いの行の外(今の表, d, 証たち)]
             else:
-                q = dict(zip(頭, p + [""] * (len(頭) - len(p))))
-                外 += [f"{どこ}: {t}" for t in _在る行の書き換えの外(q, d, 証たち)]
+                外 += [f"{どこ}: {t}" for t in _在る行の書き換えの外(_型の列の行(頭, p, 型の頭), d, 証たち)]
         return 外
     if 名 == 口.Driveの名("マスタ"):
         型の, _ = _マスタのタブ({}, タブ)
@@ -1628,7 +1633,8 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
         if 外:
             return 外
         頭 = [c.strip() for c in 後[0]]
-        変わった = {n for n, _, _ in _変わった行(前, 後, 0)}
+        型の頭 = set(型たち[0])
+        変わった = {n: p for n, p, _ in _変わった行(前, 後, 0)}
         for n in range(2, len(後) + 1):
             r = 後[n - 1]
             if not any(c.strip() for c in r):
@@ -1636,7 +1642,9 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
             訳 = []
             if len(r) > len(頭) and any(c.strip() for c in r[len(頭):]):
                 訳.append(f"{名}「{タブ}」の {n} 行目: 見出しの外の列へ書く")
-            行 = {k: v for k, v in zip(頭, r) if k}
+            if n in 変わった and (t := _型の外の列へ書いた(頭, 変わった[n], r, 型の頭)):
+                訳.append(f"{名}「{タブ}」の {n} 行目: {t}")
+            行 = _型の列の行(頭, r, 型の頭)
             訳 += [f"{名}「{タブ}」の {n} 行目: {t}" for t in マスタへ書く行の外の訳(タブ, {k: v for k, v in 行.items() if v.strip()}, 行)]
             if n in 変わった:
                 外 += 訳
@@ -1651,6 +1659,24 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
         return []
     鍵, 鍵の名 = 表の鍵(名, タブ, 後[0])   # 管理表＝管理表.行の鍵・ほか＝(None, None)
     return _同じ鍵の行の外(f"{名}「{タブ}」", 前, 後, 0, 鍵, 鍵の名)
+
+
+def _型の列の行(頭: list[str], r, 型の頭: set) -> dict[str, str]:
+    """見出し 頭 の 1 行 r → 型の列だけの {列の名: 値}。照らす口（行で受ける・マスタへ書く行の外の訳）へ渡す行はここで作る
+    ＝畳んだ列（型.json「畳んだ列」＝前の版で外した列）と空の見出しの列は落とす（読まない）。在る表に前の版の列が残っていても
+    照らしが型に無い名で止まらない（2026-12-14 1_問い に 確認範囲 が残り、取り下げの書き換えが止まった）。"""
+    r = list(r or [])
+    return {k: v for k, v in zip(頭, r + [""] * (len(頭) - len(r))) if k in 型の頭}
+
+
+def _型の外の列へ書いた(頭: list[str], 前, 後, 型の頭: set) -> str:
+    """変わった行（前＝書く前の行・新しい行は None、後＝書いた後の行）で、型の外の列（畳んだ列・空の見出しの列）の値が変わった
+    → 訳の 1 行（変わっていなければ ""）。畳んだ列は書かない（前の版の値はそのまま残す・消すかは事務所）。"""
+    前 = list(前 or [])
+    後 = list(後 or [])
+    違う = [k or f"{i + 1} 列目（見出しが空）" for i, k in enumerate(頭) if k not in 型の頭
+            and _字(前[i] if i < len(前) else "").strip() != _字(後[i] if i < len(後) else "").strip()]
+    return f"型に無い列 {'・'.join(違う)} へは書かない（前の版で外した列・見出しの空の列＝口は読まず・書かない）" if 違う else ""
 
 
 def _外れの問い(内タブ: str, 行: dict) -> list[dict]:

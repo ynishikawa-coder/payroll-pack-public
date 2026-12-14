@@ -455,7 +455,7 @@ def _マスタの変更(写し: dict) -> list[dict]:
         if x.get("名") not in 本たち or re.sub(r"^\d+_", "", _タブの字(x.get("タブ"))) == "調べの記録":
             continue
         前, 後 = ([[_字(v) for v in r] for r in x.get(k) or []] for k in ("前", "後"))
-        頭 = (後 or 前 or [[]])[0]
+        頭 = 型の口.内の見出し(型の口.名("マスタ"), (後 or 前 or [[]])[0])   # 型の内の名で読む（Drive の 社員ID＝NO・畳んだ列 NO＝旧NO は読まない）
         違う = (Counter(map(tuple, 後[1:])) - Counter(map(tuple, 前[1:]))) + (Counter(map(tuple, 前[1:])) - Counter(map(tuple, 後[1:])))
         行たち = [dict(zip(頭, r)) for r in 違う if any(r)]
         if not 行たち:
