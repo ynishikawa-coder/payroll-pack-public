@@ -81,18 +81,8 @@
 | `.claude-plugin/marketplace.json` | 給与エージェントの plugin を配る marketplace（名 `payroll-pack`・版を書かない＝版はパックの版の印） |
 | `plugins/payroll-agent/` | 給与エージェントの部分（plugin）: 毎月の手順の skill・守る決まり・口の一覧。根の `.claude-plugin/marketplace.json` から配る |
 | `plugins/payroll-agent/hooks/hooks.json` | 給与エージェントの hook の登録（SessionStart の決まりの差し込み＝`plugins/payroll-agent/scripts/差し込む.py inject` だけ） |
-| `tests/月次/test_月次_項目の形.py` | 支給控除一覧の 項目の形 を口が芯の行の単位から組み、窓の違う形と単位の割れを止める試験 |
-| `tests/月次/test_月次_締めの関所.py` | 締めで足りない物のある人は締まらず計算へ渡らない・締めの形の崩れは締めない試験 |
-| `tests/月次/test_月次_締めの報告.py` | 前月との差を大きい順に全部並べる・前の月の締めが無ければ無いと書く・時間を日本時間で書き目安と比べる・形の崩れは拒む試験 |
-| `tests/月次/test_月次_出口の指定.py` | 試算は何も書かず、正式の出口の欠けを読む前に止める試験 |
-| `tests/初期設定/test_日の場面.py` | 土曜の6時間超・外出して戻った日・休憩の記載を、発生・非発生・不明に分ける境界の試験 |
-| `tests/AIの読み.py` | 試験の中だけの AI の読みの代わり（作り物の原本を決まった形に直して `入口/決まった形.py` へ渡す） |
-| `tests/給与エージェント/` | 給与エージェントの試験（作り物だけ・plugin に質問の表を受ける入口を置かない） |
 | `tests/drive口/test_drive口_書き換える.py` | drive口 の ファイルを書き換える が中身だけを置き換え（作らない・名と親を変えない）、中身を持たない物を拒む試験 |
 | `tests/drive口/test_drive口_守り.py` | drive口 の守り（429 の打ち直し・版の照らし・誤りの文に会社の名を出さない）の試験 |
 | `tests/drive口/test_drive口_格子.py` | drive口 の格子の外へ書かない・格子を広げる の試験 |
 | `tests/drive口/test_根を伏せる.py` | 事務所の根の id が命令の出力に出ず伏せられる試験 |
 | `drive口/書く窓の札.py` | 鍵 1 つに書く窓は 1 つを守る札（試験は `tests/drive口/test_書く窓の札.py`） |
-| `tests/月次/test_答えの跡.py` | 答えの跡の行が保存の根拠と月の根拠へ人別に重なる試験（月次は 11_調べの記録 を値に読まず、跡は全部 答えでない になる） |
-| `tests/管理表/test_月の状態.py` | 9工程の現在状態と対象の完了数、明示的な再処理を評価する試験 |
-| `tests/管理表/test_本番開始支給月.py` | 支給月による本番範囲と各月行作成入口の除外を確認する試験 |
