@@ -1423,6 +1423,47 @@ def _変わった行(前, 後, h: int):
         yield i + 1, (p if any(c.strip() for c in p) else None), r
 
 
+def _中身で変わった行(前, 後, h: int) -> dict:
+    """見出しの後の行のうち、前のどの行とも中身が違う物 → {行の番号 1 始まり: 組む前の行（新しい行なら None）}。
+    行を消して下の行が詰まっても、中身の同じ行は変わったと数えない（マスタの照らしが 前から在る外れ を止めずに知らせる線を、
+    消した行の下の行にも保つ）。同じ中身の行は前に在った数までを変わらないと数える。組む前の行は、中身の同じ行に当たらなかった
+    前の行のうち同じ値のセルが一番多い行（同じ番号の行と組むと、詰まった時に別の行の型の外の列と比べて誤って止める）。
+    どの行も同じ値の列〔顧客ID など〕は行を見分けないので点に数えない（数えると、足しただけの行が消した行と組んで、
+    消した行の型の外の列で止まる）。"""
+    def 鍵(r):
+        a = [_字(c).strip() for c in r]
+        while a and not a[-1]:
+            a.pop()
+        return tuple(a)
+    残り: dict = {}
+    for j in range(h + 1, len(前)):
+        残り.setdefault(鍵(前[j]), []).append(j)
+    変わった = []
+    for i in range(h + 1, len(後)):
+        if 残り.get(鍵(後[i])):
+            残り[鍵(後[i])].pop(0)
+            continue
+        変わった.append(i)
+    余り = sorted(j for k, js in 残り.items() if any(k) for j in js)   # 中身の同じ行に当たらなかった前の行（空の行は除く）
+    列の値: dict = {}
+    for j in range(h + 1, len(前)):
+        for c, x in enumerate(鍵(前[j])):
+            列の値.setdefault(c, set()).add(x)
+    見分ける列 = {c for c, xs in 列の値.items() if len(xs) > 1}   # どの行も同じ値の列は点に数えない
+    out = {}
+    for i in 変わった:
+        後の鍵 = 鍵(後[i])
+        点 = [(sum(1 for c, (x, y) in enumerate(zip(鍵(前[j]), 後の鍵)) if c in 見分ける列 and x and x == y),
+               -abs(j - i), j) for j in 余り]
+        best = max(点, default=None)
+        if best and best[0] > 0:
+            余り.remove(best[2])
+            out[i + 1] = 前[best[2]]
+        else:
+            out[i + 1] = None
+    return out
+
+
 def _書く表の型(名: str, タブ: str, *, 管理表も: bool = False):
     """書く file の名とタブ → 表の型 (照らす名, 型.json のシート, 型のタブ, 内の列の名の並び, 見出しの型)。型.json に表の列が
     在るタブだけ（質問と回答・マスタ〔別の本の 変更の記録 も〕。台帳は 1 つのタブに 2 つの表が在る＝タブの名で型が決まらない・ほかは None）。
@@ -1634,7 +1675,7 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
             return 外
         頭 = [c.strip() for c in 後[0]]
         型の頭 = set(型たち[0])
-        変わった = {n: p for n, p, _ in _変わった行(前, 後, 0)}
+        変わった = _中身で変わった行(前, 後, 0)   # 行を消して詰まった下の行は変わったと数えない
         for n in range(2, len(後) + 1):
             r = 後[n - 1]
             if not any(c.strip() for c in r):
@@ -1646,6 +1687,8 @@ def 書いた後の表の外の訳(名: str, タブ: str, 前, 後, 証たち=()
                 訳.append(f"{名}「{タブ}」の {n} 行目: {t}")
             行 = _型の列の行(頭, r, 型の頭)
             訳 += [f"{名}「{タブ}」の {n} 行目: {t}" for t in マスタへ書く行の外の訳(タブ, {k: v for k, v in 行.items() if v.strip()}, 行)]
+            if 型のタブ in 口.ルールのタブ.values() and (t := 口.ルールの行の段の外(行.get(口.ルールの段の列, ""), 行.get("項目", ""))):
+                訳.append(f"{名}「{タブ}」の {n} 行目: {t}")   # 項目.json の 段 が許さない段の行は書かない（前から在る行は知らせ）
             if n in 変わった:
                 外 += 訳
             elif 知らせ is not None:
