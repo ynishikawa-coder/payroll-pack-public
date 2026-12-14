@@ -5,7 +5,9 @@
   - 今の commit に印が付いている → その印 vX.Y.Z
   - 印より先へ進んでいる（作業中・合流してまだ印の無い commit） → vX.Y.Z+未リリース（版の印の中身でない）
   - 印が手元に無い（印を取らずに作った clone） → origin から印を 1 回取ってから読む（止めない）
-  - git が無い・取っても印が読めない（git の無い写し・origin に届かない） → 空（版を読めないとして読む所が止める・ほかの所から版を読み足さない）
+  - git の無い写し（git archive・GitHub の tarball で取り出した出した版の写し） → 取り出す時に git が 出口/版の印.txt へ
+    刻んだ印（.gitattributes の export-subst・印は git がその commit から引いた describe＝手で写した版の字でない）
+  - git が無く刻んだ印も無い・取っても印が読めない（origin に届かない） → 空（版を読めないとして読む所が止める・ほかの所から版を読み足さない）
 
   python3 -m 出口.版の口 版                    # パックの版
   python3 -m 出口.版の口 足した行 [--先 SHA]   # 前の印から先までに断片（CHANGELOG.d/）へ足した行（commit・file・行をタブで）
@@ -20,6 +22,7 @@ from pathlib import Path
 _根 = Path(__file__).resolve().parent.parent
 版の印の形 = re.compile(r"v(\d+)\.(\d+)\.(\d+)")   # 版の字 vX.Y.Z の形の 1 か所（ほかの読む所はこれを呼ぶ・写さない）
 _印を探す = "v[0-9]*.[0-9]*.[0-9]*"   # git の --match の形（版の印 vX.Y.Z）
+版の印の刻み = "出口/版の印.txt"   # git の無い写しへ git が取り出す時に印を刻む file（.gitattributes の export-subst）
 
 
 def _git(*引数: str, 秒: int = 20) -> str | None:
@@ -53,6 +56,29 @@ def _describe(*引数: str) -> str:
     return (_git("describe", *引数) or "").strip()
 
 
+def 刻んだ印() -> tuple[str, str]:
+    """git の無い写しに、取り出す時の git が 版の印の刻み へ刻んだ (describe, 短い commit)。
+    describe は印の上なら vX.Y.Z、印より先なら vX.Y.Z-N-g<commit>、印が辿れなければ空。git の木の中（刻む前の
+    $Format の字のまま）・file が無い・行が足りない時は ("", "")＝読めない（ほかの所から読み足さない）。"""
+    try:
+        行 = (_根 / 版の印の刻み).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return "", ""
+    if len(行) < 2 or any(l.startswith("$Format:") for l in 行[:2]):
+        return "", ""
+    return 行[0].strip(), 行[1].strip()
+
+
+def _長いdescribe() -> str:
+    """版の印の describe を --long の形（vX.Y.Z-N-g<commit>）で。git の木では git から、git の無い写しでは刻んだ印から。"""
+    if (_根 / ".git").exists():
+        return _describe("--tags", "--long", "--match", _印を探す)
+    d, c = 刻んだ印()
+    if 出した版か(d) and c:
+        return f"{d}-0-g{c}"
+    return d
+
+
 def 出した版か(字) -> bool:
     """字が出した版の印（vX.Y.Z だけ）か。`+未リリース` 付き・空・形の違う字は False。"""
     return isinstance(字, str) and 版の印の形.fullmatch(字.strip()) is not None
@@ -77,7 +103,7 @@ def 前の版の印(先: str = "HEAD") -> str:
 
 def パックの版() -> str:
     """パックの版（モジュールの頭の訳）。読めなければ空。"""
-    d = _describe("--tags", "--long", "--match", _印を探す)
+    d = _長いdescribe()
     m = re.fullmatch(r"(.+)-(\d+)-g[0-9a-f]+", d)
     if m and 出した版か(m.group(1)):
         return m.group(1) + ("" if m.group(2) == "0" else "+未リリース")

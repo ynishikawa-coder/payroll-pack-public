@@ -1,0 +1,1 @@
+- 出した版の git の無い写し（git archive・GitHub の tarball を展開した物）でもパックの版が読める。取り出す時に git が 出口/版の印.txt へ印と commit を刻み（.gitattributes の export-subst）、出口/版の口.py は .git の無い所ではそれを読む（今までは空＝「パックの版が読めない」で出す・締める・置き場が止まり、出した版を本番で回す道が無かった）。書いた記録の commit の欄も同じ刻みから読む。
