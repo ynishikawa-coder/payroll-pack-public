@@ -57,13 +57,13 @@ class 道具が無い(FileNotFoundError):
     """土台の qa-html の check.mjs か node が、この機械に入っていない（入れれば通る）。
 
     入っているのに壊れている（QA_HTML_CHECK の file が無い・入った docs-kit が 2 つに割れる・古い check.mjs）とは分ける＝
-    試験は手元でこれだけを skip にする（tests/conftest.py。CI では skip にしない＝test_確認ページの検査の道具.py が赤）。"""
+    呼ぶ側は「入れれば通る」と知らせ、壊れている時は止める。"""
 
 
 def qa_htmlの道具() -> Path:
     """土台の qa-html の check.mjs の path（型・検査・答えの形の正本・写さず直に読む＝土台の qa-html の SKILL.md §配り方）。
 
-    CI は環境の QA_HTML_CHECK（ci.yml が土台の main の先端から取って渡す）。窓は Claude Code の台帳
+    環境の QA_HTML_CHECK があればその file（入れた版と別の check.mjs で照らす時に人が手で渡す口・CI は渡さない）。無ければ Claude Code の台帳
     （<CLAUDE_CONFIG_DIR か ~/.claude>/plugins/installed_plugins.json）の docs-kit の installPath（今入っている 1 つ）。
     plugin の cache の「新しい物」は拾わない。見つからない・2 つに割れる時は止める（別の版の型で起こさない）。
     """
@@ -86,7 +86,7 @@ def qa_htmlの道具() -> Path:
     if 在る:
         raise FileNotFoundError(f"入った docs-kit が {len(在る)} つに割れている（どれの型か決まらない）: {在る}")
     raise 道具が無い("土台の qa-html の検査（plugin docs-kit の skills/qa-html/check.mjs）が見つからない。"
-                            "窓は plugin docs-kit を入れる・CI は QA_HTML_CHECK に土台の main の check.mjs を渡す（型の写しは repo に置かない）")
+                            "窓は plugin docs-kit を入れる（別の check.mjs で照らす時は QA_HTML_CHECK にその path を渡す・型の写しは repo に置かない）")
 
 
 @functools.lru_cache(maxsize=None)

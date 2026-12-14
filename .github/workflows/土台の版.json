@@ -1,4 +1,4 @@
 {
-  "訳": "土台 agent-foundation-public を読む版の印の正本（public-mirror.yml・tag.yml・scripts/check_all.sh がここを直に読む。ci.yml の確認ページの検査は土台の main の先端を取る＝版で止めない。tag.yml は次の版の印を決める scripts/release/next_tag.py をこの版で取る。workflow と入口に印を書かない＝tests/test_検査の入口.py の test_土台の版の印は1か所にだけ書く が見る）。",
+  "訳": "土台 agent-foundation-public を読む版の印の正本（public-mirror.yml・tag.yml・scripts/check_all.sh がここを直に読む。確認ページの検査は版の印で読まず窓に入った plugin docs-kit を読む（CI では当てない）。tag.yml は次の版の印を決める scripts/release/next_tag.py をこの版で取る。workflow と入口に印を書かない＝tests/test_検査の入口.py の test_土台の版の印は1か所にだけ書く が見る）。",
   "土台": "v0.4.14"
 }

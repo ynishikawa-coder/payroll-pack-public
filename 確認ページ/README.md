@@ -16,7 +16,7 @@
 
 ## 型（qa-html の 1 つの型・答えの形 qa-html/2）
 
-**型・検査・答えの形は repo に写さない**（前は `雛形.html` に型を丸ごと写していた）。LLM は土台の qa-html の型を毎回直に読んで書き（`雛形を読む`）、`作る` は同じ土台の `check.mjs` で照らす（`qa_htmlの道具()`＝CI は環境の `QA_HTML_CHECK`・窓は Claude Code の台帳 `installed_plugins.json` の docs-kit の `installPath` の `check.mjs`、その `--template`）。見つからない・2 つに割れる・`--template` を知らない古い docs-kit の時は止まる（別の版の型で起こさない）。node が要る。答えの形は土台の `check.mjs --answer` で照らす（`tests/確認ページ/test_確認ページ.py`）。写しを repo に戻すと試験が赤。
+**型・検査・答えの形は repo に写さない**（前は `雛形.html` に型を丸ごと写していた）。LLM は土台の qa-html の型を毎回直に読んで書き（`雛形を読む`）、`作る` は同じ土台の `check.mjs` で照らす（`qa_htmlの道具()`＝環境の `QA_HTML_CHECK` があればその file・無ければ Claude Code の台帳 `installed_plugins.json` の docs-kit の `installPath` の `check.mjs`、その `--template`）。見つからない・2 つに割れる・`--template` を知らない古い docs-kit の時は止まる（別の版の型で起こさない）。node が要る。答えの形は土台の `check.mjs --answer` で照らす。作り物の問いで確認ページを作る試験は 2026-12-14 に畳んだ（本物の 1 社で出したページで確かめる）。型の写しは repo に戻さない。
 
 形の約束の正本は qa-html の SKILL.md §型の約束。LLM が書く時に合わせる所（`作る` は型の検査・`data-qkey`・`__版__` を照らす）:
 
