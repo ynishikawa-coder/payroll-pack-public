@@ -2,7 +2,7 @@
 
 値の表（config/skill-values.json）に前の答えの命令（docs-kit.qa-html.prior_check_cmd）が在ると、check.mjs は照らした結果の無いページを
 赤にする（「前の答えを照らした結果が無い」）。--run-prior でその命令（確認ページ/前の答え.py）を走らせてから照らす。
-質問と回答は生成元の問いの会社・確認範囲・期間を持つ作り物の 3 タブ（答え済み 0）。HTML の字から範囲を推測しない。
+質問と回答は生成元の問いの会社・範囲・期間を持つ作り物の 3 タブ（答え済み 0）。HTML の字から範囲を推測しない。
 """
 import importlib.util
 import json
@@ -41,12 +41,12 @@ def 当てる(f: Path, *足す: str, tmp: Path, 問い: list[dict]) -> subproces
     """生成元の問いを正規の3タブへ置き、前の答えの照合も実際の読取り口で回す。"""
     格子 = {_qa.Driveのタブ(t): [_qa.見出し(t)] for t in _qa.タブたち}
     for r in 問い:
-        範囲 = _qa.確認範囲の字(r["確認範囲"])
+        範囲 = _qa.範囲の字(r["範囲"] if isinstance(r["範囲"], str) else json.dumps(r["範囲"], ensure_ascii=False))
         if not 範囲 or not r["会社"]:
-            raise ValueError("試験の生成元の問いに会社・確認範囲が必要")
+            raise ValueError("試験の生成元の問いに会社・範囲が必要")
         月ごと = "毎月" if r.get("月ごと") is True else "一度" if r.get("月ごと") is False else str(r.get("月ごと") or "")
         q = _qa.問い(r["問いの鍵"], r["会社"], _qa.月の形(r["支給月"]), r.get("聞いた日", ""), r["質問"], "",
-                    仕事=r["仕事"], 月ごと=月ごと, 確認範囲=範囲)
+                    仕事=r["仕事"], 月ごと=月ごと, 範囲=範囲)
         格子[_qa.Driveのタブ("問い")].append(_qa._行の値("問い", q))
     _qa.読む(格子)
     t = tmp / "質問と回答.json"
@@ -77,16 +77,16 @@ def LLMの代わりに書く(口, 返し: dict, 入力: dict) -> str:
         鍵 = 口._鍵(str(行["問いの鍵"]).strip())
         g = 口.qa.まとまり(行)
         理由 = 口._理由(行)
-        人 = 口._写せる人(行)
+        人 = [口._氏名(n, 入力.get("名たち")) for n in 口._写せる人(行)]
         札 = list(dict.fromkeys([*人, *口._字の並び(行.get("対象"))]))
         根 = "".join(f'<li data-doc="{資料の鍵.get(e["資料"], "")}" data-where="{_e(e["場所"])}"><b>{_e(e["資料"])}</b>・{_e(e["場所"])}'
                     + (f'<span class="quote">{_e(e["原文"])}</span>' if e["原文"] else "") + "</li>" for e in 口._根拠(行))
         切 = "".join(f'<figure class="clip" data-doc="{資料の鍵.get(str(c.get("資料", "")).strip(), "")}" '
-                    f'data-shows="{_e(" ".join(口._字の並び(c.get("写っている人"), r"[、,\n]")))}">'
+                    f'data-shows="{_e(" ".join(口._氏名(n, 入力.get("名たち")) for n in 口._字の並び(c.get("写っている人"), r"[、,\n]")))}">'
                     f'<img src="{_e(c["画像"])}" alt="{_e(c.get("写っている事", ""))}"><figcaption>{_e(c.get("場所", ""))}</figcaption></figure>'
                     for c in 行.get("切り抜き") or [])
         読み = "<br>".join(_e(x) for x in 口._字の並び(行.get("AIの読み"), r"\n"))
-        くわ = "<br>".join(_e(x) for x in [*口._くわしく(行), *口._字の並び(行.get(口.前回のお答えの欄), r"\n")])
+        くわ = "<br>".join(_e(x) for x in 口._くわしく(行))
         選 = []
         for j, o in enumerate(口._選択肢(行)):
             小 = (f'<small class="chg">{_e(o["変わる事"])}</small>' if o["変わる事"] else "") + (f"<small>{_e(o['添え書き'])}</small>" if o["添え書き"] else "")
@@ -131,7 +131,10 @@ def LLMの代わりに書く(口, 返し: dict, 入力: dict) -> str:
 
 
 def 二段で作る(口, 入力: dict) -> dict:
-    """作る を html 無しで呼び（問い・版の字）、LLM の代わりに html を書いて、html つきでもう 1 度呼ぶ。1 段目が赤ならそのまま返す。"""
+    """作る を html 無しで呼び（問い・版の字）、LLM の代わりに html を書いて、html つきでもう 1 度呼ぶ。1 段目が赤ならそのまま返す。
+    名たち が無い入力には、殻の代わりに問いの人の NO ごとの作り物の名を渡す（名の無い NO は 作る が赤にする）。"""
+    if "名たち" not in 入力:
+        入力 = {**入力, "名たち": {n: f"作り物の人{n}" for 行 in (入力.get("問い") or []) if isinstance(行, dict) for n in _qa.問いの人(行)}}
     一 = 口.作る(入力)
     if 一.get("赤"):
         return 一

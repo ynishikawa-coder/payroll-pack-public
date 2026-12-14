@@ -197,11 +197,11 @@ def test_C4_設問の照らしと問いを足すは同じ答えを出す():
         _足す(表, 行)
 
 
-def test_C4_同じ確認範囲かの決まりは質問と回答の1か所だけに在る():
+def test_C4_同じ範囲かの決まりは種の寄るかの1か所だけに在る():
     本文 = (根 / "初期設定" / "設問.py").read_text(encoding="utf-8")
     assert "def _同じ問いか" not in 本文 and "def _質問の字" not in 本文
     関数 = 本文.split("def _同じ問いたち(", 1)[1].split("\ndef ", 1)[0]
-    assert "問答.確認範囲が覆う(" in 関数
+    assert ".寄るか(" in 関数
     assert "q.文" not in 関数 and 'get("質問")' not in 関数
 
 
