@@ -173,10 +173,13 @@ def _名の訳(名: str, v, 項目の名: set) -> str:
 
 
 def _事務所(行たち: list[dict]) -> list[dict]:
+    """事務所の既定だけ。畳んだ名（項目.json の 畳んだ名）は段の解決と同じ＝読まず止めない
+    （Drive に行が残る前提。知らせは計算側。打ち間違いは下で落とす）。"""
     out = []
+    畳んだ = 口.畳んだ名()
     for r in 行たち:
         名 = str(r.get("項目") or "").strip()
-        if not 名 or 口.Driveの版の行か(r):
+        if not 名 or 口.Driveの版の行か(r) or 名 in 畳んだ:
             continue
         id_ = _ID(名, r.get("適用開始"))
         if not _表に在る名か(名):

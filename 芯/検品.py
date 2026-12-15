@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal
 
 from 芯 import 設定
 
@@ -53,6 +54,43 @@ def やめる形か(名: str) -> bool:
     return "やめる" in 設定.書き方(名)
 
 
+_時間の線 = {"より大きい": lambda a, b: a > b, "以上": lambda a, b: a >= b,
+           "以下": lambda a, b: a <= b, "未満": lambda a, b: a < b}
+
+
+def _時間の線の内(s: str, 線: dict) -> bool:
+    """半角の時:分 s が `字の決まり` の時間の線（時間の数）の内か。読みは時間の欄と同じ `芯/時間の字.分`（秒・全角・空白は読めない）。"""
+    from 芯 import 時間の字
+    try:
+        分 = 時間の字.整数の分(s)
+    except 時間の字.読めない時間の字:
+        return False
+    if 分 is None:
+        return False
+    時 = Decimal(分) / Decimal(60)
+    return all(_時間の線[k](時, Decimal(str(線[k]))) for k in _時間の線 if k in 線)
+
+
+def _字の決まりの訳(s: str, e: dict) -> str | None:
+    """行の `字の決まり`（芯/設定の表.json・その行が字の段で語の完全一致のほかに通す形の正本）。
+    合うなら ""。時:分 が範囲の外なら訳。形が字の行で決まりの外なら訳（緩い字を通さない）。
+    決まりが無い行と、式の語の追加の形に当たらない字は None（形の規則へ。読み手へは渡さない）。"""
+    k = e.get("字の決まり")
+    if not isinstance(k, dict):
+        return None
+    if s in tuple(k.get("語") or ()):
+        return ""
+    for pat in k.get("正規") or ():
+        if re.fullmatch(pat, s, re.ASCII):
+            線 = k.get("時間")
+            if isinstance(線, dict) and not _時間の線の内(s, 線):
+                return "時:分の範囲の外"
+            return ""
+    if e.get("形") == "字":
+        return "字の決まりの外"
+    return None
+
+
 def 字の訳(名: str, v) -> str:
     """名のセル v の字が書き方の 1 つに合うか → 合えば ""・合わなければ訳。空は ""（空は中身の段が数える）。
     無い（その項目が無いと答えた字）は字の段では合格にし、無いと答えてよい項目かは中身の段が見る。
@@ -70,18 +108,22 @@ def 字の訳(名: str, v) -> str:
         return "前か後ろに空白がある"
     if "\n" in s or "\r" in s:
         return "改行がある"
+    e = 設定.名を確かめる(名) or {}
+    if (訳 := _字の決まりの訳(s, e)) is not None:
+        return 訳
     if s.startswith("{") and 名 in 設定.曜日ごとに置ける項目():
         return _曜日ごとの訳(名, 形, s)
     if 名 in 設定.段の直し("日のそろえ"):
         return "" if _日の字.fullmatch(s) else "1〜28 の日の数か 末 でない"
     if 形 in _形の字:
         return "" if _形の字[形].fullmatch(s) else f"{形}の書き方でない"
-    e = 設定.名を確かめる(名) or {}
     if 形 in _語の形:
         語 = 設定.選べる語(e)
+        if s in 語:
+            return ""
         if not 語:
             return "この項目の選べる値が書き方の表に無い（項目.json に選べる値を足すまで合格にしない）"
-        return "" if s in 語 else "選べる値の字そのままでない"
+        return "選べる値の字そのままでない"
     if 形 == "区分":
         語 = 設定.選べる語(e)
         外 = [x for x in s.split(区分の区切り) if x not in 語]

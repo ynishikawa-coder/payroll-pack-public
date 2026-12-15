@@ -279,6 +279,11 @@ def 書き方(名: str) -> dict:
     r = e.get("範囲")
     if isinstance(r, dict) and r.get("書き方"):
         out["項目の書き方"] = r["書き方"]
+    k = e.get("字の決まり")
+    if isinstance(k, dict) and k.get("書き方"):   # その行だけの字（有給.半日）。形の見本（本社）を返さない
+        out["書き方"] = k["書き方"]
+        if e.get("見本"):
+            out["見本"] = e["見本"]
     return out
 
 
