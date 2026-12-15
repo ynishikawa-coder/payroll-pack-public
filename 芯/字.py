@@ -30,6 +30,12 @@ def 落とした字(v) -> str:
     return 字にする(v).strip()
 
 
+def 空白だけを外す(字) -> str:
+    """区切りの空白（Unicode の Zs＝半角の空白・全角の空白）だけを外した字。
+    改行・タブ・送り仮名・読点・中黒・全角の数字は残す（外すと別の語が同じになる）。None は空。"""
+    return "".join(c for c in ("" if 字 is None else str(字)) if unicodedata.category(c) != "Zs")
+
+
 def そろえる(字, 大小も: bool = True, 空白も: bool = True) -> str:
     """字 → そろえた字。None は空の字。空白も=False は空白を 1 つの半角の空白にまとめて残す（語の切れ目を見る所）。"""
     s = "".join(c for c in unicodedata.normalize("NFKC", "" if 字 is None else str(字))
