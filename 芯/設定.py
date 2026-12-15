@@ -179,6 +179,7 @@ _芯の置き場 = {
     "芯.計算.賞与": lambda: importlib.import_module("芯.計算.賞与"),
     "芯.集計.月": lambda: importlib.import_module("芯.集計.月"),
     "芯.集計.日": lambda: importlib.import_module("芯.集計.日"),
+    "芯.時間の字": lambda: importlib.import_module("芯.時間の字"),
 }
 
 
@@ -280,10 +281,12 @@ def 書き方(名: str) -> dict:
     if isinstance(r, dict) and r.get("書き方"):
         out["項目の書き方"] = r["書き方"]
     k = e.get("字の決まり")
-    if isinstance(k, dict) and k.get("書き方"):   # その行だけの字（有給.半日）。形の見本（本社）を返さない
+    if isinstance(k, dict) and k.get("書き方"):   # その行だけの字（有給.半日・時間.月の所定時間）。形の見本を返さない
         out["書き方"] = k["書き方"]
         if e.get("見本"):
             out["見本"] = e["見本"]
+        if e.get("落ちる例"):   # 形の落ちる例（時間の `161.36`）を、その行が受ける字のまま返さない
+            out["落ちる例"] = list(e["落ちる例"])
     return out
 
 
@@ -493,7 +496,9 @@ def _範囲で比べる数(e: dict, v) -> Decimal | None:
     if e.get("形") == "時間":
         from 芯 import 時間の字
         try:
-            x = 時間の字.時間(v)
+            # 時間.月の所定時間 の小数は時間の数（161.36 時間）。時:分 は時間の欄と同じ
+            読む = 時間の字.月の所定の時間 if e.get("名") == "時間.月の所定時間" else 時間の字.時間
+            x = 読む(v)
         except 時間の字.読めない時間の字:
             x = None   # 負の数（`-0.5`）は時間の字で読めない＝数として比べる（下の線の外にする）
         if x is not None:
