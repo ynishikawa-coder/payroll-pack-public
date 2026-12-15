@@ -29,7 +29,7 @@ from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 
-from 芯.字 import そろえる
+from 芯.字 import そろえる, 空白だけを外す
 
 表の置き場 = Path(__file__).resolve().parent / "設定の表.json"
 # 要る値と事実で決まる印の正本（空なら止める・要る人だけ・必ず埋める・要る時・要る人・当たる時・勤怠を使う計算だけ・使わない時）。設定の表.json は形だけを持つ
@@ -357,8 +357,24 @@ def _選ぶ(e: dict, v):
     return None
 
 
+def 空白だけが違う語(字, 語たち) -> str | None:
+    """字から区切りの空白（半角・全角）だけを外して、語たちのちょうど 1 つと同じならその語（登録の字）を返す。
+    0 個も 2 個以上も None（空白を外して別の語へ当たる道を作らない）。改行を含む字・字でない値は None。
+    送り仮名・読点・中黒・全角の数字は外さない（`空白だけを外す`）。"""
+    if not isinstance(字, str) or "\n" in 字 or "\r" in 字:
+        return None
+    s = 空白だけを外す(字)
+    if not s:
+        return None
+    当たり = [w for w in 語たち if isinstance(w, str) and 空白だけを外す(w) == s]
+    return 当たり[0] if len(当たり) == 1 else None
+
+
 def _端数の語(e: dict, v):
     from 芯.形 import 丸めの語か   # 端数の語の正本は 芯/形.py（芯/計算 は 芯/設定 を import しても輪にならない）
+    当たった = 空白だけが違う語(v, 選べる語(e))   # 空白だけの違いは登録の語にそろえる（計算がこの字で丸める）
+    if 当たった is not None:
+        return 当たった
     if 丸めの語か(v):
         return v
     return _選ぶ(e, v)
