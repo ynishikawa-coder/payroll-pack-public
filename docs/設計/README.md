@@ -83,7 +83,7 @@
 | `出口/出す.py` | Drive へ書く手順を組む 1 命令（出す物・管理表・`--受け取り口を登録する`・`--写しを作る`。写しの根の置き場は `docs/設計/Drive の型.md` §2） |
 | `道具/書いた記録の点検.py` | Drive の版の履歴と 9_履歴 を突き合わせ、記録の無い書き込みを出す 1 命令（`docs/設計/Drive の型.md` §11） |
 | `.claude-plugin/marketplace.json` | 給与エージェントの plugin を配る marketplace（名 `payroll-pack`・版を書かない＝版はパックの版の印） |
-| `plugins/payroll-agent/` | 給与エージェントの部分（plugin）: 毎月の手順の skill・守る決まり・口の一覧。根の `.claude-plugin/marketplace.json` から配る |
+| `plugins/payroll-agent/` | 給与エージェントの部分（plugin）: 手順の skill 4 本（`payroll-torikomu`・`payroll-shimeru`・`payroll-toi`・`payroll-keisan`）・守る決まり・口の一覧。根の `.claude-plugin/marketplace.json` から配る |
 | `plugins/payroll-agent/hooks/hooks.json` | 給与エージェントの hook の登録（SessionStart の決まりの差し込み＝`plugins/payroll-agent/scripts/差し込む.py inject` だけ） |
 | `tests/drive口/test_drive口_書き換える.py` | drive口 の ファイルを書き換える が中身だけを置き換え（作らない・名と親を変えない）、中身を持たない物を拒む試験 |
 | `tests/drive口/test_drive口_守り.py` | drive口 の守り（429 の打ち直し・版の照らし・誤りの文に会社の名を出さない）の試験 |
