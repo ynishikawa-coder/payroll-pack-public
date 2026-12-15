@@ -48,3 +48,14 @@ def test_曜日ごとの値は曜日ごとに形の見本で合格し全角は�
     assert 検品.セルの検品(名, json.dumps({"月": 見本, "土": ""}, ensure_ascii=False)) is None
     assert 検品.セルの検品(名, json.dumps({"月": "８:00"}, ensure_ascii=False)) is not None
     assert 検品.セルの検品(名, json.dumps({"Mon": 見本})) is not None
+
+
+@pytest.mark.parametrize("列", ["適用開始", "対象", "段"])
+def test_行のIDの見本は合格し落ちる例は不合格(列):
+    # 行の ID（適用開始・対象・段）が 2026-04 や 全社 のまま通ると、その行は段の解決で効く版・段に当たらず値が黙って外れる
+    w = 設定.行のIDの書き方(列)
+    assert 検品._IDの字の訳(列, w["見本"]) == "", f"{列} の見本 {w['見本']} が落ちた"
+    for x in w["落ちる例"]:
+        if x == "改行を含む字":   # 表の落ちる例は字の説明（改行そのものは JSON の見本に置かない）
+            x = "00\n12"
+        assert 検品._IDの字の訳(列, x) != "", f"{列} の落ちる例 {x!r} が合格した"

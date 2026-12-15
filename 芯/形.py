@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from datetime import date
 from fractions import Fraction
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
-from 芯.字 import そろえる   # NFKC の字のそろえ方の正本（写しを持たない）
 
 確定 = "確定"
 確認済 = "確認済"
@@ -140,23 +139,26 @@ def 日付(v, 名: str = "値") -> date | None:
 
 
 def 日付にそろえる(v) -> str | None:
-    """日付の字（`2025-08-01`・`2025/8/1`・全角）→ `YYYY-MM-DD`。読めない・無い日は None（芯/設定 の形 日付 の字の読み方の正本）。"""
+    """日付（date か書き方の表の 1 つ `YYYY-MM-DD`〔半角〕の字）→ `YYYY-MM-DD`。ほかの書き方（`2025/8/1`・全角）・無い日は None
+    （芯/設定 の形 日付 の字の読み方の正本。段 7 で別の書き方の解きを外した＝検品の字の段に合格した 1 つだけを読む）。"""
     if isinstance(v, date):
         return v.isoformat()
-    s = そろえる(v, 大小も=False)
-    m = re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})", s)
-    if not m:
+    s = "" if v is None else str(v)
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s, re.ASCII):
         return None
     try:
-        return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+        return date.fromisoformat(s).isoformat()
     except ValueError:
         return None
 
 
 def 日数にそろえる(v, 整数: bool = False) -> str | None:
-    """日数の字（`8`・`8日`・`8.5`・`3.0`）→ 数の字（`8`・`8.5`・`3`）。負・読めない・整数が要る所の端数は None（形 日数 の正本）。"""
-    s = そろえる(v, 大小も=False).removesuffix("日")
-    if not re.fullmatch(r"\d+(\.\d+)?", s):
+    """日数（書き方の表の 1 つ＝半角の数の字 `8`・`8.5`・`3.0`。Decimal・int も）→ 数の字（`8`・`8.5`・`3`）。`8日`・全角・負・
+    整数が要る所の端数は None（形 日数 の正本。段 7 で `日` と全角の解きを外した）。"""
+    if isinstance(v, bool):
+        return None
+    s = "" if v is None else str(v)
+    if not re.fullmatch(r"\d+(\.\d+)?", s, re.ASCII):
         return None
     x = Decimal(s)
     if 整数 and x != x.to_integral_value():
@@ -178,9 +180,9 @@ def 日の並び(v):
 
 
 def 時間(v, 名: str = "値") -> Fraction | None:
-    """時間の値（時間の数〔Decimal・int・数の字〕・h:mm・`45分`）→ 時間の Fraction。空は None。float は受けない。
-    h:mm は分数のまま持つ（`161:20`→161⅓ 時間。10 進に直すと循環小数で、割った単価が丸めで 1 円ずれうる）。
-    読み方の正本は 芯/時間の字.py（全部の時間の欄で 1 つ。`7.5` はいつも時間・分は `分` を付けた時だけ）。"""
+    """時間の値（書き方の表の 1 つ `時:分` の字・コードの中の時間の数〔Decimal・int〕）→ 時間の Fraction。空は None。float は受けない。
+    `時:分` は分数のまま持つ（`161:20`→161⅓ 時間。10 進に直すと循環小数で、割った単価が丸めで 1 円ずれうる）。
+    読み方の正本は 芯/時間の字.py（全部の時間の欄で 1 つ。`7.5`・`45分` の字は読まない）。"""
     from 芯 import 時間の字
     if isinstance(v, float):   # 芯/計算 は float を受けない（数 と同じ）
         raise 形の誤り(f"{名} は Decimal・int・字で渡す（float は受けない）: {v!r}")
@@ -234,19 +236,16 @@ def _区分の表() -> tuple[tuple[str, ...], tuple[frozenset, ...]]:
 
 
 def 区分を読む(v) -> frozenset | None:
-    """`人.区分` → 区分の語の組。項目の辞書の書き方のとおり空白と後ろの括弧の説明を除いて読み
-    （`委託の併用（雇用と委託を 1 枚の明細に）` と `委託の併用`・`役員(代表)` と `役員` を同じに。全角半角の揺れは NFKC で吸う）、
-    `＋` で並べた語は併せ持つ（今は `役員＋委託の併用` だけ）。
-    空は空の組（区分は既定を持たない＝空は 給与の部品 が None にし、要る値 が足りない物にして止める）。知らない語・併せ持てない組は None（読めない＝要る値 が足りない物にして止める・
-    入口の文脈 が勤怠を取るか決めずに名指しで止める）。"""
-    s = そろえる(v, 大小も=False)
-    s = s.replace("+", "＋").replace("(", "（").replace(")", "）")
-    if s.endswith("）") and "（" in s and not s.startswith("（"):
-        s = s.split("（", 1)[0]
-    if not s:
+    """`人.区分` → 区分の語の組。書き方の表の 1 つ＝選べる値の字そのまま（`＋` でつなぐ）だけを読む（段 7 で括弧の説明・
+    空白・全角半角・`+` の解きを外した＝検品の字の段に合格した字だけが来る）。`＋` で並べた語は併せ持つ（今は `役員＋委託の併用` だけ）。
+    空は空の組（区分は既定を持たない＝空は 給与の部品 が None にし、要る値 が足りない物にして止める）。知らない語・併せ持てない組は None（検品に合格しない字＝要る値 が足りない物にして止める・
+    入口の文脈 が `区分が不合格の人` にして勤怠を取るか決めずに名指しで止める）。"""
+    s = "" if v is None else str(v)
+    if not s.strip():
         return frozenset()
-    部 = frozenset(s.split("＋"))
-    if not 部 <= set(区分の語) or len(s.split("＋")) != len(部):
+    片 = s.split("＋")
+    部 = frozenset(片)
+    if not 部 <= set(区分の語) or len(片) != len(部):
         return None
     if len(部) > 1 and 部 not in 併せ持てる区分:
         return None
