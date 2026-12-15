@@ -19,7 +19,7 @@ PLUGIN = Path(__file__).resolve().parent.parent
 def 差し込む文() -> str:
     text = 決まり.read_text(encoding="utf-8").rstrip("\n")
     return (text + "\n\n"
-            + f"（この決まりは payroll-agent の plugin が起動時に差し込んだ。手順は skill payroll-steps、口の一覧は {PLUGIN / '口の一覧.md'}）\n")
+            + f"（この決まりは payroll-agent の plugin が起動時に差し込んだ。手順は skill payroll-torikomu・payroll-shimeru・payroll-toi・payroll-keisan、口の一覧は {PLUGIN / '口の一覧.md'}）\n")
 
 
 def inject() -> int:

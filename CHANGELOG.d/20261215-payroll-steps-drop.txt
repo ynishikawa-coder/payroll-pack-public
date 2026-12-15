@@ -1,0 +1,1 @@
+- 給与の毎月の手順の skill payroll-steps を消し、手順は skill payroll-torikomu・payroll-shimeru・payroll-toi・payroll-keisan と決まりを指す。段 6 の値の直しは payroll-torikomu の節にし、順は流し込みと検品の出す時の順を指す。率の 4 項目は会社の名を出さずに親の窓へ返し、値の直しはデータの直し・設定の直し（コードは触らない）。検品の不合格は問い待ちの値だけになるまで回す（文書だけ・互換は切れない）
