@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 
-from 芯.形 import 丸める, 数, 在れば, 式が無い  # noqa: F401  式の無い所で止める口は 軸.式が無い の 1 つ（芯/計算・芯/集計・払う休み はここから読む）
+from 芯.形 import 丸める, 数, 在れば, 式が無い, 時間 as _時間, 分数を小数に as _分数を小数に  # noqa: F401  式の無い所で止める口は 軸.式が無い の 1 つ（芯/計算・芯/集計・払う休み はここから読む）
 
 
 def 式がまだ無い(何: str, 訳: str = "") -> str:
@@ -106,7 +106,8 @@ def 日を数える(区間たち: list[dict], 条件: dict) -> int:
 def 日の所定の平均(曜日の所定: dict) -> Decimal | None:
     """曜日で所定が違う時の 1 日の所定（労基則 19 条 1 項 2 号: 日によって違う時は 1 週の 1 日平均）。
     曜日の所定が 0・空の曜日（休み）は数えない。曜日の鍵が 1 つも無ければ None。"""
-    xs = [数(曜日の所定.get(c), "時間.日の所定") for c in 曜日たち]
+    xs = [_時間(曜日の所定.get(c), "時間.日の所定") for c in 曜日たち]   # `時:分`（芯/時間の字）
+    xs = [_分数を小数に(x) for x in xs if x]
     xs = [x for x in xs if x]
     if not xs:
         return None

@@ -60,7 +60,7 @@ def 読む(表, 会社名: str, 支給月: str) -> dict:
     行たち = []
     for i, r in enumerate(形.行たち(xs), 2):
         r = {k: 形.値の字(v).strip() for k, v in r.items()}
-        if not _同社(r.get("会社"), 会社名):
+        if not _同社(r.get("会社"), 会社名) or 形.外したか(r):   # 外した の行は読まない
             continue
         if not _行の支給月.fullmatch(r.get("支給月", "")):
             誤り.append(f"{i} 行目: 支給月「{r.get('支給月', '')}」が `YYYY.MM支給` でない")
