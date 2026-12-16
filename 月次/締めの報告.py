@@ -35,7 +35,7 @@ from 月次 import 締めの関所 as 関  # noqa: E402  締まった勤怠の�
 from 芯 import 支給月の字  # noqa: E402  支給月の字の読み書きの正本
 from 芯.字 import 同じ会社か  # noqa: E402  会社の照らしの正本
 from 芯.集計 import 形 as 集計の形  # noqa: E402  月の数字の語の形の正本（数の語か・数の読み）
-from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の読みの正本)
+from 月次.台帳の形 import 外した行を除く, 升の字 as _字  # noqa: E402  (升の字と、外した行を除く 1 か所)
 
 日本時間 = timezone(timedelta(hours=9))
 目安の人数, 目安の分 = 25, 30   # 条件 5: 25 人あたり 30 分で締める
@@ -44,15 +44,17 @@ from 月次.台帳の形 import 升の字 as _字  # noqa: E402  (升の字の�
 # ---- 前月との差 ----
 
 def _前の締めた人(前の締まった勤怠, 会社: str, 前の月) -> tuple[dict[str, dict], bool]:
-    """前の支給月に 締めた の人 {NO: 行}（同じ NO は後の行＝`締めの関所.締まった人` と同じ読み）と、前の支給月の行が在るか。
+    """前の支給月に 締めた の人 {NO: 行}（同じ NO は後の行＝`締めの関所.締まった人` と同じ読み。外した行は締めたと読まない）と、
+    前の支給月の行が在るか（外した行も、渡した表にその月の行が在る事には数える＝渡し違いと読まない）。
     支給月は字の形を問わず月で照らす。空（締まった勤怠 のタブがまだ無い台帳）は行が無いと読む。"""
-    人 = {}
     if isinstance(前の締まった勤怠, (list, tuple)) and not 前の締まった勤怠:
         return {}, False
-    for r in 関.行たち(前の締まった勤怠):
-        if 同じ会社か(_字(r.get("会社")), 会社) and 支給月の字.読む(r.get("支給月")) == 前の月:
-            人[_字(r.get("NO"))] = r
-    return {k: v for k, v in 人.items() if _字(v.get("締めの状態")) == 関.締めた}, bool(人)
+    生 = [r for r in 関.行たち(前の締まった勤怠)
+         if 同じ会社か(_字(r.get("会社")), 会社) and 支給月の字.読む(r.get("支給月")) == 前の月]
+    人 = {}
+    for r in 外した行を除く(生):
+        人[_字(r.get("NO"))] = r
+    return {k: v for k, v in 人.items() if _字(v.get("締めの状態")) == 関.締めた}, bool(生)
 
 
 def _人の差(a: dict, b: dict) -> tuple[list[dict], Decimal]:
