@@ -295,7 +295,7 @@ def 組む(並び: list, 格子たち: dict[tuple[str, int | None], list[list]],
 
 def 替わった行(書く出し: dict, 足す出し: dict, 格子たち: dict) -> dict[tuple, list[dict[str, str]]]:
     """書く組みで値が替わる行（書く後の行・足す行）→ {場: [{内の列: 値}]}。同じ字のセルは 書く に入らない＝本当に替わった行だけ。
-    締めた人を開く口（月次/台帳へ書く.流し込みで替わった人を開く）が読む（中身はここで見ない）。"""
+    流し込む が締めた人を開く時に読む（中身はここで見ない）。"""
     out: dict[tuple, list[dict[str, str]]] = {}
     for p in dict.fromkeys([*書く出し, *足す出し]):
         格子 = 格子たち[p]
