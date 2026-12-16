@@ -314,6 +314,52 @@ def 替わった行(書く出し: dict, 足す出し: dict, 格子たち: dict) 
     return out
 
 
+def 支払済みか(表, 会社たち, 支給月) -> str:
+    """その会社×支給月が支払済み（平均賃金の元の 記録の元＝計算）なら訳。空なら書いてよい。
+
+    表が None・空・見出しが読めない・会社・支給月・記録の元 が無いときは、未払いとみなさず訳を返す（書かない）。
+    会社たちは呼び名と顧客ID（行の会社も含めてよい）。どれかと合う計算の行で支払済み。"""
+    from 芯.字 import 同じ会社か
+    月 = 支給月の字.読む(支給月)
+    誰 = f"{'・'.join(str(c) for c in 会社たち if str(c or '').strip()) or '?'} の {支給月の字.字にする(*月, '殻') if 月 else 支給月}"
+    if 表 is None:
+        return f"{誰}: 平均賃金の元のタブが無い。支払済みか照らせないので書かない"
+    if not isinstance(表, (list, tuple)) or (表 and not isinstance(表[0], (list, tuple))):
+        return f"{誰}: 平均賃金の元が読めない。支払済みか照らせないので書かない"
+    if not 表:
+        return f"{誰}: 平均賃金の元の見出しが無い。支払済みか照らせないので書かない"
+    頭 = [str(c).strip() for c in 表[0]]
+    if "会社" not in 頭 or "支給月" not in 頭 or "記録の元" not in 頭:
+        return f"{誰}: 平均賃金の元の見出しに 会社・支給月・記録の元 が無い。支払済みか照らせないので書かない"
+    社 = [c for c in 会社たち if str(c or "").strip()]
+    for r in 形.行たち(表):
+        if str(r.get("記録の元") or "").strip() != "計算":
+            continue
+        if 支給月の字.読む(r.get("支給月")) != 月:
+            continue
+        if any(同じ会社か(r.get("会社"), c) for c in 社):
+            return f"{誰} は支払済みの月（平均賃金の元の 記録の元＝計算）。書かない"
+    return ""
+
+
+def 並びの支払済み(並び, 年の表: dict, 会社たち) -> str:
+    """並びが年の台帳の月へ書くとき、その月が支払済みか照らせなければ訳。マスタだけの並びは空。
+
+    年の表: {年: 平均賃金の元の格子}。年が無い・値が None はタブが無い（未払いとみなさない）。"""
+    for x in 並び or ():
+        if not isinstance(x, dict):
+            continue
+        p, _訳 = 場(x)
+        if not p or p[1] is None:
+            continue
+        元 = x.get("行") if isinstance(x.get("行"), dict) else x.get("ID")
+        月 = 元.get("支給月") if isinstance(元, dict) else None
+        社 = [*( [元.get("会社")] if isinstance(元, dict) else [] ), *会社たち]
+        if 訳 := 支払済みか(年の表.get(p[1]), 社, 月):
+            return 訳
+    return ""
+
+
 def 比べる(渡した: list[tuple[str, int, int, str]], 読み直し: list[str]) -> list[dict]:
     """[(タブ, 行番号, 列番号, 渡した字)] と、同じ並びで読み直したセルの字 → 入った字が違う物 [{タブ, 行, 列, 渡した字, 入った字}]。"""
     from drive口 import 列の字
