@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-# tests の手伝い（作り物の顧客ID・作り物の写しの印）を import で使う
+# tests の手伝い（作り物の顧客ID）を import で使う
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
