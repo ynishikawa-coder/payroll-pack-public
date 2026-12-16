@@ -80,7 +80,7 @@
 | `出口/明細.py` | 給与ソフトなしの道の明細を作る口 |
 | `道具/台帳の当てはめ.py` | 前任の台帳に式を当てて候補を挙げるだけの開発の道具（本筋の外） |
 | `道具/法の表の見張り.py` | 法の表の改定の日が近い・過ぎたのに、その日からの行が無い表を挙げる（版を出す前に回す） |
-| `出口/出す.py` | Drive へ書く手順を組む 1 命令（出す物・管理表・`--受け取り口を登録する`・`--写しを作る`。写しの根の置き場は `docs/設計/Drive の型.md` §2） |
+| `出口/出す.py` | Drive へ書く手順を組む 1 命令（出す物・管理表・`--受け取り口を登録する`。読むだけの確認は本番の Drive を読む。本番に書く作業は本番の Drive で行う＝`docs/設計/確かめと止め.md` §5） |
 | `道具/書いた記録の点検.py` | Drive の版の履歴と 9_履歴 を突き合わせ、記録の無い書き込みを出す 1 命令（`docs/設計/Drive の型.md` §11） |
 | `.claude-plugin/marketplace.json` | 給与エージェントの plugin を配る marketplace（名 `payroll-pack`・版を書かない＝版はパックの版の印） |
 | `plugins/payroll-agent/` | 給与エージェントの部分（plugin）: 手順の skill 4 本（`payroll-torikomu`・`payroll-shimeru`・`payroll-toi`・`payroll-keisan`）・守る決まり・口の一覧。根の `.claude-plugin/marketplace.json` から配る |
