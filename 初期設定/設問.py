@@ -439,7 +439,7 @@ def _空(v) -> bool:
 
 
 def _その会社(rows, 会社: str) -> list[dict]:
-    return [r for r in 段.行たち(rows) if _同社(r.get("会社"), 会社, 空も=True)]
+    return [r for r in 段.効く行たち(rows) if _同社(r.get("会社"), 会社, 空も=True)]
 
 
 def 決まりの入力(タブ: dict, 会社: str, 支給月: str | None = None) -> dict:
