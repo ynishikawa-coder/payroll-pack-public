@@ -49,7 +49,7 @@
 | `確認ページ/前の答えの表を置く.py` | 前の答えの照らしが読む表を Drive から file に置く 1 命令 |
 | `config/skill-values.json` | 土台の skill に渡す給与のパックの値（qa-html の なぜ聞くか の文を給与の語に・確認ページ.py も読む） |
 | `.github/workflows/土台の版.json` | 土台（agent-foundation-public）を読む版の印の正本（public-mirror.yml・tag.yml・scripts/check_all.sh が直に読む・`docs/版の出し方.md`） |
-| `mvp/` | 勤怠と給与の画面の試し作り（Claude の Artifact で動く 1 枚と作り物の写し・パックに数えず公開版へ写さない・`mvp/README.md`） |
+| `mvp/` | 勤怠と給与の画面の試し作り（Claude の Artifact で動く 1 枚の画面・パックに数えず公開版へ写さない・中身は `mvp/README.md`） |
 | `初期設定/` | 事務所・会社を始める時の設定 |
 | `初期設定/Driveから組む.py` | 始める・集める の入力を事務所の Drive から組んで呼ぶ 1 命令（当てるのは `初期設定/始めた会社を当てる.py`） |
 | `初期設定/調べの記録の形を移す.py` | 前の形の 調べの記録 を型の列へ移す 1 命令（既定は見るだけ・`--書く` で控えを写してから移す） |
