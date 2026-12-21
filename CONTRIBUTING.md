@@ -12,7 +12,7 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 ## 2. レビューと main へ入れる
 - レビュー（誰が・何を確かめるか）と main へ入れる条件は、土台の核 §7 のとおり（ここに写さない）。判定の形は土台の skill `review-pr`（`plugins/checker/skills/review-pr`）。どちらのアカウントの PR も同じ。
 - green の後に commit を足したら、その green で main へ入れない（土台の skill `review-pr`: `見た先端` が今の先端と違う green は無効）。main へ入れる時は、green の `見た先端` と同じ先端を GitHub の合流に渡す（`merge_pull_request` の `sha`・`gh pr merge --match-head-commit`）。先端が動いていれば GitHub が合流を断る（この repo は無料のプランの非公開 repo で、必須の検査・必須のレビューを GitHub に持たせられない＝合流の時に先端を合わせるのが機械の止め。#483 は green の後に足した commit が見直し無しで入った）。
-- CI（`.github/workflows/ci.yml`）は PR では回さない。見るのは main への合流の最後の 1 回だけ（続けて合流すれば前の回は取り消す）。合流は CI を待たず、PR の確かめは手元の `bash scripts/check_all.sh` とレビューで行い、PR の `## 検証` に回した物と結果を書く。CI で見たい時は Actions の Run workflow で枝を選んで手で回す（全部の部を回す）。main の CI が赤なら、直す PR を出す（版の印は緑の commit にだけ付く＝`docs/版の出し方.md`）。
+- CI は使わない（検査の Actions を置かない）。合流の前に、手元で `bash scripts/check_all.sh` を緑にし、PR の `## 検証` に回した物と結果を書く。main へ合流すると、検査を待たずに版の印が付いて公開版へ配られる（`docs/版の出し方.md`）＝手元の緑が無い PR は合流しない。合流の後に赤が見つかれば、直す PR を出す。
 - 給与のパックだけの足し: レビューは土台の skill `review-pr` で見る所に加えて、線の正本 `docs/設計/入れてよい物.md` に照らす（PR の「種類」が製品・顧客・移行なら赤）。
 
 ## 3. 置かない物
@@ -20,7 +20,7 @@ payroll-pack は、2 つのアカウント（Javis＝ynishikawa-coder・UTC＝sh
 - **顧客の物**: 顧客の名・語・マスタ・台帳・実の勤怠は repo に置かず、各事務所の Drive に置く。試験に顧客の値を写さない。秘密を置かないことは土台の核 §1-2 のとおり（顧客の Drive の ID も秘密に数える）。
 
 ## 4. 試験
-- 入口は `bash scripts/check_all.sh`（土台の公開の検査のあと `python3 -m pytest -q`）。最後の行が `緑:` なら通り、`赤:` なら落ち。pytest が落ちた時は最後の行の手前に `落ちた試験: <名>`・`出力の全部: <file>` が出る（連絡に添える）。CI（`.github/workflows/ci.yml`）も同じ入口を回す。
+- 入口は `bash scripts/check_all.sh`（土台の公開の検査のあと `python3 -m pytest -q`）。最後の行が `緑:` なら通り、`赤:` なら落ち。pytest が落ちた時は最後の行の手前に `落ちた試験: <名>`・`出力の全部: <file>` が出る（連絡に添える）。回すのは手元（CI は使わない・§2）。
 - **正しさは本番の Drive で回した結果で決める・repo に作り物のデータの試験を置かない**（2026-12-08 オーナーの決め）。給与の値と結果の正しさは、Drive の資料を LLM が読み出所付きで書き出した値と、出した版で月を回した結果で決める（`docs/設計/確かめと止め.md` §5）。読むだけの確認は本番の Drive を読む。本番に書く作業は本番の Drive で行う（2026-12-16 オーナー）。過去の結果とは照らさない（同 §1）。
 - repo の試験は、壊れても気づかないまま給与の値・顧客の物・公開の repo・出した版に届く物だけ残す: Drive の口の守り（`tests/drive口/`）と、`tests/` の直下の数本（例 `tests/test_芯の境.py`・`tests/test_公開版へ出す.py`）。作り物の社員・マスタ・勤怠・国の例で部品（月次・出す・出口・初期設定・確認ページ・芯）を回す試験は置かない（値の足りない人は `出口/関所.py` の型が止める）。残す物と訳の一覧は `tests/README.md`。
 - **過去の結果と比べる物は開発の道具に置き、芯に入れない**（`道具/` か `tests/`。`芯/` の計算は答えを見ない）。芯が標準の道具と芯の中の外を import しないことは `tests/test_芯の境.py` が見る。

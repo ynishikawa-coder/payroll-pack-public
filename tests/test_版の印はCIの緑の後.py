@@ -1,10 +1,10 @@
-"""版の印は main の CI がその commit で緑に終わった後にだけ打つ（.github/workflows/tag.yml）。
+"""版の印は main の commit にだけ、1 つの commit に 1 度だけ打つ（.github/workflows/tag.yml）。
 
-前は main への push で CI の結果を待たずに印を打ち、CI が赤の commit に版の印が付きえた（原因の台帳 81c4a180）。
-ここは 2 つを見る: (1) tag.yml の口が「ci の workflow_run の緑」と「手で打つ口」だけで、main への push で直に回らない。
-(2) 印を打つ段の本文を、土台の next_tag.py・版の口・gh・git を作り物に替えて回し、CI の緑の commit にだけ next_tag.py が
-決めた印を打ち、CI の緑が無い commit には打たない。
-pyyaml は CI に入れないので、tag.yml は字で読む。
+CI は使わない（CONTRIBUTING.md §2）＝印は main への合流（push）で打つ。file の名は CI の緑を条件にしていた時の物。
+ここは 2 つを見る: (1) tag.yml の口が「main への push」と「手で打つ口」だけで、main 以外では回らない。
+(2) 印を打つ段の本文を、土台の next_tag.py・版の口・git を作り物に替えて回し、合流の commit に next_tag.py が決めた印を打ち、
+main の祖先でない commit・既に印の在る commit には打たない。
+pyyaml は要る物に入れないので、tag.yml は字で読む。
 公開の写しは tag.yml を持っていかない（scripts/public_mirror.py の OMIT）＝在る repo でだけ見る。
 """
 import os
@@ -30,19 +30,15 @@ def _on(text: str) -> str:
 def 口の外れ(text: str) -> list[str]:
     on = _on(text)
     out = []
-    if re.search(r"^  push:", on, re.M):
-        out.append("main への push で直に回る（CI を待たない）")
-    if not re.search(r"^  workflow_run:\n    workflows: \[ci\]\n    types: \[completed\]\n    branches: \[main\]", on, re.M):
-        out.append("ci の workflow_run（completed・main）で回らない")
+    if not re.search(r"^  push:\n    branches: \[main\]\n(?=  \S|\Z)", on, re.M):
+        out.append("main だけの push で回らない")
     keys = set(re.findall(r"^  (\w+):", on, re.M))
-    if keys - {"workflow_run", "workflow_dispatch"}:
-        out.append(f"知らない口: {sorted(keys - {'workflow_run', 'workflow_dispatch'})}")
-    for 要る in ("github.event.workflow_run.conclusion == 'success'", "github.event.workflow_run.event == 'push'",
-                "github.ref == 'refs/heads/main'"):
-        if 要る not in text:
-            out.append(f"job の if に {要る} が無い")
-    if "ref: ${{ github.event.workflow_run.head_sha || github.sha }}" not in text:
-        out.append("CI が見た commit を取っていない")
+    if keys - {"push", "workflow_dispatch"}:
+        out.append(f"知らない口: {sorted(keys - {'push', 'workflow_dispatch'})}")
+    if not re.search(r"^    if: github\.ref == 'refs/heads/main'$", text, re.M):
+        out.append("job が main だけに絞られていない")
+    if "ref: ${{ github.sha }}" not in text or "PUSH_SHA: ${{ github.sha }}" not in text:
+        out.append("合流の commit を取っていない")
     return out
 
 
@@ -58,18 +54,20 @@ def 打つ段(text: str) -> str:
     return "\n".join(本文) + "\n"
 
 
-def test_tag_ymlはCIの緑の後にだけ回る():
+def test_tag_ymlはmainへの合流と手で打つ口だけで回る():
     assert 口の外れ(TAG.read_text(encoding="utf-8")) == []
 
 
-def test_注入_pushで直に回る形を拒む():
+def test_注入_main以外で回る形を拒む():
     今 = TAG.read_text(encoding="utf-8")
-    前の形 = re.sub(r"^on:\n.*?(?=^\S)", "on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n", 今, flags=re.M | re.S)
-    assert "main への push で直に回る（CI を待たない）" in 口の外れ(前の形)
-    結果を見ない = 今.replace("github.event.workflow_run.conclusion == 'success' &&", "")
-    assert any("conclusion" in x for x in 口の外れ(結果を見ない))
-    先端を取る = 今.replace("ref: ${{ github.event.workflow_run.head_sha || github.sha }}", "ref: main")
-    assert "CI が見た commit を取っていない" in 口の外れ(先端を取る)
+    どの枝でも = 今.replace("  push:\n    branches: [main]\n", "  push:\n")
+    assert "main だけの push で回らない" in 口の外れ(どの枝でも)
+    PRでも = 今.replace("  workflow_dispatch:\n", "  pull_request:\n  workflow_dispatch:\n", 1)
+    assert any("pull_request" in x for x in 口の外れ(PRでも))
+    絞らない = 今.replace("    if: github.ref == 'refs/heads/main'\n", "")
+    assert "job が main だけに絞られていない" in 口の外れ(絞らない)
+    先端を取る = 今.replace("ref: ${{ github.sha }}", "ref: main")
+    assert "合流の commit を取っていない" in 口の外れ(先端を取る)
 
 
 A = "a" * 40
@@ -77,8 +75,9 @@ B = "b" * 40
 C = "c" * 40
 
 
-def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.63.2",), 印の在る: set[str] = frozenset(),
-         main: str = B) -> tuple[subprocess.CompletedProcess, list[str]]:
+def _回す(tmp: Path, env: dict, *, 既の印: list[str] = ("v0.63.2",), 印の在る: set[str] = frozenset(),
+         main: str = B,
+         祖先でない: set[str] = frozenset()) -> tuple[subprocess.CompletedProcess, list[str]]:
     """打つ段を作り物で回す。作り物の next_tag.py は --version が在ればそれを、無ければ一番新しい印の小を 1 上げた版を出す（先に印が在れば何も出さない）。
     返す: (結果, 打った印 [版 sha])。"""
     bin_ = tmp / "bin"
@@ -92,16 +91,14 @@ def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.
 
     (tmp / "既の印").write_text("".join(f"{t}\n" for t in 既の印), encoding="utf-8")
     (tmp / "印の在る").write_text("".join(f"{s}\n" for s in 印の在る), encoding="utf-8")
+    (tmp / "祖先でない").write_text("".join(f"{s}\n" for s in 祖先でない), encoding="utf-8")
     置く("git", f'case "$1" in\n'
               f'  tag) if [ "$2" = -a ]; then echo "$3 $4" >> "{記録}";\n'
               f'       elif [ "$2" = --points-at ]; then grep -qx "$3" "{tmp}/印の在る" && echo v0.63.2; true;\n'
               f'       elif [ "$2" = -l ]; then cat "{tmp}/既の印"; fi;;\n'
               f'  rev-parse) echo {main};;\n'
+              f'  merge-base) grep -qx "$3" "{tmp}/祖先でない" && exit 1;;\n'
               f'esac\nexit 0\n')
-    緑の式 = " ".join(緑)
-    置く("gh", f'case "$2" in\n'
-             f'  */actions/workflows/*) for s in {緑の式}; do case "$2" in *head_sha=$s*) echo 1; exit 0;; esac; done; echo 0;;\n'
-             f'esac\n')
     # 作り物の版の口（足した行は無い）
     口 = tmp / "出口"
     口.mkdir()
@@ -121,49 +118,47 @@ def _回す(tmp: Path, 緑: set[str], env: dict, *, 既の印: list[str] = ("v0.
     summary = tmp / "summary.md"
     r = subprocess.run(["bash", "-c", 打つ段(TAG.read_text(encoding="utf-8"))], cwd=tmp, capture_output=True, text=True,
                        env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(summary),
-                            "RUNNER_TEMP": str(tmp), "GITHUB_REPOSITORY": "作り物/パック", "GITHUB_EVENT_NAME": "workflow_run",
-                            "IN_VERSION": "", "IN_SHA": "", "CI_SHA": "", **env})
+                            "RUNNER_TEMP": str(tmp), "GITHUB_REPOSITORY": "作り物/パック", "GITHUB_EVENT_NAME": "push",
+                            "IN_VERSION": "", "IN_SHA": "", "PUSH_SHA": "", **env})
     打った = 記録.read_text(encoding="utf-8").split("\n")[:-1] if 記録.exists() else []
     return r, 打った
 
 
-def test_CIの緑のcommitに道具が決めた次の印を打つ(tmp_path):
-    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B})
+def test_合流のcommitに道具が決めた次の印を打つ(tmp_path):
+    r, 打った = _回す(tmp_path, {"PUSH_SHA": B})
     assert r.returncode == 0, r.stderr
     assert 打った == [f"v0.63.3 {B}"]                     # 小を 1 上げる
 
 
-def test_注入_CIの緑が無い先には印を打たず止める(tmp_path):
-    r, 打った = _回す(tmp_path, set(), {"CI_SHA": B})
+def test_注入_mainの祖先でないcommitには打たず止める(tmp_path):
+    (tmp_path / "自動").mkdir()
+    r, 打った = _回す(tmp_path / "自動", {"PUSH_SHA": C}, 祖先でない={C})
+    assert r.returncode != 0 and 打った == []
+    (tmp_path / "手").mkdir()
+    r, 打った = _回す(tmp_path / "手", {"IN_VERSION": "v0.70.0", "IN_SHA": C}, 祖先でない={C})
     assert r.returncode != 0 and 打った == []
 
 
-def test_注入_手で打つ口も先のCIの緑を照らす(tmp_path):
-    r, 打った = _回す(tmp_path, set(), {"IN_VERSION": "v0.70.0", "IN_SHA": A})
-    assert r.returncode != 0 and 打った == []
-    (tmp_path / "緑").mkdir()
-    r, 打った = _回す(tmp_path / "緑", {A}, {"IN_VERSION": "v0.70.0", "IN_SHA": A})
+def test_手で打つ口は渡した版を渡したcommitに打つ(tmp_path):
+    r, 打った = _回す(tmp_path, {"IN_VERSION": "v0.70.0", "IN_SHA": A})
     assert r.returncode == 0 and 打った == [f"v0.70.0 {A}"]
 
 
 def test_既に印の在るcommitには打たない(tmp_path):
-    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": B}, 印の在る={B})
+    r, 打った = _回す(tmp_path, {"PUSH_SHA": B}, 印の在る={B})
     assert r.returncode == 0 and 打った == []
     (tmp_path / "手").mkdir()                             # 手で版を渡しても同じ commit を 2 度数えない
-    r, 打った = _回す(tmp_path / "手", {B}, {"IN_VERSION": "v0.70.0", "IN_SHA": B}, 印の在る={B})
+    r, 打った = _回す(tmp_path / "手", {"IN_VERSION": "v0.70.0", "IN_SHA": B}, 印の在る={B})
     assert r.returncode == 0 and 打った == []
 
 
-def test_手で回す口は入力なしでもmainの先端の緑を照らして打つ(tmp_path):
-    """前は入力なしの手で回す口が自動の口の枝へ入り、空の CI_SHA で道具を呼んで落ちた。"""
-    r, 打った = _回す(tmp_path, {B}, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, main=B)
+def test_手で回す口は入力なしでもmainの先端に打つ(tmp_path):
+    """前は入力なしの手で回す口が自動の口の枝へ入り、空の commit で道具を呼んで落ちた。"""
+    r, 打った = _回す(tmp_path, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, main=B)
     assert r.returncode == 0, r.stderr
     assert 打った == [f"v0.63.3 {B}"]
-    (tmp_path / "赤").mkdir()
-    r, 打った = _回す(tmp_path / "赤", {A}, {"GITHUB_EVENT_NAME": "workflow_dispatch"}, main=B)
-    assert r.returncode != 0 and 打った == []
 
 
-def test_注入_自動の口でCIのcommitが空なら打たずに止める(tmp_path):
-    r, 打った = _回す(tmp_path, {B}, {"CI_SHA": ""})
+def test_注入_自動の口で合流のcommitが空なら打たずに止める(tmp_path):
+    r, 打った = _回す(tmp_path, {"PUSH_SHA": ""})
     assert r.returncode != 0 and 打った == [] and "空" in r.stderr
