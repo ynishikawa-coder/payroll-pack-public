@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# payroll-pack の検査の入口。CI も手元も同じこれを回す。
+# payroll-pack の検査の入口。合流の前に手元でこれを回す（CI は使わない）。
 # 最後の行が「緑: …」なら通り、「赤: …」なら落ち。落ちた時は手前に「落ちた試験: <名>」を 1 行ずつ出す。
 # 部には分けない: 公開の検査を回し、
 #   引数なし … 全試験（tests/）を回す。
@@ -21,8 +21,8 @@ if [ ! -f "$af_dir/public-guard/guard.py" ]; then
 fi
 
 # 版の印（git の tag vX.Y.Z）が読める clone にする。パックの版の正本は版の印だけ（出口/版の口.py）で、締め・出すは版が読めないと
-# 正しく止まる＝印の無い clone（窓の浅い clone・tag を取らない clone）では、試験が中身でなく clone の形で落ちる。CI は checkout の
-# fetch-depth: 0 で印を持つ。手元も同じ前提をここで揃える（印が読めなければ取り、それでも読めなければ訳を 1 行出して止める）。
+# 正しく止まる＝印の無い clone（窓の浅い clone・tag を取らない clone）では、試験が中身でなく clone の形で落ちる。
+# その前提をここで揃える（印が読めなければ取り、それでも読めなければ訳を 1 行出して止める）。
 # 版の口の無い repo（入口だけを写した作り物の repo）は版を読まない＝見ない。
 if [ -f 出口/版の口.py ] && [ -z "$(python3 -m 出口.版の口 版 2>/dev/null)" ]; then
   if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ]; then
